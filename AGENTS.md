@@ -50,9 +50,9 @@ cargo test --profile ci --locked
 
 - Code, comments, commits and the changelog are in English. Commits: one short sentence saying what changed.
 - No plans, roadmaps or working notes in tracked files; `docs/` is git-ignored for that.
-- Design follows Vixely's rules: quiet flat chrome, colour only for meaning, icons with short tooltips over text, no
-  marketing copy, `cursor: pointer` on everything clickable, in-app dialogs only, both themes and both languages
-  checked.
+- Design follows the Xantoom design system (see below): quiet flat chrome, colour only for meaning, icons with short
+  tooltips over text, no marketing copy, `cursor: pointer` on everything clickable, in-app dialogs only, both themes
+  and both languages checked.
 - AGPL-3.0: new dependencies must have a compatible licence.
 
 ## Design system
