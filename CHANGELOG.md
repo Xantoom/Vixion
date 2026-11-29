@@ -13,7 +13,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 - The interface uses the Xantoom design system's components (xantoom-design 0.4.2): buttons, menus, dialogs,
   fields, switches, selects, avatars, flags and spinners look and behave like in the other Xantoom apps.
-- xantoom-design 0.10.0: the logo, the admin cards, the loading state, the empty states and the theme switch are
+- xantoom-design 0.10.1: the logo, the admin cards, the loading state, the empty states and the theme switch are
   the design system's. The theme switch shows a half-filled circle for "as the device", dialogs open with the
   design system's motion, and the empty states lose their dashed frame.
 
