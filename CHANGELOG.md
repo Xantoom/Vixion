@@ -9,6 +9,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-11-29
+
 ### Changed
 
 - The interface uses the Xantoom design system's components (xantoom-design 0.4.2): buttons, menus, dialogs,
@@ -324,7 +326,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The release workflow's write access is limited to its last step, and actions are pinned by commit.
 - The compose file runs the container read-only, without capabilities or privilege escalation.
 
-[Unreleased]: https://github.com/Xantoom/Vixion/compare/v0.4.7...HEAD
+[Unreleased]: https://github.com/Xantoom/Vixion/compare/v0.4.8...HEAD
+[0.4.8]: https://github.com/Xantoom/Vixion/compare/v0.4.7...v0.4.8
 [0.4.7]: https://github.com/Xantoom/Vixion/compare/v0.4.6...v0.4.7
 [0.4.6]: https://github.com/Xantoom/Vixion/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/Xantoom/Vixion/compare/v0.4.4...v0.4.5
