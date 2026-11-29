@@ -11,7 +11,7 @@ const backend = process.env.VIXION_BACKEND ?? 'http://127.0.0.1:6280';
 
 export default defineConfig({
 	define: { __VIXION_VERSION__: JSON.stringify(version) },
-	plugins: [react(), tailwindcss()],
+	plugins: [react({ compiler: true }), tailwindcss()],
 	resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 	server: {
 		proxy: {

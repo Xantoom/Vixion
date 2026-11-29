@@ -16,6 +16,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - xantoom-design 0.11.0: the logo, the admin cards, the loading state, the empty states and the theme switch are
   the design system's. The theme switch shows a half-filled circle for "as the device", dialogs open with the
   design system's motion, and the empty states lose their dashed frame.
+- The interface is compiled with the React Compiler (its Rust port), which spares it renders that change nothing.
 
 ## [0.4.7] - 2026-11-26
 
