@@ -202,9 +202,9 @@ export function ChannelPage() {
 
 function Empty({ children }: { children: ReactNode }) {
 	return (
-		<p className="text-body text-fg-faint border-line-strong rounded-lg border border-dashed px-6 py-14 text-center">
-			{children}
-		</p>
+		<div className="x-empty">
+			<p>{children}</p>
+		</div>
 	);
 }
 

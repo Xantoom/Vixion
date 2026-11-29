@@ -610,7 +610,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 				/>
 				{opening || state.waiting ? (
 					<div className="pointer-events-none absolute inset-0 grid place-items-center text-white/85">
-						<Spinner size={40} />
+						<Spinner size="lg" />
 					</div>
 				) : null}
 				{/* On a small player the bar's own button is enough: this one would cover the picture. */}

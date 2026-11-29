@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { Check, KeyRound, Languages, LogOut, Monitor, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { Check, KeyRound, Languages, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useRef, useState } from 'react';
+import { ThemeCycle } from 'xantoom-design/react';
 import { LOCALES, type Locale, useLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Alert, ApiError, api } from '@/lib/api';
@@ -15,6 +16,7 @@ import { Flag } from '@/ui/Flag';
 import { Logo } from '@/ui/Logo';
 import { Menu, MenuDivider, MenuGroup, MenuItem, MenuLabel } from '@/ui/Menu';
 import { PageLoading } from '@/ui/Spinner';
+import { SystemIcon } from '@/ui/SystemIcon';
 import { toast } from '@/ui/Toasts';
 import { type AdminPath, firstAdminPage } from './Admin';
 import { ChannelSearch } from './ChannelSearch';
@@ -164,22 +166,20 @@ export function Shell() {
 
 const THEMES: Theme[] = ['system', 'light', 'dark'];
 
-/** One button that steps through system, light and dark. */
+/** The design system's theme switch, stepping through system, light and dark; the choice is kept with the prefs. */
 export function ThemeButton() {
 	const t = useT();
 	const theme = usePrefs((state) => state.theme);
 	const setPrefs = usePrefs((state) => state.set);
-	const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
-	const label = t.nav.themeTip[theme];
 	return (
-		<IconButton
-			label={label}
-			onClick={() => {
-				setPrefs({ theme: THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length] ?? 'system' });
+		<ThemeCycle
+			value={theme}
+			labels={t.nav.themeTip}
+			icons={{ system: <SystemIcon size={20} />, light: <Sun size={20} />, dark: <Moon size={20} /> }}
+			onChange={(next) => {
+				setPrefs({ theme: next });
 			}}
-		>
-			<Icon size={20} />
-		</IconButton>
+		/>
 	);
 }
 
@@ -229,7 +229,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 	const theme = usePrefs((state) => state.theme);
 	const locale = useLocale();
 	const setPrefs = usePrefs((state) => state.set);
-	const themeIcons = { system: <Monitor size={16} />, light: <Sun size={16} />, dark: <Moon size={16} /> };
+	const themeIcons = { system: <SystemIcon size={16} />, light: <Sun size={16} />, dark: <Moon size={16} /> };
 	const themeNames = { system: t.nav.themeSystem, light: t.nav.themeLight, dark: t.nav.themeDark };
 	const client = useQueryClient();
 	const [password, setPassword] = useState(false);

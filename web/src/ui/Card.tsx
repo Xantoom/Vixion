@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Card as DsCard } from 'xantoom-design/react';
 
 /** A titled block of an administration page (the design system's card): a head with a count and actions, then content. */
 export function Card({
@@ -7,7 +8,7 @@ export function Card({
 	actions,
 	children,
 	flush = false,
-	className = '',
+	className,
 }: {
 	title: ReactNode;
 	count?: number;
@@ -18,15 +19,8 @@ export function Card({
 	className?: string;
 }) {
 	return (
-		<section className={`x-card ${className}`.trim()} data-flush={flush ? '' : undefined}>
-			<header className="x-card-head">
-				<h2>
-					{title}
-					{count !== undefined ? <span className="x-count">{count}</span> : null}
-				</h2>
-				{actions ? <div className="x-card-actions">{actions}</div> : null}
-			</header>
+		<DsCard title={title} count={count} actions={actions} level={2} flush={flush} className={className}>
 			{children}
-		</section>
+		</DsCard>
 	);
 }

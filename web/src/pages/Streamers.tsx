@@ -44,10 +44,10 @@ export function StreamersPage() {
 			) : error ? (
 				<p className="text-ui text-danger py-10">{error.message}</p>
 			) : data.length === 0 ? (
-				<div className="x-enter border-line-strong flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-20 text-center">
-					<h2 className="text-title font-semibold">{t.streamers.emptyTitle}</h2>
+				<div className="x-empty x-enter">
+					<h2>{t.streamers.emptyTitle}</h2>
 					{canManage ? (
-						<Button variant="accent" className="mt-3" onClick={focusChannelSearch}>
+						<Button variant="accent" onClick={focusChannelSearch}>
 							<Search size={17} />
 							{t.streamers.emptyAction}
 						</Button>
