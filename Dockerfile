@@ -14,16 +14,21 @@ COPY web/ ./
 RUN bun run build
 
 # rust-toolchain.toml decides the compiler: should it differ from this image's, rustup fetches it.
-FROM rust:1.100-alpine@sha256:de1e0058543a81ed7b046629167db587c67a94bdf37cce14eb27f0ec83baaffb AS server
-RUN apk add --no-cache musl-dev
+# Debian runs rustc against glibc (faster than Alpine's musl) while building a static musl binary.
+FROM rust:1.100-slim@sha256:24516ae4487ab804e3db145c93f7240e58e225587ab9b7c62ea31a218727bf67 AS server
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev musl-tools \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml rust-toolchain.toml ./
+RUN rustup target add "$(uname -m)-unknown-linux-musl"
 COPY server/ server/
 COPY --from=web /src/web/dist web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked && cp target/release/vixion /vixion
+    target="$(uname -m)-unknown-linux-musl" \
+    && cargo build --release --locked --target "$target" \
+    && cp "target/$target/release/vixion" /vixion
 # Owned by the image's user, so that named volumes start writable.
 RUN mkdir -p /volumes/config /volumes/recordings
 

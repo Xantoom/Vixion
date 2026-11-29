@@ -9,6 +9,10 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Changed
+
+- Release builds use parallel ThinLTO and the source container image builds on Debian (`rust:slim`) instead of Alpine while producing the same static binary.
+
 ## [0.4.8] - 2026-11-29
 
 ### Changed

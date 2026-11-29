@@ -2,11 +2,10 @@
 resolver = "3"
 members = ["server"]
 
-# Small and fast: the binary runs for months on small machines.
+# Small and fast: the binary runs for months on small machines; ThinLTO keeps builds parallel.
 [profile.release]
 opt-level = 3
-lto = "fat"
-codegen-units = 1
+lto = "thin"
 # Unwinding, so that a panic ends one recording (which is then repaired) and not the whole server.
 panic = "unwind"
 strip = true
