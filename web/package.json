@@ -7,7 +7,7 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build && bun scripts/compress.ts",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsrs --noEmit",
 		"lint": "oxlint src --type-aware --type-check",
 		"fmt": "oxfmt src --write",
 		"fmt:check": "oxfmt src --check",
@@ -33,9 +33,8 @@
 		"@vitejs/plugin-react": "6.3.0",
 		"oxfmt": "0.78.0",
 		"oxlint": "1.93.0",
-		"oxlint-tsgolint": "7.0.2007",
 		"tailwindcss": "4.3.5",
-		"typescript": "7.0.2",
+		"tsrs": "7.1.0-beta.tsrs6",
 		"vite": "8.3.8"
 	}
 }
