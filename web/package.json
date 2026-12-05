@@ -21,7 +21,7 @@
 		"lucide-react": "1.84.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"xantoom-design": "github:Xantoom/xantoom-design#v0.11.0",
+		"xantoom-design": "github:Xantoom/xantoom-design#v0.14.0",
 		"zustand": "5.1.0"
 	},
 	"devDependencies": {

@@ -11,6 +11,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
+- Updated `xantoom-design` to `0.14.0`: channel tabs now use `Tabs`, error and not-found pages use `StatusPage` and
+  `ErrorPage`, the skip link uses `x-skip`, Inter loads its optical-size variable axis (`opsz.css`), the favicon carries
+  its content hash, and raw colours in `.volume-range` use design tokens.
 - Video playback and timeline hover previews are now 100 % native (`<video>` + Media Source Extensions / ManagedMediaSource
   with automatic HLS byte-range fallback on Safari), removing Mediabunny (-234 KiB JS). The media server exposes a compact
   fragment index (`?index=1`), a virtual HLS playlist (`?hls=1`), and single-keyframe preview fragments (`?frame=<offset>`,

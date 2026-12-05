@@ -69,7 +69,7 @@ export function Shell() {
 					event.preventDefault();
 					document.getElementById('main')?.focus();
 				}}
-				className="bg-accent-fill text-on-fill text-ui sr-only z-[70] rounded-sm px-4 py-2 font-semibold focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+				className="x-skip"
 			>
 				{t.common.skipToContent}
 			</a>

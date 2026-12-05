@@ -19,8 +19,8 @@ import {
 	TriangleAlert,
 	Users,
 } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, memo, useId, useState } from 'react';
-import { SettingRow } from 'xantoom-design/react';
+import { type ReactNode, memo, useState } from 'react';
+import { SettingRow, Tabs, type Tab as DsTab } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import {
@@ -72,7 +72,6 @@ export function ChannelPage() {
 	const t = useT();
 	const { data, isPending, error, refetch } = useQuery(channelQuery(login));
 	const [tab, setTab] = useState<'recordings' | 'twitch' | null>(null);
-	const tabs = useId();
 	// Asked once here rather than by every card.
 	const canKeep = useCan('streams.keep');
 	const canDelete = useCan('streams.delete');
@@ -85,26 +84,82 @@ export function ChannelPage() {
 	// The Twitch tab chosen earlier is gone while Twitch can't be reached.
 	const chosen = tab === 'twitch' && !profile ? null : tab;
 	const shown = chosen ?? (streamer && (streams.length > 0 || !profile?.videos.length) ? 'recordings' : 'twitch');
-	// One stop for the Tab key; the arrows go from tab to tab and open the one they reach.
-	const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
-		const list = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-		const index = list.indexOf(document.activeElement as HTMLButtonElement);
-		if (index < 0) return;
-		const target =
-			event.key === 'ArrowRight'
-				? list[(index + 1) % list.length]
-				: event.key === 'ArrowLeft'
-					? list[(index - 1 + list.length) % list.length]
-					: event.key === 'Home'
-						? list[0]
-						: event.key === 'End'
-							? list.at(-1)
-							: undefined;
-		if (!target) return;
-		event.preventDefault();
-		target.focus();
-		target.click();
-	};
+
+	const recordingsPanel = !streamer ? (
+		<Empty>{t.channel.notWatched}</Empty>
+	) : streams.length === 0 ? (
+		<Empty>{streamer.monitored ? t.streamer.empty : t.streamer.emptyPaused}</Empty>
+	) : (
+		<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
+			{streams.map((stream, index) => (
+				<li
+					key={stream.id}
+					style={{ '--x-index': index, '--x-lazy-size': '22rem' } as React.CSSProperties}
+					className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
+				>
+					<StreamCard
+						stream={stream}
+						login={login}
+						canKeep={canKeep}
+						canDelete={canDelete}
+						streamerId={canManage ? streamer.id : null}
+					/>
+				</li>
+			))}
+		</ul>
+	);
+
+	const twitchPanel =
+		profile && profile.videos.length > 0 ? (
+			<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
+				{profile.videos.map((video, index) => (
+					<li
+						key={video.id}
+						style={{ '--x-index': index, '--x-lazy-size': '22rem' } as React.CSSProperties}
+						className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
+					>
+						<VideoCard
+							video={video}
+							// The broadcast on air has no picture yet: the live one stands in.
+							fallback={index === 0 && profile.live ? profile.live.preview_url : null}
+						/>
+					</li>
+				))}
+			</ul>
+		) : (
+			<Empty>{t.channel.noVideos}</Empty>
+		);
+
+	const tabItems: DsTab[] = [
+		{
+			id: 'recordings',
+			label: (
+				<>
+					{t.channel.recordings}
+					<span className="text-caption bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
+						{streams.length}
+					</span>
+				</>
+			),
+			panel: recordingsPanel,
+		},
+		...(profile
+			? [
+					{
+						id: 'twitch',
+						label: (
+							<>
+								{t.channel.twitchVideos}
+								<span className="text-caption bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
+									{profile.videos.length}
+								</span>
+							</>
+						),
+						panel: twitchPanel,
+					},
+				]
+			: []),
+	];
 
 	return (
 		<div className="pb-14">
@@ -117,83 +172,25 @@ export function ChannelPage() {
 					</p>
 				) : null}
 				<LiveNow data={data} />
-				<div
-					role="tablist"
-					aria-label={name}
-					onKeyDown={onTabKey}
-					className="border-line mt-10 mb-8 flex gap-1 border-b"
-				>
-					<Tab
-						id={`${tabs}-recordings`}
-						selected={shown === 'recordings'}
-						onSelect={() => {
-							setTab('recordings');
+				<div className="mt-10">
+					<Tabs
+						label={name}
+						tabs={tabItems}
+						value={shown}
+						onChange={(next) => {
+							if (next !== 'recordings' && next !== 'twitch') return;
+							setTab(next);
+							// Twitch shows the running broadcast's picture only after a while: asked
+							// again on each visit until it has one.
+							if (
+								next === 'twitch' &&
+								profile?.live &&
+								profile.videos.some((video) => !video.thumbnail_url)
+							) {
+								void refetch();
+							}
 						}}
-						count={streams.length}
-					>
-						{t.channel.recordings}
-					</Tab>
-					{profile ? (
-						<Tab
-							id={`${tabs}-twitch`}
-							selected={shown === 'twitch'}
-							onSelect={() => {
-								setTab('twitch');
-								// Twitch shows the running broadcast's picture only after a while: asked
-								// again on each visit until it has one.
-								if (profile.live && profile.videos.some((video) => !video.thumbnail_url))
-									void refetch();
-							}}
-							count={profile.videos.length}
-						>
-							{t.channel.twitchVideos}
-						</Tab>
-					) : null}
-				</div>
-				<div role="tabpanel" aria-labelledby={`${tabs}-${shown}`}>
-					{shown === 'recordings' ? (
-						!streamer ? (
-							<Empty>{t.channel.notWatched}</Empty>
-						) : streams.length === 0 ? (
-							<Empty>{streamer.monitored ? t.streamer.empty : t.streamer.emptyPaused}</Empty>
-						) : (
-							<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
-								{streams.map((stream, index) => (
-									<li
-										key={stream.id}
-										style={{ '--x-index': index, '--x-lazy-size': '22rem' } as React.CSSProperties}
-										className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
-									>
-										<StreamCard
-											stream={stream}
-											login={login}
-											canKeep={canKeep}
-											canDelete={canDelete}
-											streamerId={canManage ? streamer.id : null}
-										/>
-									</li>
-								))}
-							</ul>
-						)
-					) : profile && profile.videos.length > 0 ? (
-						<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
-							{profile.videos.map((video, index) => (
-								<li
-									key={video.id}
-									style={{ '--x-index': index, '--x-lazy-size': '22rem' } as React.CSSProperties}
-									className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
-								>
-									<VideoCard
-										video={video}
-										// The broadcast on air has no picture yet: the live one stands in.
-										fallback={index === 0 && profile.live ? profile.live.preview_url : null}
-									/>
-								</li>
-							))}
-						</ul>
-					) : (
-						<Empty>{t.channel.noVideos}</Empty>
-					)}
+					/>
 				</div>
 			</div>
 		</div>
@@ -205,35 +202,6 @@ function Empty({ children }: { children: ReactNode }) {
 		<div className="x-empty">
 			<p>{children}</p>
 		</div>
-	);
-}
-
-function Tab({
-	id,
-	selected,
-	onSelect,
-	count,
-	children,
-}: {
-	id: string;
-	selected: boolean;
-	onSelect: () => void;
-	count: number;
-	children: ReactNode;
-}) {
-	return (
-		<button
-			type="button"
-			id={id}
-			role="tab"
-			aria-selected={selected}
-			tabIndex={selected ? 0 : -1}
-			onClick={onSelect}
-			className="text-ui text-fg-faint hover:text-fg aria-selected:text-fg relative -mb-px flex h-12 items-center gap-2 px-3 font-semibold transition-colors after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-transparent aria-selected:after:bg-accent-fill"
-		>
-			{children}
-			<span className="text-caption bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">{count}</span>
-		</button>
 	);
 }
 

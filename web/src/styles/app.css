@@ -15,7 +15,9 @@
 @import 'xantoom-design/components/forms.css';
 @import 'xantoom-design/components/content.css';
 @import 'xantoom-design/components/feedback.css';
+@import 'xantoom-design/components/navigation.css';
 @import 'xantoom-design/components/overlays.css';
+@import 'xantoom-design/components/extras.css';
 @import 'xantoom-design/themes/vixion.css';
 @import 'xantoom-design/tailwind.css';
 
@@ -255,13 +257,21 @@ details.fold[open]::details-content {
 .volume-range::-webkit-slider-runnable-track {
 	height: 0.25rem;
 	border-radius: 1px;
-	background: linear-gradient(to right, #fff var(--level), rgb(255 255 255 / 0.3) var(--level));
+	background: linear-gradient(
+		to right,
+		var(--color-white) var(--level),
+		color-mix(in oklab, var(--color-white) 30%, transparent) var(--level)
+	);
 }
 
 .volume-range::-moz-range-track {
 	height: 0.25rem;
 	border-radius: 1px;
-	background: linear-gradient(to right, #fff var(--level), rgb(255 255 255 / 0.3) var(--level));
+	background: linear-gradient(
+		to right,
+		var(--color-white) var(--level),
+		color-mix(in oklab, var(--color-white) 30%, transparent) var(--level)
+	);
 }
 
 .volume-range::-webkit-slider-thumb {
@@ -270,7 +280,7 @@ details.fold[open]::details-content {
 	height: 0.75rem;
 	margin-top: -0.25rem;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--color-white);
 }
 
 .volume-range::-moz-range-thumb {
@@ -278,5 +288,5 @@ details.fold[open]::details-content {
 	height: 0.75rem;
 	border: 0;
 	border-radius: 50%;
-	background: #fff;
+	background: var(--color-white);
 }
