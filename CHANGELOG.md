@@ -9,6 +9,12 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Changed
+
+- The language menu is now the Xantoom design system's, shared by every Xantoom app: the same language icon, and each
+  language with its flag (now the usual 3:2 shape instead of a circle) and its own name. Its tooltip names the current
+  language.
+
 ## [0.5.2] - 2026-12-05
 
 ### Fixed

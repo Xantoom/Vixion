@@ -1,13 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { Check, KeyRound, Languages, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { Check, KeyRound, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import {
 	Brand,
 	Button,
 	Dialog,
 	Field,
+	Flag,
+	type FlagCode,
 	IconButton,
+	LanguageMenu,
 	Menu,
 	MenuGroup,
 	MenuItem,
@@ -23,7 +26,6 @@ import { type Alert, ApiError, api } from '@/lib/api';
 import { meQuery, useCan, useMe } from '@/lib/session';
 import { type Theme, usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { Flag } from '@/ui/Flag';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { type AdminPath, firstAdminPage } from './Admin';
@@ -197,32 +199,27 @@ function pickLocale(setPrefs: (changes: { locale: Locale }) => void, next: Local
 	void api.patch('/me', { locale: next }).catch(() => undefined);
 }
 
+/** Each language's flag, beside its name (English is the United Kingdom's). */
+const FLAGS: Record<Locale, FlagCode> = { en: 'gb', fr: 'fr' };
+
+/** The design system's language menu: the language icon, then every language with its flag and its own name. */
 export function LocaleMenu() {
 	const t = useT();
 	const locale = useLocale();
 	const setPrefs = usePrefs((state) => state.set);
 	return (
-		<Menu
+		<LanguageMenu
 			label={t.nav.language}
-			trigger={(props) => (
-				<IconButton label={t.nav.language} {...props}>
-					<Languages size={20} />
-				</IconButton>
-			)}
-		>
-			{(Object.keys(LOCALES) as Locale[]).map((value) => (
-				<MenuItem
-					key={value}
-					icon={<Flag locale={value} size={18} />}
-					checked={locale === value}
-					onSelect={() => {
-						pickLocale(setPrefs, value);
-					}}
-				>
-					{LOCALES[value]}
-				</MenuItem>
-			))}
-		</Menu>
+			value={locale}
+			onChange={(next) => {
+				pickLocale(setPrefs, next);
+			}}
+			languages={(Object.keys(LOCALES) as Locale[]).map((code) => ({
+				code,
+				name: LOCALES[code],
+				flag: FLAGS[code],
+			}))}
+		/>
 	);
 }
 
@@ -329,13 +326,13 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 						{(Object.keys(LOCALES) as Locale[]).map((value) => (
 							<MenuItem
 								key={value}
-								icon={<Flag locale={value} size={16} />}
+								icon={<Flag code={FLAGS[value]} />}
 								checked={locale === value}
 								onSelect={() => {
 									pickLocale(setPrefs, value);
 								}}
 							>
-								{LOCALES[value]}
+								<span lang={value}>{LOCALES[value]}</span>
 							</MenuItem>
 						))}
 					</MenuGroup>
