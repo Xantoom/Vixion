@@ -24,7 +24,7 @@ import {
 	Volume2,
 	VolumeX,
 } from 'lucide-react';
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { ApiError, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDate, formatDuration, formatQuality } from '@/lib/format';
@@ -35,7 +35,7 @@ import { boxArt } from '@/lib/twitch';
 import { ChatPanel } from '@/player/ChatPanel';
 import { type Clock, createClock, useClock } from '@/player/clock';
 import { type Engine, type EngineError, type PlaybackState, createEngine } from '@/player/engine';
-import { createPreview } from '@/player/preview';
+import { type Preview, createPreview } from '@/player/preview';
 import { Timeline } from '@/player/Timeline';
 import { usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
@@ -255,8 +255,13 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 	const stage = useRef<HTMLDivElement>(null);
 	const surface = useRef<HTMLDivElement>(null);
 	const engine = useRef<Engine | null>(null);
+	const [initialLaunch] = useState(() => {
+		const carryOn = playNext === initial.id;
+		playNext = null;
+		return { at: carryOn ? 0 : resumeAt(initial.id), autoplay: carryOn };
+	});
 	const [duration, setDuration] = useState(initial.duration_ms / 1000);
-	const [clock] = useState(createClock);
+	const [clock] = useState(() => createClock(initialLaunch.at));
 	const [state, setState] = useState<PlaybackState>({ playing: false, waiting: false, ended: false });
 	const [opening, setOpening] = useState(true);
 	const [error, setError] = useState<EngineError | null>(null);
@@ -267,6 +272,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 	const lastTap = useRef(0);
 	const fullscreen = useFullscreen(root);
 	const [chaptersOpen, setChaptersOpen] = useState(false);
+	const [preview, setPreview] = useState<Preview | null>(null);
 	// The chat shows beside or under the video, except in full screen on a phone or tablet, where
 	// the video takes it all. A choice made with the chat button holds until full screen changes.
 	const [chatChoice, setChatChoice] = useState<{ fullscreen: boolean; hidden: boolean } | null>(null);
@@ -283,8 +289,12 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 	const open = useCallback(
 		(url: string, durationMs: number, at: number, autoplay: boolean, preferElement = false) => {
 			engine.current?.dispose();
-			const next = createEngine(url, durationMs / 1000, preferElement);
+			const next = createEngine(url, durationMs / 1000, { startAt: at, autoplay, preferElement });
 			engine.current = next;
+			setPreview((previous) => {
+				previous?.close();
+				return createPreview(url, async () => next.videoTrack());
+			});
 			setOpening(true);
 			setError(null);
 			let last = 0;
@@ -321,7 +331,8 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 					if (engine.current !== next) return;
 					setDuration(length);
 					setOpening(false);
-					if (at > 0) next.seek(at);
+					// Mediabunny already opened at `at`; <video> can only seek once metadata is loaded.
+					if (at > 0 && next.kind === 'element') next.seek(at);
 					if (autoplay) void next.play();
 				})
 				.catch(() => undefined);
@@ -338,14 +349,12 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 	const first = useRef(initial);
 	useEffect(() => {
 		const start = first.current;
-		const carryOn = playNext === start.id;
-		playNext = null;
-		open(start.video_url, start.duration_ms, carryOn ? 0 : resumeAt(start.id), carryOn);
+		open(start.video_url, start.duration_ms, initialLaunch.at, initialLaunch.autoplay);
 		return () => {
 			engine.current?.dispose();
 			engine.current = null;
 		};
-	}, [open]);
+	}, [open, initialLaunch]);
 
 	useEffect(() => {
 		engine.current?.setVolume(volume, muted);
@@ -355,11 +364,9 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 		engine.current?.setCompressor(compressor);
 	}, [compressor]);
 
-	// Pictures for the timeline, from the same file, opened the first time the bar is hovered.
-	const preview = useMemo(() => createPreview(stream.video_url), [stream.video_url]);
 	useEffect(
 		() => () => {
-			preview.close();
+			preview?.close();
 		},
 		[preview],
 	);
@@ -667,7 +674,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						duration={duration}
 						chapters={stream.chapters}
 						cuts={stream.cuts}
-						preview={preview}
+						preview={opening || state.waiting ? null : preview}
 						onSeek={seekTo}
 						onScrub={setScrub}
 					/>
@@ -811,6 +818,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						clock={clock}
 						streamId={stream.id}
 						hasChat={stream.chat_messages > 0}
+						active={!chatHidden}
 						onSeek={seekToMs}
 					/>
 				</div>

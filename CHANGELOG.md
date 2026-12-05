@@ -9,6 +9,14 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Changed
+
+- Video playback uses bounded HTTP Range requests, coalesced metadata reads, direct resume at the saved position,
+  larger playback lookahead, media-origin preconnect, shared timeline preview tracks with hover debouncing, and
+  leaner chat loading so recordings open and seek much faster on low-bandwidth connections.
+- Server HTTP listeners enable `TCP_NODELAY`, and the media server briefly caches finished stream locations and keeps
+  small metadata headers warm in the disk cache.
+
 ## [0.4.9] - 2026-11-29
 
 ### Changed

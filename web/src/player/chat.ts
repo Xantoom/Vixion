@@ -3,8 +3,10 @@ import { type ChatLine, api } from '@/lib/api';
 
 /** Lines shown at the playhead; scrolling up reveals more, a hundred at a time. */
 const SHOWN = 100;
-/** Chat is fetched five minutes ahead of the playhead as the video plays. */
-const AHEAD_MS = 5 * 60_000;
+/** Chat is fetched two minutes ahead of the playhead as the video plays: lighter on slow links. */
+const AHEAD_MS = 2 * 60_000;
+/** Prefetch the next window when this much remains in the current one. */
+const PREFETCH_LEFT_MS = 45_000;
 /** Lines kept in memory at most: the oldest go first. Older ones come back from the server when scrolled to. */
 const KEPT = 5_000;
 
@@ -86,7 +88,7 @@ export interface Chat {
  * the new time and the next five minutes together, and keeps showing the previous lines until
  * they arrive; answers to a jump that was overtaken by another are dropped.
  */
-export function useChat(streamId: number, timeMs: number): Chat {
+export function useChat(streamId: number, timeMs: number, enabled = true): Chat {
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [anchor, setAnchor] = useState<number | null>(null);
 	const [epoch, setEpoch] = useState(0);
@@ -113,7 +115,7 @@ export function useChat(streamId: number, timeMs: number): Chat {
 
 	// A jump: anywhere the loaded lines do not cover.
 	useEffect(() => {
-		if (covers(loaded, timeMs) || Date.now() < blockedUntil.current) return;
+		if (!enabled || covers(loaded, timeMs) || Date.now() < blockedUntil.current) return;
 		// Already on its way for about this time (the clock moves on while it loads).
 		const waiting = pending.current;
 		if (waiting !== null && timeMs >= waiting - 1000 && timeMs <= waiting + 20_000) return;
@@ -169,11 +171,11 @@ export function useChat(streamId: number, timeMs: number): Chat {
 					ahead.current = false;
 				}
 			});
-	}, [url, timeMs, loaded, retry, failed]);
+	}, [enabled, url, timeMs, loaded, retry, failed]);
 
-	// Playing on: the next five minutes, before they are needed.
+	// Playing on: the next two minutes, before they are needed.
 	useEffect(() => {
-		if (!covers(loaded, timeMs) || ahead.current || loaded.to - timeMs > 90_000) return;
+		if (!enabled || !covers(loaded, timeMs) || ahead.current || loaded.to - timeMs > PREFETCH_LEFT_MS) return;
 		if (Date.now() < blockedUntil.current) return;
 		ahead.current = true;
 		const run = generation.current;
@@ -197,7 +199,7 @@ export function useChat(streamId: number, timeMs: number): Chat {
 			.finally(() => {
 				if (run === generation.current) ahead.current = false;
 			});
-	}, [url, timeMs, loaded, retry, failed]);
+	}, [enabled, url, timeMs, loaded, retry, failed]);
 
 	const showOlder = useCallback(() => {
 		if (!loaded) return;

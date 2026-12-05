@@ -35,14 +35,16 @@ pub fn forget_live_index(id: i64) {
 }
 
 /// `length` bytes of `file` from `start`, read a chunk at a time. Each chunk leaves the disk cache
-/// once read: a recording is watched once, and kept cached it would count as the server's memory.
+/// once read for bulk media transfers: a recording is watched once, and kept cached it would count
+/// as the server's memory. Tiny metadata reads (init / index headers) stay warm.
 fn file_stream(
     file: std::fs::File,
     start: u64,
     length: u64,
 ) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> + Send {
+    let drop = length > 64 * 1024;
     let file = std::sync::Arc::new(file);
-    futures_util::stream::try_unfold((file, start, length), |(file, at, left)| async move {
+    futures_util::stream::try_unfold((file, start, length), move |(file, at, left)| async move {
         if left == 0 {
             return Ok(None);
         }
@@ -56,7 +58,9 @@ fn file_stream(
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             }
             buffer.truncate(read);
-            crate::system::drop_cache(&reader, at, read as u64);
+            if drop {
+                crate::system::drop_cache(&reader, at, read as u64);
+            }
             Ok(bytes::Bytes::from(buffer))
         })
         .await
@@ -188,6 +192,35 @@ async fn still_allowed(app: &AppState, user: i64, download: bool) -> AppResult<b
     Ok(if download { dl } else { view })
 }
 
+/// Stream location cached briefly for finished recordings so repeated range requests avoid SQLite.
+async fn locate_media(app: &AppState, id: i64) -> AppResult<(String, i64, String)> {
+    type Located = std::sync::Mutex<std::collections::HashMap<i64, (std::time::Instant, String, i64, String)>>;
+    static LOCATED: std::sync::OnceLock<Located> = std::sync::OnceLock::new();
+    let cache = LOCATED.get_or_init(Default::default);
+    if let Some((at, dir, part, status)) = cache.lock().ok().and_then(|map| map.get(&id).cloned())
+        && at.elapsed() < std::time::Duration::from_secs(30)
+    {
+        return Ok((dir, part, status));
+    }
+    let (dir, part, status): (String, i64, String) = app
+        .db
+        .read(move |conn| {
+            Ok(conn.query_row("SELECT dir, part, status FROM streams WHERE id = ?1", [id], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?)
+        })
+        .await?;
+    if status != "recording"
+        && let Ok(mut map) = cache.lock()
+    {
+        if map.len() > 1000 {
+            map.clear();
+        }
+        map.insert(id, (std::time::Instant::now(), dir.clone(), part, status.clone()));
+    }
+    Ok((dir, part, status))
+}
+
 async fn serve_file(
     app: &AppState,
     method: &Method,
@@ -203,14 +236,7 @@ async fn serve_file(
     if !still_allowed(app, user, download).await? {
         return Err(AppError::forbidden());
     }
-    let (dir, part, status): (String, i64, String) = app
-        .db
-        .read(move |conn| {
-            Ok(conn.query_row("SELECT dir, part, status FROM streams WHERE id = ?1", [id], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })?)
-        })
-        .await?;
+    let (dir, part, status) = locate_media(app, id).await?;
     let folder = storage::stream_dir(&app.config.streams_dir(), &dir).ok_or_else(AppError::not_found)?;
     let path = folder.join(storage::video_file(part));
     let file = tokio::fs::File::open(&path).await?;

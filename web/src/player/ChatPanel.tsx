@@ -257,20 +257,24 @@ export function ChatPanel({
 	timeMs,
 	onSeek,
 	hasChat,
+	active = true,
 }: {
 	streamId: number;
 	timeMs: number;
 	onSeek: (ms: number) => void;
 	hasChat: boolean;
+	/** False when the chat column is collapsed: pauses network fetches until shown. */
+	active?: boolean;
 }) {
 	const t = useT();
+	const enabled = hasChat && active;
 	const { data: assets } = useQuery({
 		queryKey: ['chat-assets', streamId],
 		queryFn: async () => api.get<ChatAssets>(`/streams/${streamId}/chat-assets`),
 		staleTime: 60 * 60_000,
-		enabled: hasChat,
+		enabled,
 	});
-	const { lines, loading, epoch, pin, showOlder } = useChat(streamId, timeMs);
+	const { lines, loading, epoch, pin, showOlder } = useChat(streamId, timeMs, enabled);
 	const scroller = useRef<HTMLDivElement>(null);
 	const [following, setFollowing] = useState(true);
 	const [lastEpoch, setLastEpoch] = useState(epoch);

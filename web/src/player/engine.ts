@@ -1,13 +1,6 @@
-import {
-	MP4,
-	AudioBufferSink,
-	Input,
-	type InputVideoTrack,
-	UrlSource,
-	type VideoSample,
-	VideoSampleSink,
-} from 'mediabunny';
+import { MP4, AudioBufferSink, Input, type InputVideoTrack, type VideoSample, VideoSampleSink } from 'mediabunny';
 import { AudioOutput } from './audio-output';
+import { createBoundedSource } from './source';
 
 export interface PlaybackState {
 	playing: boolean;
@@ -35,6 +28,8 @@ export interface Engine {
 	setCompressor(enabled: boolean): void;
 	/** The picture on screen, at the video's own size, as a PNG; null before the first one. */
 	snapshot(): Promise<Blob | null>;
+	/** The opened video track, when decoded with Mediabunny, so timeline previews share its index and cache. */
+	videoTrack(): Promise<InputVideoTrack | null> | null;
 	dispose(): void;
 }
 
@@ -53,10 +48,12 @@ function webCodecsAvailable(): boolean {
 	return typeof VideoDecoder !== 'undefined' && typeof AudioDecoder !== 'undefined';
 }
 
-/** Audio decoded ahead of the playhead: enough to ride out the network, small enough to seek fast. */
-const LOOKAHEAD = 1.5;
-/** Ahead before playing on after a stall. */
-const REFILL = 0.6;
+/** Audio decoded ahead of the playhead: pulls ~2 interleaved fragments into cache to ride out slow or jittery links. */
+const LOOKAHEAD = 4.0;
+/** Audio buffered before starting right after play or seek: quick to start. */
+const INITIAL_BUFFER = 0.4;
+/** Audio buffered before resuming after a mid-playback stall: enough margin to avoid yo-yo stalling. */
+const REFILL = 1.5;
 /** How far pictures may lag before decoding jumps to the playhead. */
 const CATCH_UP = 0.5;
 
@@ -102,11 +99,11 @@ class MediabunnyEngine implements Engine {
 	readonly ready: Promise<number>;
 
 	private readonly input: Input;
-	private videoTrack: InputVideoTrack | null = null;
+	private track: InputVideoTrack | null = null;
 	private videoSink: VideoSampleSink | null = null;
 	private audioSink: AudioBufferSink | null = null;
 	private software = false;
-	private firstPicture = 0;
+	private firstPicture: number | null = null;
 	private duration = 0;
 	private readonly context: AudioContext;
 	private output: AudioOutput | null = null;
@@ -126,33 +123,27 @@ class MediabunnyEngine implements Engine {
 	private position = 0;
 	private playing = false;
 	private waiting = false;
+	private stalled = false;
 	private run = 0;
 	private cancelTick: () => void = () => {};
 	private stillRequest: number | null = null;
 	private stillBusy = false;
 	private disposed = false;
 
-	constructor(url: string, durationHint: number) {
+	constructor(url: string, durationHint: number, startAt = 0, autoplay = false) {
 		this.input = new Input({
-			source: new UrlSource(url, {
-				maxCacheSize: 48 * 1024 * 1024,
-				parallelism: 2,
-				// A link refused for its signature won't be accepted by asking again.
-				getRetryDelay: (attempts, error) => {
-					if (String(error).includes('403')) return null;
-					return attempts < 6 ? Math.min(8, 0.5 * 2 ** attempts) : null;
-				},
-			}),
+			source: createBoundedSource(url, { maxCacheSize: 64 * 1024 * 1024 }),
 			formats: [MP4],
 		});
+		this.position = Math.max(0, startAt);
 		this.context = new AudioContext({ latencyHint: 'playback' });
 		this.canvas = document.createElement('canvas');
 		this.canvas.className = 'block size-full object-contain';
-		this.ready = this.open(durationHint);
+		this.ready = this.open(durationHint, autoplay);
 		document.addEventListener('visibilitychange', this.onVisibility);
 	}
 
-	private async open(durationHint: number): Promise<number> {
+	private async open(durationHint: number, autoplay: boolean): Promise<number> {
 		try {
 			const [video, audio, output] = await Promise.all([
 				this.input.getPrimaryVideoTrack(),
@@ -165,28 +156,27 @@ class MediabunnyEngine implements Engine {
 					this.onError('decode');
 					throw new Error('video codec not supported');
 				}
-				this.videoTrack = video;
+				this.track = video;
 				this.videoSink = new VideoSampleSink(video);
-				const [width, height, first] = await Promise.all([
-					video.getDisplayWidth(),
-					video.getDisplayHeight(),
-					video.getFirstTimestampOrNull(),
-				]);
+				const [width, height] = await Promise.all([video.getDisplayWidth(), video.getDisplayHeight()]);
 				this.canvas.width = width;
 				this.canvas.height = height;
-				this.firstPicture = Math.max(0, first ?? 0);
 			}
 			if (audio && (await audio.canDecode())) this.audioSink = new AudioBufferSink(audio);
-			// The index at the end of the file gives the duration at once; the server's figure is the fallback,
-			// also for a recording that has only just started and holds no frames yet.
-			this.duration = await Promise.race([
-				this.input
-					.computeDuration()
-					.then((duration) => duration || durationHint)
-					.catch(() => durationHint),
-				sleep(5000).then(() => durationHint),
-			]);
-			this.showStill(this.position);
+			// Finished recordings already carry their exact duration from the server: avoid fetching
+			// the final fragment at the end of the file just to compute it again.
+			this.duration =
+				durationHint > 0
+					? durationHint
+					: await Promise.race([
+							this.input
+								.computeDuration()
+								.then((duration) => duration || durationHint)
+								.catch(() => durationHint),
+							sleep(5000).then(() => durationHint),
+						]);
+			if (this.position > this.duration && this.duration > 0) this.position = 0;
+			if (!autoplay) this.showStill(this.position);
 			return this.duration;
 		} catch (error) {
 			if (!this.disposed) {
@@ -198,12 +188,17 @@ class MediabunnyEngine implements Engine {
 		}
 	}
 
+	async videoTrack(): Promise<InputVideoTrack | null> {
+		await this.ready.catch(() => undefined);
+		return this.disposed ? null : this.track;
+	}
+
 	attach(container: HTMLElement) {
 		container.replaceChildren(this.canvas);
 	}
 
 	async snapshot() {
-		if (!this.videoTrack) return null;
+		if (!this.track) return null;
 		return canvasPng(this.canvas);
 	}
 
@@ -299,6 +294,7 @@ class MediabunnyEngine implements Engine {
 		this.position = from;
 		this.playing = true;
 		this.waiting = true;
+		this.stalled = false;
 		this.audioDone = false;
 		this.picturesDone = !this.videoSink;
 		this.audioClock = Boolean(this.audioSink);
@@ -330,6 +326,7 @@ class MediabunnyEngine implements Engine {
 		// Sound is about to run out and more isn't decoded yet: hold the clock.
 		if (this.audioClock && this.anchor && !this.waiting && !this.audioDone && time > this.scheduledTo - 0.03) {
 			this.waiting = true;
+			this.stalled = true;
 			void this.context.suspend();
 			this.emit();
 		}
@@ -403,8 +400,10 @@ class MediabunnyEngine implements Engine {
 
 	private resumeIfReady(run: number) {
 		if (run !== this.run || !this.waiting || !this.anchor) return;
-		if (this.audioDone || this.scheduledTo - this.time() >= REFILL) {
+		const needed = this.stalled ? REFILL : INITIAL_BUFFER;
+		if (this.audioDone || this.scheduledTo - this.time() >= needed) {
 			this.waiting = false;
+			this.stalled = false;
 			void this.context.resume();
 			this.emit();
 		}
@@ -413,12 +412,12 @@ class MediabunnyEngine implements Engine {
 	/** Some drivers fail on files the browser says it can decode: the CPU decoder takes over. */
 	private fallBack(error: unknown): boolean {
 		console.error('[player] picture decoding failed', this.software ? '(software)' : '(hardware)', error);
-		if (this.software || !this.videoTrack || this.disposed) {
+		if (this.software || !this.track || this.disposed) {
 			if (!this.disposed) this.onError('decode');
 			return false;
 		}
 		this.software = true;
-		this.videoSink = new VideoSampleSink(this.videoTrack, { hardwareAcceleration: 'prefer-software' });
+		this.videoSink = new VideoSampleSink(this.track, { hardwareAcceleration: 'prefer-software' });
 		return true;
 	}
 
@@ -428,10 +427,18 @@ class MediabunnyEngine implements Engine {
 		sample.draw(context, 0, 0, this.canvas.width, this.canvas.height);
 	}
 
+	private async resolveFirstPicture(): Promise<number> {
+		if (this.firstPicture !== null) return this.firstPicture;
+		const first = await this.track?.getFirstTimestampOrNull().catch(() => null);
+		this.firstPicture = Math.max(0, first ?? 0);
+		return this.firstPicture;
+	}
+
 	private async pumpPictures(run: number, from: number) {
 		const sink = this.videoSink;
 		if (!sink) return;
-		const samples = sink.samples(Math.max(from, this.firstPicture));
+		const startAt = this.firstPicture !== null ? Math.max(from, this.firstPicture) : from;
+		const samples = sink.samples(startAt);
 		let next: VideoSample | null = null;
 		let behind = false;
 		try {
@@ -467,11 +474,20 @@ class MediabunnyEngine implements Engine {
 			try {
 				await this.ready;
 				while (this.stillRequest !== null && !this.disposed) {
-					const at = Math.max(this.stillRequest, this.firstPicture);
+					const wanted = this.stillRequest;
+					const at = this.firstPicture !== null ? Math.max(wanted, this.firstPicture) : wanted;
 					this.stillRequest = null;
 					try {
 						// oxlint-disable-next-line no-await-in-loop
-						const sample = await this.videoSink?.getSample(at);
+						let sample = await this.videoSink?.getSample(at);
+						if (!sample && at < 1 && this.firstPicture === null) {
+							// oxlint-disable-next-line no-await-in-loop
+							const first = await this.resolveFirstPicture();
+							if (first > at) {
+								// oxlint-disable-next-line no-await-in-loop
+								sample = await this.videoSink?.getSample(first);
+							}
+						}
 						if (sample) {
 							if (!this.playing) this.draw(sample);
 							sample.close();
@@ -582,6 +598,10 @@ class ElementEngine implements Engine {
 		return canvasPng(canvas);
 	}
 
+	videoTrack(): null {
+		return null;
+	}
+
 	time(): number {
 		return this.video.currentTime;
 	}
@@ -641,8 +661,14 @@ class ElementEngine implements Engine {
 	}
 }
 
-export function createEngine(url: string, durationHint: number, preferElement = false): Engine {
-	return webCodecsAvailable() && !preferElement
-		? new MediabunnyEngine(url, durationHint)
+export interface EngineOptions {
+	startAt?: number;
+	autoplay?: boolean;
+	preferElement?: boolean;
+}
+
+export function createEngine(url: string, durationHint: number, options: EngineOptions = {}): Engine {
+	return webCodecsAvailable() && !options.preferElement
+		? new MediabunnyEngine(url, durationHint, options.startAt ?? 0, options.autoplay ?? false)
 		: new ElementEngine(url, durationHint);
 }

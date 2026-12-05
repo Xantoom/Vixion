@@ -121,7 +121,10 @@ export function Timeline({
 	const [pictured, setPictured] = useState(false);
 	const hoverAt = hover?.at ?? null;
 	useEffect(() => {
-		if (hoverAt === null || !preview) return;
+		if (hoverAt === null || !preview) {
+			preview?.cancel();
+			return;
+		}
 		preview.request(hoverAt, (found) => {
 			const canvas = picture.current;
 			if (!found || !canvas) return;
@@ -158,6 +161,7 @@ export function Timeline({
 			onPointerCancel={onPointerUp}
 			onPointerLeave={() => {
 				if (dragging) return;
+				preview?.cancel();
 				setHover(null);
 				setPictured(false);
 			}}

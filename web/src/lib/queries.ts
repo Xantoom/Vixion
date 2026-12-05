@@ -27,11 +27,34 @@ export function channelQuery(login: string) {
 /** The media link lasts 12 h: one older than this is fetched again before the player opens. */
 const LINK_FRESH_MS = 6 * 3600_000;
 
+const preconnected = new Set<string>();
+
+/** Warms up DNS + TCP + TLS to the separate media origin before the player asks for the first byte. */
+export function preconnectMedia(videoUrl: string) {
+	if (typeof document === 'undefined') return;
+	try {
+		const origin = new URL(videoUrl, window.location.origin).origin;
+		if (origin === window.location.origin || preconnected.has(origin)) return;
+		preconnected.add(origin);
+		const link = document.createElement('link');
+		link.rel = 'preconnect';
+		link.href = origin;
+		link.crossOrigin = 'anonymous';
+		document.head.append(link);
+	} catch {
+		// Malformed URL: skip.
+	}
+}
+
 /** The media link changes on every answer: the page keeps the one it opened with. */
 export function streamQuery(id: string) {
 	return {
 		queryKey: ['stream', id],
-		queryFn: async () => api.get<StreamDetail>(`/streams/${id}`),
+		queryFn: async () => {
+			const detail = await api.get<StreamDetail>(`/streams/${id}`);
+			preconnectMedia(detail.video_url);
+			return detail;
+		},
 		staleTime: LINK_FRESH_MS,
 	};
 }

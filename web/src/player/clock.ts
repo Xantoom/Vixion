@@ -10,8 +10,8 @@ export interface Clock {
 	subscribe: (listener: () => void) => () => void;
 }
 
-export function createClock(): Clock {
-	let time = 0;
+export function createClock(initial = 0): Clock {
+	let time = initial;
 	const listeners = new Set<() => void>();
 	return {
 		get: () => time,
