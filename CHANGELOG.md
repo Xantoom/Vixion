@@ -9,6 +9,10 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Fixed
+
+- Updated `pin-project-lite` to `0.2.19` (replacing yanked `0.2.17`).
+
 ## [0.5.0] - 2026-12-05
 
 ### Changed
