@@ -408,15 +408,16 @@ async fn serve_file(
         let cached_meta = (!growing)
             .then(|| {
                 playback_cache().lock().ok().and_then(|map| {
-                    map.get(&(id, on_disk)).and_then(|(idx, _, _)| idx.video_track.map(|v| (idx.init_end, v)))
+                    map.get(&(id, on_disk))
+                        .and_then(|(idx, _, _)| idx.video_track.map(|v| (idx.init_end, v, idx.audio_track)))
                 })
             })
             .flatten();
         let std_file = file.into_std().await;
         let bytes = tokio::task::spawn_blocking(move || match cached_meta {
-            Some((init_end, (video_id, timescale))) => crate::media::fmp4::extract_keyframe_fragment_fast(
-                &std_file, on_disk, offset, init_end, video_id, timescale,
-            ),
+            Some((init_end, video, audio)) => {
+                crate::media::fmp4::extract_keyframe_fragment_fast(&std_file, on_disk, offset, init_end, video, audio)
+            }
             None => crate::media::fmp4::extract_keyframe_fragment(&std_file, on_disk, offset),
         })
         .await

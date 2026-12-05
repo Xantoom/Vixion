@@ -31,12 +31,15 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 	let closed = false;
 	let activeAbort: AbortController | null = null;
 
-	let decoder: Promise<{
-		context: PreviewContext;
-		video: HTMLVideoElement;
-		buffer: SourceBuffer;
-		objectUrl: string;
-	} | null> | null = null;
+	let decoder: {
+		current: Promise<{
+			context: PreviewContext;
+			video: HTMLVideoElement;
+			buffer: SourceBuffer;
+			objectUrl: string;
+			slot: number;
+		} | null> | null;
+	} = { current: null };
 
 	const openDecoder = async () => {
 		const msInfo = mediaSourceCtor();
@@ -83,23 +86,23 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 			URL.revokeObjectURL(objectUrl);
 			return null;
 		}
-		return { context, video, buffer, objectUrl };
+		return { context, video, buffer, objectUrl, slot: 0 };
 	};
 
-	const waitFrame = async (video: HTMLVideoElement): Promise<boolean> => {
-		if (video.readyState >= 2 && video.videoWidth > 0 && Math.abs(video.currentTime) < 0.05) {
-			return true;
-		}
+	const waitFrame = async (video: HTMLVideoElement, targetTime: number): Promise<boolean> => {
 		return new Promise((resolve) => {
 			const done = (ok: boolean) => {
 				window.clearTimeout(timeout);
 				video.removeEventListener('seeked', onReady);
 				video.removeEventListener('loadeddata', onReady);
+				video.removeEventListener('canplay', onReady);
 				video.removeEventListener('error', onFail);
 				resolve(ok);
 			};
 			const onReady = () => {
-				if (video.videoWidth > 0) done(true);
+				if (video.readyState >= 2 && video.videoWidth > 0 && Math.abs(video.currentTime - targetTime) < 0.25) {
+					done(true);
+				}
 			};
 			const onFail = () => {
 				done(false);
@@ -109,14 +112,16 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 			}, 2500);
 			video.addEventListener('seeked', onReady);
 			video.addEventListener('loadeddata', onReady);
+			video.addEventListener('canplay', onReady);
 			video.addEventListener('error', onFail);
-			video.currentTime = 0;
+			video.currentTime = targetTime;
+			onReady();
 		});
 	};
 
 	const picture = async (seconds: number): Promise<Picture | null> => {
-		decoder ??= openDecoder().catch(() => null);
-		const ready = await decoder;
+		decoder.current ??= openDecoder().catch(() => null);
+		const ready = await decoder.current;
 		if (!ready || closed) return null;
 
 		const fragIndex = fragmentIndexAt(ready.context.index.fragments, seconds);
@@ -139,16 +144,20 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 		}
 		if (closed) return null;
 
-		// Replace any previous single-frame fragment in the SourceBuffer.
-		if (ready.video.buffered.length > 0) {
-			await removeRange(ready.buffer, 0, Infinity).catch(() => undefined);
+		// Place each decoded preview at a distinct integer timestamp (`slot`) so setting
+		// `video.currentTime = slot` always triggers a fresh seek + frame paint in every browser.
+		ready.slot += 1;
+		const slot = ready.slot;
+		if (slot > 2) {
+			await removeRange(ready.buffer, 0, slot - 1).catch(() => undefined);
 		}
 		if (closed) return null;
 
+		ready.buffer.timestampOffset = slot;
 		await appendBuffer(ready.buffer, bytes);
 		if (closed) return null;
 
-		const decoded = await waitFrame(ready.video);
+		const decoded = await waitFrame(ready.video, slot);
 		if (!decoded || closed || ready.video.videoWidth === 0 || ready.video.videoHeight === 0) return null;
 
 		const height = Math.max(1, Math.round((WIDTH * ready.video.videoHeight) / ready.video.videoWidth));
@@ -211,8 +220,8 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 			activeAbort?.abort();
 			activeAbort = null;
 			kept.clear();
-			const pending = decoder;
-			decoder = null;
+			const pending = decoder.current;
+			decoder.current = null;
 			if (pending) {
 				void pending.then((ready) => {
 					if (!ready) return;

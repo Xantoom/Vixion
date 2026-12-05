@@ -691,8 +691,9 @@ pub struct PlaybackIndex {
     pub duration_ms: i64,
     /// RFC 6381 MIME string for `MediaSource.isTypeSupported`.
     pub mime: String,
-    /// Video track id and timescale, cached so `?frame=<offset>` skips reparsing `moov`.
+    /// Video and optional audio `(track_id, timescale)`, cached so `?frame=<offset>` skips reparsing `moov`.
     pub video_track: Option<(u32, u32)>,
+    pub audio_track: Option<(u32, u32)>,
     /// Each fragment as `(time_ms, byte_offset, byte_len)`.
     pub fragments: Vec<(i64, u64, u64)>,
 }
@@ -839,12 +840,18 @@ pub fn read_playback_index(
         .iter()
         .find(|track| track.config.kind == TrackKind::Video)
         .map(|track| (track.id, track.config.timescale));
+    let audio_track = init
+        .tracks
+        .iter()
+        .find(|track| track.config.kind == TrackKind::Audio)
+        .map(|track| (track.id, track.config.timescale));
 
-    Ok(PlaybackIndex { init_end, duration_ms, mime, video_track, fragments })
+    Ok(PlaybackIndex { init_end, duration_ms, mime, video_track, audio_track, fragments })
 }
 
-/// Extracts just the first video keyframe of the fragment at `offset` as a minimal, standalone
-/// single-frame fMP4 fragment (`moof` + `mdat`, ~80-150 KiB instead of a full ~2 MiB fragment).
+/// Extracts the first video keyframe (plus the first audio sample when present, ~300 bytes) of the
+/// fragment at `offset` as a minimal, standalone single-frame fMP4 fragment (`moof` + `mdat`).
+/// Including the first audio sample ensures browsers' MSE `SourceBuffer` marks `t = 0` as ready.
 pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::io::Result<Vec<u8>> {
     let (head, init_end) = read_head(file, length)?;
     let init = super::mp4read::parse_init(&head).map_err(|error| invalid(&error.0))?;
@@ -853,7 +860,59 @@ pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::
         .iter()
         .find(|track| track.config.kind == TrackKind::Video)
         .ok_or_else(|| invalid("no video track"))?;
-    extract_keyframe_fragment_fast(file, length, offset, init_end, video.id, video.config.timescale)
+    let audio = init
+        .tracks
+        .iter()
+        .find(|track| track.config.kind == TrackKind::Audio)
+        .map(|track| (track.id, track.config.timescale));
+    extract_keyframe_fragment_fast(file, length, offset, init_end, (video.id, video.config.timescale), audio)
+}
+
+/// Reads the first sample's `(data_offset, duration, size)` from a `traf` box in `moof_body`.
+fn first_sample_in_moof(moof_body: &[u8], track_id: u32, fallback_duration: u32) -> Option<(i32, u32, u32)> {
+    use super::mp4read::boxes;
+
+    for (box_kind, traf, _) in boxes(moof_body) {
+        if &box_kind != b"traf" {
+            continue;
+        }
+        let mut id = None;
+        let mut sample_info = None;
+        for (child_kind, body, _) in boxes(traf) {
+            match &child_kind {
+                b"tfhd" => id = body.get(4..8).map(|b| u32::from_be_bytes(b.try_into().unwrap_or_default())),
+                b"trun" if body.len() >= 12 => {
+                    let flags = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) & 0x00FF_FFFF;
+                    let count = u32::from_be_bytes([body[4], body[5], body[6], body[7]]);
+                    if count == 0 || flags & 0x01 == 0 || flags & 0x200 == 0 {
+                        continue;
+                    }
+                    let mut at = 8;
+                    let data_offset = i32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
+                    at += 4;
+                    if flags & 0x04 != 0 {
+                        at += 4;
+                    }
+                    let duration = if flags & 0x100 != 0 {
+                        let Some(bytes) = body.get(at..at + 4) else { continue };
+                        let d = u32::from_be_bytes(bytes.try_into().unwrap_or_default());
+                        at += 4;
+                        d
+                    } else {
+                        fallback_duration
+                    };
+                    let Some(size_bytes) = body.get(at..at + 4) else { continue };
+                    let size = u32::from_be_bytes(size_bytes.try_into().unwrap_or_default());
+                    sample_info = Some((data_offset, duration, size));
+                }
+                _ => {}
+            }
+        }
+        if id == Some(track_id) {
+            return sample_info;
+        }
+    }
+    None
 }
 
 /// Same as [`extract_keyframe_fragment`], skipping the `moov` read when init metadata is already cached.
@@ -862,10 +921,9 @@ pub fn extract_keyframe_fragment_fast(
     length: u64,
     offset: u64,
     init_end: u64,
-    video_id: u32,
-    video_timescale: u32,
+    video_track: (u32, u32),
+    audio_track: Option<(u32, u32)>,
 ) -> std::io::Result<Vec<u8>> {
-    use super::mp4read::boxes;
     use std::os::unix::fs::FileExt;
 
     if offset < init_end || offset >= length {
@@ -890,83 +948,60 @@ pub fn extract_keyframe_fragment_fast(
     let mut moof_body = vec![0u8; usize::try_from(moof_size - moof_header).unwrap_or(0)];
     file.read_exact_at(&mut moof_body, offset + moof_header)?;
 
-    let mut found: Option<(i32, u32, u32)> = None;
-    for (box_kind, traf, _) in boxes(&moof_body) {
-        if &box_kind != b"traf" {
-            continue;
+    let read_sample = |data_offset: i32, sample_size: u32| -> std::io::Result<Vec<u8>> {
+        let start = u64::try_from(i64::try_from(offset).unwrap_or(0) + i64::from(data_offset))
+            .map_err(|_| invalid("negative data_offset"))?;
+        let end = start.checked_add(u64::from(sample_size)).ok_or_else(|| invalid("sample overflow"))?;
+        if sample_size == 0 || sample_size > 16 << 20 || start < mdat_at || end > mdat_end {
+            return Err(invalid("sample outside mdat"));
         }
-        let mut id = None;
-        let mut sample_info = None;
-        for (child_kind, body, _) in boxes(traf) {
-            match &child_kind {
-                b"tfhd" => id = body.get(4..8).map(|b| u32::from_be_bytes(b.try_into().unwrap_or_default())),
-                b"trun" if body.len() >= 12 => {
-                    let flags = u32::from_be_bytes([body[0], body[1], body[2], body[3]]) & 0x00FF_FFFF;
-                    let count = u32::from_be_bytes([body[4], body[5], body[6], body[7]]);
-                    if count == 0 || flags & 0x01 == 0 || flags & 0x200 == 0 {
-                        continue;
-                    }
-                    let mut at = 8;
-                    let data_offset = i32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
-                    at += 4;
-                    if flags & 0x04 != 0 {
-                        at += 4; // first_sample_flags
-                    }
-                    let duration = if flags & 0x100 != 0 {
-                        let Some(bytes) = body.get(at..at + 4) else { continue };
-                        let d = u32::from_be_bytes(bytes.try_into().unwrap_or_default());
-                        at += 4;
-                        d
-                    } else {
-                        video_timescale / 30
-                    };
-                    let Some(size_bytes) = body.get(at..at + 4) else { continue };
-                    let size = u32::from_be_bytes(size_bytes.try_into().unwrap_or_default());
-                    sample_info = Some((data_offset, duration, size));
-                }
-                _ => {}
-            }
-        }
-        if id == Some(video_id) {
-            found = sample_info;
-            break;
-        }
+        let mut payload = vec![0u8; sample_size as usize];
+        file.read_exact_at(&mut payload, start)?;
+        Ok(payload)
+    };
+
+    let (v_off, v_dur, v_size) = first_sample_in_moof(&moof_body, video_track.0, video_track.1 / 30)
+        .ok_or_else(|| invalid("video keyframe not found in moof"))?;
+    let v_payload = read_sample(v_off, v_size)?;
+
+    let mut tracks: Vec<(u32, u32, Vec<u8>)> = vec![(video_track.0, v_dur.max(1), v_payload)];
+    if let Some((a_id, a_scale)) = audio_track
+        && let Some((a_off, a_dur, a_size)) = first_sample_in_moof(&moof_body, a_id, a_scale / 50)
+        && let Ok(a_payload) = read_sample(a_off, a_size)
+    {
+        tracks.push((a_id, a_dur.max(1), a_payload));
     }
 
-    let (data_offset, duration, sample_size) = found.ok_or_else(|| invalid("video keyframe not found in moof"))?;
-    let sample_start = u64::try_from(i64::try_from(offset).unwrap_or(0) + i64::from(data_offset))
-        .map_err(|_| invalid("negative data_offset"))?;
-    let sample_end = sample_start.checked_add(u64::from(sample_size)).ok_or_else(|| invalid("sample overflow"))?;
-    if sample_size == 0 || sample_size > 16 << 20 || sample_start < mdat_at || sample_end > mdat_end {
-        return Err(invalid("keyframe outside mdat"));
-    }
-
-    let mut payload = vec![0u8; sample_size as usize];
-    file.read_exact_at(&mut payload, sample_start)?;
-
-    // Build a minimal single-frame fMP4 fragment with base time 0 so the preview <video> always
-    // decodes it at t = 0 without timestamp management.
+    // Build a minimal single-frame fMP4 fragment with base time 0 on every track so MSE marks
+    // t = 0 ready immediately without waiting for missing audio.
     let build_moof = |moof_len: usize| {
         let mut body = full_box(b"mfhd", 0, 0, &1u32.to_be_bytes());
-        let mut traf = full_box(b"tfhd", 0, 0x02_0000, &video_id.to_be_bytes());
-        traf.extend_from_slice(&full_box(b"tfdt", 1, 0, &0u64.to_be_bytes()));
-        let mut run = Vec::with_capacity(24);
-        run.extend_from_slice(&1u32.to_be_bytes()); // sample_count = 1
-        run.extend_from_slice(&i32::try_from(moof_len + 8).unwrap_or(0).to_be_bytes());
-        run.extend_from_slice(&duration.max(1).to_be_bytes());
-        run.extend_from_slice(&sample_size.to_be_bytes());
-        run.extend_from_slice(&0x0200_0000u32.to_be_bytes()); // sync sample
-        run.extend_from_slice(&0i32.to_be_bytes()); // cts_offset = 0
-        traf.extend_from_slice(&full_box(b"trun", 1, 0x00_0F01, &run));
-        body.extend_from_slice(&mp4_box(b"traf", &traf));
+        let mut data_offset = moof_len + 8;
+        for (track_id, duration, payload) in &tracks {
+            let mut traf = full_box(b"tfhd", 0, 0x02_0000, &track_id.to_be_bytes());
+            traf.extend_from_slice(&full_box(b"tfdt", 1, 0, &0u64.to_be_bytes()));
+            let mut run = Vec::with_capacity(24);
+            run.extend_from_slice(&1u32.to_be_bytes());
+            run.extend_from_slice(&i32::try_from(data_offset).unwrap_or(0).to_be_bytes());
+            run.extend_from_slice(&duration.to_be_bytes());
+            run.extend_from_slice(&u32::try_from(payload.len()).unwrap_or(0).to_be_bytes());
+            run.extend_from_slice(&0x0200_0000u32.to_be_bytes());
+            run.extend_from_slice(&0i32.to_be_bytes());
+            traf.extend_from_slice(&full_box(b"trun", 1, 0x00_0F01, &run));
+            body.extend_from_slice(&mp4_box(b"traf", &traf));
+            data_offset += payload.len();
+        }
         mp4_box(b"moof", &body)
     };
     let size = build_moof(0).len();
     let mut out = build_moof(size);
-    let mdat_len = u32::try_from(8 + payload.len()).map_err(|_| invalid("keyframe too large"))?;
+    let total_payload: usize = tracks.iter().map(|(_, _, p)| p.len()).sum();
+    let mdat_len = u32::try_from(8 + total_payload).map_err(|_| invalid("keyframe too large"))?;
     out.extend_from_slice(&mdat_len.to_be_bytes());
     out.extend_from_slice(b"mdat");
-    out.extend_from_slice(&payload);
+    for (_, _, payload) in &tracks {
+        out.extend_from_slice(payload);
+    }
     Ok(out)
 }
 

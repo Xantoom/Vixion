@@ -9,6 +9,12 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the skip-to-content link class (`x-skip-link`) so it stays hidden until keyboard focus.
+- Fixed timeline hover preview thumbnails by including the first audio sample in `?frame=<offset>` fragments and advancing
+  each preview's MSE timestamp slot so browsers decode and paint every hovered frame reliably.
+
 ## [0.5.1] - 2026-12-05
 
 ### Fixed

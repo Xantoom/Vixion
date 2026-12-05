@@ -78,7 +78,7 @@ export function Shell() {
 					event.preventDefault();
 					document.getElementById('main')?.focus();
 				}}
-				className="x-skip"
+				className="x-skip-link"
 			>
 				{t.common.skipToContent}
 			</a>
