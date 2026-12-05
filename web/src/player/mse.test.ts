@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { fragmentIndexAt, mediaParam, nextFragmentBatch } from './mse';
+import { decodePlaybackIndex, fragmentIndexAt, mediaParam, nextFragmentBatch } from './mse';
 
 describe('mediaParam', () => {
 	test('appends query parameters cleanly', () => {
@@ -23,6 +23,24 @@ describe('fragmentIndexAt', () => {
 		expect(fragmentIndexAt(fragments, 5.5)).toBe(2);
 		expect(fragmentIndexAt(fragments, 99)).toBe(3);
 		expect(fragmentIndexAt([], 1)).toBe(-1);
+	});
+});
+
+describe('decodePlaybackIndex', () => {
+	test('reconstructs cumulative timestamps, offsets and non-contiguous jumps', () => {
+		const decoded = decodePlaybackIndex({
+			init_end: 1000,
+			duration_ms: 6000,
+			mime: 'video/mp4; codecs="avc1.64002a"',
+			dt: [0, 2000, 2000],
+			len: [500, 600, 700],
+			jumps: [[2, 5000]],
+		});
+		expect(decoded.fragments).toEqual([
+			[0, 1000, 500],
+			[2000, 1500, 600],
+			[4000, 5000, 700],
+		]);
 	});
 });
 

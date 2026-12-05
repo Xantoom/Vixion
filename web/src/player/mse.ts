@@ -154,11 +154,38 @@ export async function fetchBytes(
 	}
 }
 
+interface WireIndex {
+	init_end: number;
+	duration_ms: number;
+	mime: string;
+	dt: number[];
+	len: number[];
+	jumps?: [number, number][];
+}
+
+/** Expands the server's delta-encoded `?index=1` wire payload into `[time_ms, offset, len]` tuples. */
+export function decodePlaybackIndex(wire: WireIndex): PlaybackIndex {
+	const count = Math.min(wire.dt.length, wire.len.length);
+	const jumpMap = wire.jumps ? new Map<number, number>(wire.jumps) : null;
+	const fragments: [number, number, number][] = [];
+	let timeMs = 0;
+	let offset = wire.init_end;
+	for (let i = 0; i < count; i++) {
+		timeMs += wire.dt[i] ?? 0;
+		const jumped = jumpMap?.get(i);
+		if (jumped !== undefined) offset = jumped;
+		const len = wire.len[i] ?? 0;
+		fragments.push([timeMs, offset, len]);
+		offset += len;
+	}
+	return { init_end: wire.init_end, duration_ms: wire.duration_ms, mime: wire.mime, fragments };
+}
+
 /** Fetches the JSON playback index with retry. */
 export async function fetchPlaybackIndex(url: string, signal?: AbortSignal): Promise<PlaybackIndex> {
 	const bytes = await fetchBytes(mediaParam(url, 'index=1'), { signal });
 	const text = new TextDecoder().decode(bytes);
-	return JSON.parse(text) as PlaybackIndex;
+	return decodePlaybackIndex(JSON.parse(text) as WireIndex);
 }
 
 /** Waits for a `SourceBuffer` operation (`appendBuffer` or `remove`) to finish. */

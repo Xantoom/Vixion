@@ -28,6 +28,7 @@ interface Segment {
 export function Timeline({
 	duration,
 	time,
+	buffered = 0,
 	chapters,
 	cuts,
 	preview,
@@ -36,6 +37,8 @@ export function Timeline({
 }: {
 	duration: number;
 	time: number;
+	/** End of the buffered range covering the playhead, in seconds. */
+	buffered?: number;
 	chapters: Chapter[];
 	/** Where the broadcast is missing: (video ms, ms missing). */
 	cuts: [number, number][];
@@ -171,6 +174,7 @@ export function Timeline({
 				{segments.map((segment) => {
 					const span = segment.end - segment.start;
 					const filled = Math.max(0, Math.min(1, (time - segment.start) / (span || 1))) * 100;
+					const loaded = Math.max(0, Math.min(1, (buffered - segment.start) / (span || 1))) * 100;
 					const lit = hovered === segment;
 					return (
 						<div
@@ -178,6 +182,12 @@ export function Timeline({
 							className={`relative h-full overflow-hidden rounded-[1px] transition-colors ${lit ? 'bg-white/55' : 'bg-white/30'}`}
 							style={{ flexGrow: span, flexBasis: 0 }}
 						>
+							{loaded > filled ? (
+								<div
+									className="pointer-events-none absolute inset-y-0 left-0 bg-white/30"
+									style={{ width: `${loaded}%` }}
+								/>
+							) : null}
 							{/* One gradient across the whole bar: each chapter shows its own stretch of it. */}
 							<div
 								className="bg-accent-fill absolute inset-0"

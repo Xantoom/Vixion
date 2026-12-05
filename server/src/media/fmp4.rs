@@ -676,16 +676,59 @@ fn trafs(moof: &[u8]) -> Vec<TrafInfo> {
 
 /// Index of a recording's fragments for native MSE playback, HLS byte-range playlists and
 /// single-keyframe timeline previews.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone)]
 pub struct PlaybackIndex {
     /// Byte length of the init segment (`ftyp` + `moov`).
     pub init_end: u64,
     /// Recording duration in milliseconds.
     pub duration_ms: i64,
-    /// RFC 6381 MIME type for `MediaSource.isTypeSupported`.
+    /// RFC 6381 MIME string for `MediaSource.isTypeSupported`.
     pub mime: String,
+    /// Video track id and timescale, cached so `?frame=<offset>` skips reparsing `moov`.
+    pub video_track: Option<(u32, u32)>,
     /// Each fragment as `(time_ms, byte_offset, byte_len)`.
     pub fragments: Vec<(i64, u64, u64)>,
+}
+
+/// Compact wire format for `?index=1`: delta-encoded timestamps and byte lengths (offsets are
+/// cumulative from `init_end`, with `jumps` only when a non-contiguous gap exists).
+#[derive(serde::Serialize)]
+struct WireIndex<'a> {
+    init_end: u64,
+    duration_ms: i64,
+    mime: &'a str,
+    dt: Vec<i64>,
+    len: Vec<u64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    jumps: Vec<(usize, u64)>,
+}
+
+impl PlaybackIndex {
+    /// Serializes the index into the compact delta-encoded JSON wire format.
+    pub fn to_wire_json(&self) -> Result<Vec<u8>, serde_json::Error> {
+        let mut dt = Vec::with_capacity(self.fragments.len());
+        let mut len = Vec::with_capacity(self.fragments.len());
+        let mut jumps = Vec::new();
+        let mut prev_t = 0i64;
+        let mut expected_offset = self.init_end;
+        for (i, &(t, offset, size)) in self.fragments.iter().enumerate() {
+            dt.push(t - prev_t);
+            prev_t = t;
+            if offset != expected_offset {
+                jumps.push((i, offset));
+            }
+            len.push(size);
+            expected_offset = offset + size;
+        }
+        serde_json::to_vec(&WireIndex {
+            init_end: self.init_end,
+            duration_ms: self.duration_ms,
+            mime: &self.mime,
+            dt,
+            len,
+            jumps,
+        })
+    }
 }
 
 /// Parses `(time_ticks, moof_offset)` entries for `track_id` from an `mfra` box body.
@@ -804,25 +847,43 @@ pub fn read_playback_index(
         .unwrap_or(0);
     let duration_ms = if mehd_ms > 0 { mehd_ms } else { fragments.last().map_or(0, |&(time_ms, _, _)| time_ms + 2000) };
 
-    Ok(PlaybackIndex { init_end, duration_ms, mime, fragments })
+    let video_track = init
+        .tracks
+        .iter()
+        .find(|track| track.config.kind == TrackKind::Video)
+        .map(|track| (track.id, track.config.timescale));
+
+    Ok(PlaybackIndex { init_end, duration_ms, mime, video_track, fragments })
 }
 
 /// Extracts just the first video keyframe of the fragment at `offset` as a minimal, standalone
 /// single-frame fMP4 fragment (`moof` + `mdat`, ~80-150 KiB instead of a full ~2 MiB fragment).
 pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::io::Result<Vec<u8>> {
-    use super::mp4read::boxes;
-    use std::os::unix::fs::FileExt;
-
     let (head, init_end) = read_head(file, length)?;
-    if offset < init_end || offset >= length {
-        return Err(invalid("fragment offset out of range"));
-    }
     let init = super::mp4read::parse_init(&head).map_err(|error| invalid(&error.0))?;
     let video = init
         .tracks
         .iter()
         .find(|track| track.config.kind == TrackKind::Video)
         .ok_or_else(|| invalid("no video track"))?;
+    extract_keyframe_fragment_fast(file, length, offset, init_end, video.id, video.config.timescale)
+}
+
+/// Same as [`extract_keyframe_fragment`], skipping the `moov` read when init metadata is already cached.
+pub fn extract_keyframe_fragment_fast(
+    file: &File,
+    length: u64,
+    offset: u64,
+    init_end: u64,
+    video_id: u32,
+    video_timescale: u32,
+) -> std::io::Result<Vec<u8>> {
+    use super::mp4read::boxes;
+    use std::os::unix::fs::FileExt;
+
+    if offset < init_end || offset >= length {
+        return Err(invalid("fragment offset out of range"));
+    }
 
     let Some((kind, moof_size, moof_header)) = box_at(file, offset, length)? else {
         return Err(invalid("no box at offset"));
@@ -870,7 +931,7 @@ pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::
                         at += 4;
                         d
                     } else {
-                        video.config.timescale / 30
+                        video_timescale / 30
                     };
                     let Some(size_bytes) = body.get(at..at + 4) else { continue };
                     let size = u32::from_be_bytes(size_bytes.try_into().unwrap_or_default());
@@ -879,7 +940,7 @@ pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::
                 _ => {}
             }
         }
-        if id == Some(video.id) {
+        if id == Some(video_id) {
             found = sample_info;
             break;
         }
@@ -900,7 +961,7 @@ pub fn extract_keyframe_fragment(file: &File, length: u64, offset: u64) -> std::
     // decodes it at t = 0 without timestamp management.
     let build_moof = |moof_len: usize| {
         let mut body = full_box(b"mfhd", 0, 0, &1u32.to_be_bytes());
-        let mut traf = full_box(b"tfhd", 0, 0x02_0000, &video.id.to_be_bytes());
+        let mut traf = full_box(b"tfhd", 0, 0x02_0000, &video_id.to_be_bytes());
         traf.extend_from_slice(&full_box(b"tfdt", 1, 0, &0u64.to_be_bytes()));
         let mut run = Vec::with_capacity(24);
         run.extend_from_slice(&1u32.to_be_bytes()); // sample_count = 1

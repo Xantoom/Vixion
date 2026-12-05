@@ -43,8 +43,18 @@ async function fresh<T>(load: Promise<T>): Promise<T> {
 	}
 }
 
+/** True when the user asked to save data or is on a slow cellular connection. */
+function lowBandwidth(): boolean {
+	const conn = (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+	if (!conn) return false;
+	return Boolean(
+		conn.saveData || conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g' || conn.effectiveType === '3g',
+	);
+}
+
 /** Fetches the pages people open next, once the browser is idle: channels and the player first. */
 export function preloadPages(admin: boolean) {
+	if (lowBandwidth()) return;
 	const run = () => {
 		void pages.channel();
 		void pages.studio();

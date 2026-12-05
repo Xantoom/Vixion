@@ -21,8 +21,12 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Playback uses strictly bounded HTTP Range batches, direct resume at the saved position, a 25 s native buffer, media-origin
   preconnect, hover-debounced previews, and leaner chat loading so recordings open and seek much faster on low-bandwidth
   connections.
-- Server HTTP listeners enable `TCP_NODELAY`, and the media server briefly caches finished stream locations and keeps
-  small metadata headers warm in the disk cache.
+- Server HTTP listeners enable `TCP_NODELAY`, API/media compression uses fast Brotli/gzip to spare CPU, SQLite runs
+  `PRAGMA optimize` on startup, embedded non-immutable assets (`index.html`, `favicon.svg`) carry ETags, unused non-Latin
+  font subsets are excluded from the binary, and the media server caches finished stream metadata and playback indexes
+  with ETags and delta-encoded `?index=1` payloads.
+- Route preloading skips slow or data-saver connections, and the player timeline shows the buffered range ahead of the
+  playhead.
 
 ## [0.4.9] - 2026-11-29
 

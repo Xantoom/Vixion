@@ -261,6 +261,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 		return { at: carryOn ? 0 : resumeAt(initial.id), autoplay: carryOn };
 	});
 	const [duration, setDuration] = useState(initial.duration_ms / 1000);
+	const [buffered, setBuffered] = useState(0);
 	const [clock] = useState(() => createClock(initialLaunch.at));
 	const [state, setState] = useState<PlaybackState>({ playing: false, waiting: false, ended: false });
 	const [opening, setOpening] = useState(true);
@@ -291,6 +292,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 				return createPreview(async () => next.previewContext());
 			});
 			setOpening(true);
+			setBuffered(0);
 			setError(null);
 			let last = 0;
 			next.onTime = (value) => {
@@ -300,6 +302,9 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 					last = now;
 					clock.set(value);
 				}
+			};
+			next.onBuffered = (end) => {
+				setBuffered(end);
 			};
 			next.onState = (value) => {
 				setState(value);
@@ -653,6 +658,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						clock={clock}
 						scrub={scrub}
 						duration={duration}
+						buffered={buffered}
 						chapters={stream.chapters}
 						cuts={stream.cuts}
 						preview={opening || state.waiting ? null : preview}

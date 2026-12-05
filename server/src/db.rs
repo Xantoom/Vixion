@@ -48,6 +48,7 @@ impl Db {
         let writer = Connection::open(path)?;
         configure(&writer)?;
         migrate(&writer)?;
+        let _ = writer.execute_batch("PRAGMA optimize = 0x10002;");
         let readers = (0..READERS)
             .map(|_| {
                 let conn = Connection::open_with_flags(

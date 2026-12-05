@@ -14,6 +14,9 @@ use crate::app::AppState;
 #[folder = "../web/dist"]
 #[allow_missing = true]
 #[exclude = "*.map"]
+#[exclude = "*cyrillic*"]
+#[exclude = "*greek*"]
+#[exclude = "*vietnamese*"]
 struct Assets;
 
 fn accepts(headers: &HeaderMap, encoding: &str) -> bool {
@@ -50,15 +53,22 @@ pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
     if let Ok(value) = HeaderValue::from_str(&mime) {
         response_headers.insert(header::CONTENT_TYPE, value);
     }
+    let immutable = path.starts_with("assets/");
     response_headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     response_headers.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static(if path.starts_with("assets/") {
-            "public, max-age=31536000, immutable"
-        } else {
-            "no-cache"
-        }),
+        HeaderValue::from_static(if immutable { "public, max-age=31536000, immutable" } else { "no-cache" }),
     );
+    if !immutable {
+        let digest = file.metadata.sha256_hash();
+        let tag = format!("\"{}\"", digest[..8].iter().map(|b| format!("{b:02x}")).collect::<String>());
+        if let Ok(value) = HeaderValue::from_str(&tag) {
+            response_headers.insert(header::ETAG, value);
+        }
+        if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(tag.as_str()) {
+            return (StatusCode::NOT_MODIFIED, response_headers).into_response();
+        }
+    }
     let mut body = file.data;
     for (encoding, extension) in [("br", "br"), ("gzip", "gz")] {
         if accepts(&headers, encoding)

@@ -26,6 +26,7 @@ export type EngineError = 'decode' | 'open' | 'expired';
 /** What the player's engine offers the studio interface. */
 export interface Engine {
 	onTime: (time: number) => void;
+	onBuffered: (end: number) => void;
 	onState: (state: PlaybackState) => void;
 	onError: (error: EngineError) => void;
 	/** Resolves with the duration in seconds once the video can play. */
@@ -79,6 +80,7 @@ async function canvasPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
  */
 class NativeEngine implements Engine {
 	onTime: (time: number) => void = () => {};
+	onBuffered: (end: number) => void = () => {};
 	onState: (state: PlaybackState) => void = () => {};
 	onError: (error: EngineError) => void = () => {};
 	readonly ready: Promise<number>;
@@ -129,8 +131,12 @@ class NativeEngine implements Engine {
 		for (const event of ['play', 'pause', 'waiting', 'playing', 'ended', 'canplay']) {
 			video.addEventListener(event, emit);
 		}
+		video.addEventListener('progress', () => {
+			this.reportBuffered();
+		});
 		video.addEventListener('seeked', () => {
 			this.onTime(video.currentTime);
+			this.reportBuffered();
 			this.schedulePump(0);
 		});
 		video.addEventListener('timeupdate', () => {
@@ -419,10 +425,15 @@ class NativeEngine implements Engine {
 		if (this.disposed || gen !== this.generation) return false;
 		this.nextFragment = batch.endIndex + 1;
 		this.fastStart = false;
+		this.reportBuffered();
 
 		// Continue pumping if we still have room up to TARGET_BUFFER_SECS.
 		const newAheadEnd = bufferedAheadEnd(this.video.buffered, this.video.currentTime);
 		return newAheadEnd - this.video.currentTime < TARGET_BUFFER_SECS;
+	}
+
+	private reportBuffered() {
+		this.onBuffered(bufferedAheadEnd(this.video.buffered, this.video.currentTime));
 	}
 
 	attach(container: HTMLElement) {

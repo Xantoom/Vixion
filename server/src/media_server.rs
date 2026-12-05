@@ -91,9 +91,62 @@ async fn live_view(id: i64, path: std::path::PathBuf) -> AppResult<(u64, bytes::
     .map_err(AppError::from)
 }
 
+/// Cached playback indexes for finished recordings (up to 8 entries, idle evicted after 10 min)
+/// so reopening a VOD or hovering its timeline avoids re-reading `moov` and `mfra` on disk.
+type PlaybackCache = std::sync::Mutex<
+    std::collections::HashMap<
+        (i64, u64),
+        (std::sync::Arc<crate::media::fmp4::PlaybackIndex>, bytes::Bytes, std::time::Instant),
+    >,
+>;
+
+fn playback_cache() -> &'static PlaybackCache {
+    static CACHE: std::sync::OnceLock<PlaybackCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+async fn load_playback_index(
+    id: i64,
+    growing: bool,
+    file: std::fs::File,
+    on_disk: u64,
+    tail: bytes::Bytes,
+) -> AppResult<(std::sync::Arc<crate::media::fmp4::PlaybackIndex>, bytes::Bytes)> {
+    if !growing
+        && let Ok(mut map) = playback_cache().lock()
+        && let Some((index, json, used)) = map.get_mut(&(id, on_disk))
+    {
+        *used = std::time::Instant::now();
+        return Ok((std::sync::Arc::clone(index), json.clone()));
+    }
+    let (index, json) = tokio::task::spawn_blocking(move || -> Result<_, AppError> {
+        let index = crate::media::fmp4::read_playback_index(
+            &file,
+            on_disk,
+            (!tail.is_empty()).then_some(tail.as_ref()),
+            growing.then_some(on_disk),
+        )?;
+        let json = index.to_wire_json().map_err(|error| AppError::internal(error.to_string()))?;
+        Ok((std::sync::Arc::new(index), bytes::Bytes::from(json)))
+    })
+    .await
+    .map_err(|error| AppError::internal(error.to_string()))??;
+    if !growing && let Ok(mut map) = playback_cache().lock() {
+        let idle = std::time::Duration::from_secs(10 * 60);
+        map.retain(|&(cached_id, _), (_, _, used)| cached_id != id && used.elapsed() < idle);
+        while map.len() >= 8 {
+            let Some(oldest) = map.iter().min_by_key(|(_, (_, _, used))| *used).map(|(k, _)| *k) else { break };
+            map.remove(&oldest);
+        }
+        map.insert((id, on_disk), (std::sync::Arc::clone(&index), json.clone(), std::time::Instant::now()));
+    }
+    Ok((index, json))
+}
+
 pub fn router() -> Router<AppState> {
     use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate as _};
     let compress = tower_http::compression::CompressionLayer::new()
+        .quality(tower_http::CompressionLevel::Fastest)
         .compress_when(DefaultPredicate::new().and(NotForContentType::new("video/mp4")));
     Router::new()
         .route("/media/{id}/{user}/{expires}/{signature}/{name}", get(serve).head(serve).options(preflight))
@@ -301,43 +354,42 @@ async fn serve_file(
     // A recording still being written is served as a whole file: its fragments so far, then an index.
     let (on_disk, tail) = if growing { live_view(id, path.clone()).await? } else { (meta.len(), bytes::Bytes::new()) };
 
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let length = on_disk + tail.len() as u64;
+    let etag = format!("\"{length:x}-{modified:x}\"");
+
     // Native playback helpers: fragment index JSON, HLS byte-range playlist, and single-keyframe preview.
     if !download && (query.index.is_some() || query.hls.is_some()) {
-        let std_file = file.into_std().await;
-        let tail_copy = tail.clone();
-        let index = tokio::task::spawn_blocking(move || {
-            crate::media::fmp4::read_playback_index(
-                &std_file,
-                on_disk,
-                (!tail_copy.is_empty()).then_some(tail_copy.as_ref()),
-                growing.then_some(on_disk),
-            )
-        })
-        .await
-        .map_err(|error| AppError::internal(error.to_string()))?
-        .map_err(AppError::from)?;
+        let kind_tag = if query.hls.is_some() { "hls" } else { "idx" };
+        let sub_etag = format!("\"{kind_tag}-{length:x}-{modified:x}\"");
         let mut headers = HeaderMap::new();
         cors(&mut headers);
         headers.insert(
             header::CACHE_CONTROL,
             HeaderValue::from_static(if growing { "no-store" } else { "private, max-age=86400" }),
         );
+        if !growing && let Ok(value) = HeaderValue::from_str(&sub_etag) {
+            headers.insert(header::ETAG, value);
+        }
+        if !growing
+            && request_headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(sub_etag.as_str())
+        {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+        }
+        let (index, json) = load_playback_index(id, growing, file.into_std().await, on_disk, tail).await?;
         if query.hls.is_some() {
             headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/vnd.apple.mpegurl"));
             return Ok((StatusCode::OK, headers, hls_playlist(name, &index, growing)).into_response());
         }
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
-        let body = serde_json::to_vec(&index).map_err(|error| AppError::internal(error.to_string()))?;
-        return Ok((StatusCode::OK, headers, body).into_response());
+        return Ok((StatusCode::OK, headers, json).into_response());
     }
     if !download && let Some(offset) = query.frame {
-        let std_file = file.into_std().await;
-        let bytes = tokio::task::spawn_blocking(move || {
-            crate::media::fmp4::extract_keyframe_fragment(&std_file, on_disk, offset)
-        })
-        .await
-        .map_err(|error| AppError::internal(error.to_string()))?
-        .map_err(AppError::from)?;
+        let frame_etag = format!("\"f-{offset:x}-{modified:x}\"");
         let mut headers = HeaderMap::new();
         cors(&mut headers);
         headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
@@ -345,15 +397,33 @@ async fn serve_file(
             header::CACHE_CONTROL,
             HeaderValue::from_static(if growing { "no-store" } else { "private, max-age=86400" }),
         );
+        if !growing && let Ok(value) = HeaderValue::from_str(&frame_etag) {
+            headers.insert(header::ETAG, value);
+        }
+        if !growing
+            && request_headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(frame_etag.as_str())
+        {
+            return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+        }
+        let cached_meta = (!growing)
+            .then(|| {
+                playback_cache().lock().ok().and_then(|map| {
+                    map.get(&(id, on_disk)).and_then(|(idx, _, _)| idx.video_track.map(|v| (idx.init_end, v)))
+                })
+            })
+            .flatten();
+        let std_file = file.into_std().await;
+        let bytes = tokio::task::spawn_blocking(move || match cached_meta {
+            Some((init_end, (video_id, timescale))) => crate::media::fmp4::extract_keyframe_fragment_fast(
+                &std_file, on_disk, offset, init_end, video_id, timescale,
+            ),
+            None => crate::media::fmp4::extract_keyframe_fragment(&std_file, on_disk, offset),
+        })
+        .await
+        .map_err(|error| AppError::internal(error.to_string()))?
+        .map_err(AppError::from)?;
         return Ok((StatusCode::OK, headers, bytes).into_response());
     }
-    let length = on_disk + tail.len() as u64;
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-        .map_or(0, |elapsed| elapsed.as_secs());
-    let etag = format!("\"{length:x}-{modified:x}\"");
 
     let mut headers = HeaderMap::new();
     cors(&mut headers);

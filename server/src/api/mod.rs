@@ -44,9 +44,8 @@ pub fn router() -> Router<AppState> {
         .route("/alerts/{id}/dismiss", post(admin::dismiss_alert))
         .layer(middleware::from_fn(crate::auth::require_app_header))
         .layer(middleware::from_fn(revalidate))
-        // Brotli or gzip for JSON: a busy chat's five minutes shrink from megabytes to a few
-        // hundred kilobytes. Live logs (event streams) are left as they are.
-        .layer(tower_http::compression::CompressionLayer::new())
+        // Fast Brotli or gzip for JSON: low CPU on small servers while shrinking busy chats dramatically.
+        .layer(tower_http::compression::CompressionLayer::new().quality(tower_http::CompressionLevel::Fastest))
 }
 
 /// JSON answers carry an ETag, and the browser revalidates them: a page refreshed every few
