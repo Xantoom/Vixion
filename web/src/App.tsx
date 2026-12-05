@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useEffect } from 'react';
+import { Button } from 'xantoom-design/react';
 import { browserLocale, useT } from './i18n';
 import { api, setUnauthorizedHandler } from './lib/api';
 import { setProgressOwner } from './lib/progress';
@@ -8,7 +9,6 @@ import { meQuery } from './lib/session';
 import { LoginPage, SetupPage } from './pages/Auth';
 import { preloadPages, router } from './router';
 import { usePrefs } from './stores/prefs';
-import { Button } from './ui/Button';
 import { PageLoading } from './ui/Spinner';
 import { Toasts } from './ui/Toasts';
 

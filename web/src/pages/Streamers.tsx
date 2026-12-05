@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
 import { type ReactNode, memo, useMemo } from 'react';
+import { Button } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import type { Streamer } from '@/lib/api';
 import { compareNames, formatRelative } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
-import { Button } from '@/ui/Button';
 import { PageLoading } from '@/ui/Spinner';
 import { focusChannelSearch } from './ChannelSearch';
 
@@ -47,7 +47,7 @@ export function StreamersPage() {
 				<div className="x-empty x-enter">
 					<h2>{t.streamers.emptyTitle}</h2>
 					{canManage ? (
-						<Button variant="accent" onClick={focusChannelSearch}>
+						<Button variant="primary" onClick={focusChannelSearch}>
 							<Search size={17} />
 							{t.streamers.emptyAction}
 						</Button>

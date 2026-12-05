@@ -1,8 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { Compass, Lock } from 'lucide-react';
-import { ErrorPage, StatusPage } from 'xantoom-design/react';
+import { ErrorPage, StatusPage, buttonProps } from 'xantoom-design/react';
 import { useT } from '@/i18n';
-import { buttonProps } from '@/ui/Button';
 
 export function NotFound({ forbidden = false }: { forbidden?: boolean }) {
 	const t = useT();
@@ -15,7 +14,7 @@ export function NotFound({ forbidden = false }: { forbidden?: boolean }) {
 			title={forbidden ? t.errors.forbidden : t.errors.notFound}
 			text={forbidden ? t.errors.forbiddenLead : undefined}
 		>
-			<Link to="/" {...buttonProps('accent')}>
+			<Link to="/" {...buttonProps({ variant: 'primary' })}>
 				{t.errors.home}
 			</Link>
 		</StatusPage>

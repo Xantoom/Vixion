@@ -1,15 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Info, OctagonAlert, Pause, Play, Trash2, X } from 'lucide-react';
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Options } from 'xantoom-design/react';
-import { Card } from 'xantoom-design/react';
+import { Card, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { alertText } from '@/lib/alerts';
 import { type Alert, type LogEntry, api } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { useCan } from '@/lib/session';
-import { IconButton } from '@/ui/Button';
-import { TextInput } from '@/ui/Field';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
 
@@ -297,7 +294,7 @@ function Console() {
 						{ value: 'error', label: t.logs.levels.error ?? 'Error' },
 					]}
 				/>
-				<TextInput
+				<input
 					type="search"
 					aria-label={t.logs.filter}
 					placeholder={t.logs.filter}
@@ -305,7 +302,7 @@ function Console() {
 					onChange={(event) => {
 						setFilter(event.target.value);
 					}}
-					className="h-9 min-w-40 flex-[1_1_12rem] sm:ml-auto sm:max-w-xs"
+					className="x-input h-9 min-w-40 flex-[1_1_12rem] sm:ml-auto sm:max-w-xs"
 				/>
 			</div>
 			{/* Focusable, so the arrow keys scroll it: long lines go past the edge on a phone. A region,

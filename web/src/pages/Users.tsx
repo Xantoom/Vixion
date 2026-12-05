@@ -1,18 +1,25 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Lock, Plus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
-import { Select } from 'xantoom-design/react';
-import { Card } from 'xantoom-design/react';
+import {
+	Button,
+	Card,
+	Dialog,
+	Field,
+	PasswordInput,
+	Select,
+	SettingRow,
+	Settings,
+	Switch,
+	TextField,
+	useConfirm,
+} from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Permission, type Role, type User, api } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { useCan, useMe } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
-import { Button } from '@/ui/Button';
-import { Confirm, Dialog } from '@/ui/Dialog';
-import { Field, PasswordInput, TextInput } from '@/ui/Field';
-import { Group, SwitchRow } from '@/ui/Group';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
@@ -236,18 +243,20 @@ function PermissionSwitch({
 }) {
 	const t = useT();
 	return (
-		<SwitchRow
-			label={t.users.perm[permission] ?? permission}
-			checked={checked}
-			onChange={onChange}
-			badge={
-				changed ? (
-					<span className="bg-fill-2 size-1.5 flex-none rounded-full" data-tip={t.users.changed}>
-						<span className="sr-only">{t.users.changed}</span>
-					</span>
-				) : null
+		<SettingRow
+			label={
+				<span className="inline-flex items-center gap-2">
+					{t.users.perm[permission] ?? permission}
+					{changed ? (
+						<span className="bg-fill-2 size-1.5 flex-none rounded-full" data-tip={t.users.changed}>
+							<span className="sr-only">{t.users.changed}</span>
+						</span>
+					) : null}
+				</span>
 			}
-		/>
+		>
+			{(control) => <Switch {...control} checked={checked} onChange={onChange} />}
+		</SettingRow>
 	);
 }
 
@@ -257,9 +266,9 @@ function PermissionList({ known, item }: { known: Permission[]; item: (permissio
 	return (
 		<div className="flex flex-col gap-7">
 			{grouped(known).map((group) => (
-				<Group key={group.key} title={t.users.groups[group.key]}>
+				<Settings key={group.key} title={t.users.groups[group.key]}>
 					{group.permissions.map(item)}
-				</Group>
+				</Settings>
 			))}
 		</div>
 	);
@@ -283,14 +292,14 @@ function Footer({
 	return (
 		<>
 			{onDelete ? (
-				<Button variant="danger-ghost" className="mr-auto -ml-3" onClick={onDelete}>
+				<Button variant="ghost" className="text-danger mr-auto -ml-3" onClick={onDelete}>
 					{t.common.delete}
 				</Button>
 			) : null}
 			<Button variant="ghost" onClick={onClose}>
 				{t.common.cancel}
 			</Button>
-			<Button type="submit" form={formId} variant="accent" busy={busy}>
+			<Button type="submit" form={formId} variant="primary" busy={busy}>
 				{creating ? t.common.create : t.common.save}
 			</Button>
 		</>
@@ -319,8 +328,9 @@ function UserDialog({
 	const [active, setActive] = useState(!(user?.disabled ?? false));
 	const [overrides, setOverrides] = useState<Partial<Record<Permission, boolean>>>(user?.overrides ?? {});
 	const { busy, error, run } = useAction();
-	const [deleting, setDeleting] = useState(false);
+	const [confirmDialog, ask] = useConfirm();
 	const self = user?.id === me.id;
+	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
 	const role = roles.roles.find((entry) => entry.id === roleId);
 	const fromRole = (permission: Permission) => role?.permissions.includes(permission) ?? false;
 	// An exception the role already gives is no exception.
@@ -352,24 +362,37 @@ function UserDialog({
 		});
 	};
 
+	const removeUser = async () => {
+		if (!user) return;
+		const ok = await ask({
+			title: t.users.deleteTitle(user.username),
+			confirm: t.common.delete,
+			cancel: t.common.cancel,
+			tone: 'danger',
+		});
+		if (!ok) return;
+		try {
+			await api.delete(`/users/${user.id}`);
+			await onSaved();
+			onClose();
+		} catch (caught) {
+			toast.error(caught);
+		}
+	};
+
 	return (
 		<Dialog
 			open
 			onClose={onClose}
 			title={user ? user.username : t.users.add}
-			footer={
+			closeLabel={t.common.close}
+			actions={
 				<Footer
 					formId={formId}
 					busy={busy}
 					creating={!user}
 					onClose={onClose}
-					onDelete={
-						user && !self
-							? () => {
-									setDeleting(true);
-								}
-							: undefined
-					}
+					onDelete={user && !self ? () => void removeUser() : undefined}
 				/>
 			}
 		>
@@ -382,32 +405,28 @@ function UserDialog({
 					</p>
 				) : null}
 				{user ? null : (
-					<Field label={t.users.username}>
-						{(id) => (
-							<TextInput
-								id={id}
-								required
-								autoComplete="off"
-								autoCapitalize="none"
-								value={username}
-								onChange={(event) => {
-									setUsername(event.target.value);
-								}}
-							/>
-						)}
-					</Field>
+					<TextField
+						label={t.users.username}
+						required
+						autoComplete="off"
+						autoCapitalize="none"
+						value={username}
+						onChange={(event) => {
+							setUsername(event.target.value);
+						}}
+					/>
 				)}
 				<Field
 					label={user ? t.users.newPassword : t.users.password}
 					hint={user ? t.users.newPasswordHint : t.auth.passwordHint}
 				>
-					{(id, describedBy) => (
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="new-password"
 							required={!user}
 							minLength={8}
-							aria-describedby={describedBy}
 							value={password}
 							onChange={(event) => {
 								setPassword(event.target.value);
@@ -416,9 +435,9 @@ function UserDialog({
 					)}
 				</Field>
 				<Field label={t.users.role}>
-					{(id) => (
+					{(control) => (
 						<Select
-							id={id}
+							id={control.id}
 							value={String(roleId)}
 							disabled={self}
 							onChange={(next) => {
@@ -431,9 +450,13 @@ function UserDialog({
 					)}
 				</Field>
 				{user && !self ? (
-					<Group>
-						<SwitchRow label={t.users.active} checked={active} onChange={setActive} />
-					</Group>
+					<section className="x-settings">
+						<ul>
+							<SettingRow label={t.users.active}>
+								{(control) => <Switch {...control} checked={active} onChange={setActive} />}
+							</SettingRow>
+						</ul>
+					</section>
 				) : null}
 				{user && role?.builtin !== 'admin' ? (
 					<details className="group fold" open={exceptions > 0 || undefined}>
@@ -491,26 +514,7 @@ function UserDialog({
 					</p>
 				) : null}
 			</form>
-			{user ? (
-				<Confirm
-					open={deleting}
-					onClose={() => {
-						setDeleting(false);
-					}}
-					title={t.users.deleteTitle(user.username)}
-					confirm={t.common.delete}
-					onConfirm={async () => {
-						try {
-							await api.delete(`/users/${user.id}`);
-							await onSaved();
-							onClose();
-						} catch (caught) {
-							toast.error(caught);
-							throw caught;
-						}
-					}}
-				/>
-			) : null}
+			{confirmDialog}
 		</Dialog>
 	);
 }
@@ -532,7 +536,7 @@ function RoleDialog({
 	const [name, setName] = useState(role?.name ?? '');
 	const [granted, setGranted] = useState<Set<Permission>>(new Set(role?.permissions ?? ['streams.view']));
 	const { busy, error, run } = useAction();
-	const [deleting, setDeleting] = useState(false);
+	const [confirmDialog, ask] = useConfirm();
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
@@ -549,42 +553,52 @@ function RoleDialog({
 		});
 	};
 
+	const removeRole = async () => {
+		if (!role) return;
+		const ok = await ask({
+			title: t.users.deleteRoleTitle(roleName(role)),
+			description: t.users.deleteRoleLead,
+			confirm: t.common.delete,
+			cancel: t.common.cancel,
+			tone: 'danger',
+		});
+		if (!ok) return;
+		try {
+			await api.delete(`/roles/${role.id}`);
+			await onSaved();
+			onClose();
+		} catch (caught) {
+			toast.error(caught);
+		}
+	};
+
 	return (
 		<Dialog
 			open
 			onClose={onClose}
 			title={role ? roleName(role) : t.users.addRole}
-			footer={
+			closeLabel={t.common.close}
+			actions={
 				<Footer
 					formId={formId}
 					busy={busy}
 					creating={!role}
 					onClose={onClose}
-					onDelete={
-						role && !role.builtin
-							? () => {
-									setDeleting(true);
-								}
-							: undefined
-					}
+					onDelete={role && !role.builtin ? () => void removeRole() : undefined}
 				/>
 			}
 		>
 			<form id={formId} className="flex flex-col gap-7" onSubmit={(event) => void submit(event)}>
 				{role?.builtin ? null : (
-					<Field label={t.users.roleName}>
-						{(id) => (
-							<TextInput
-								id={id}
-								required
-								maxLength={40}
-								value={name}
-								onChange={(event) => {
-									setName(event.target.value);
-								}}
-							/>
-						)}
-					</Field>
+					<TextField
+						label={t.users.roleName}
+						required
+						maxLength={40}
+						value={name}
+						onChange={(event) => {
+							setName(event.target.value);
+						}}
+					/>
 				)}
 				<PermissionList
 					known={permissions}
@@ -608,28 +622,7 @@ function RoleDialog({
 					</p>
 				) : null}
 			</form>
-			{role ? (
-				<Confirm
-					open={deleting}
-					onClose={() => {
-						setDeleting(false);
-					}}
-					title={t.users.deleteRoleTitle(roleName(role))}
-					confirm={t.common.delete}
-					onConfirm={async () => {
-						try {
-							await api.delete(`/roles/${role.id}`);
-							await onSaved();
-							onClose();
-						} catch (caught) {
-							toast.error(caught);
-							throw caught;
-						}
-					}}
-				>
-					{t.users.deleteRoleLead}
-				</Confirm>
-			) : null}
+			{confirmDialog}
 		</Dialog>
 	);
 }

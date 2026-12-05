@@ -1,12 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
-import { Brand } from 'xantoom-design/react';
+import { Brand, Button, Field, PasswordInput, TextField } from 'xantoom-design/react';
 import { currentLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { ApiError, type Me, api } from '@/lib/api';
 import { meQuery } from '@/lib/session';
-import { Button } from '@/ui/Button';
-import { Field, PasswordInput, TextInput } from '@/ui/Field';
 import { LocaleMenu, ThemeButton } from './Shell';
 
 function AuthFrame({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
@@ -62,51 +60,46 @@ export function SetupPage() {
 		);
 	};
 
+	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
+
 	return (
 		<AuthFrame title={t.auth.setupTitle} lead={t.auth.setupLead}>
 			<form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
-				<Field label={t.auth.setupCode} hint={t.auth.setupCodeHint} error={codeError}>
-					{(id, describedBy) => (
-						<TextInput
-							id={id}
-							autoComplete="off"
-							autoCapitalize="characters"
-							spellCheck={false}
-							required
-							autoFocus
-							placeholder="XXXX-XXXX"
-							aria-describedby={describedBy}
-							className="font-mono uppercase"
-							value={code}
-							onChange={(event) => {
-								setCode(event.target.value);
-							}}
-						/>
-					)}
-				</Field>
-				<Field label={t.auth.username}>
-					{(id) => (
-						<TextInput
-							id={id}
-							autoComplete="username"
-							autoCapitalize="none"
-							spellCheck={false}
-							required
-							value={username}
-							onChange={(event) => {
-								setUsername(event.target.value);
-							}}
-						/>
-					)}
-				</Field>
+				<TextField
+					label={t.auth.setupCode}
+					hint={t.auth.setupCodeHint}
+					error={codeError ?? undefined}
+					autoComplete="off"
+					autoCapitalize="characters"
+					spellCheck={false}
+					required
+					autoFocus
+					placeholder="XXXX-XXXX"
+					className="font-mono uppercase"
+					value={code}
+					onChange={(event) => {
+						setCode(event.target.value);
+					}}
+				/>
+				<TextField
+					label={t.auth.username}
+					autoComplete="username"
+					autoCapitalize="none"
+					spellCheck={false}
+					required
+					value={username}
+					onChange={(event) => {
+						setUsername(event.target.value);
+					}}
+				/>
 				<Field label={t.auth.password} hint={t.auth.passwordHint}>
-					{(id, describedBy) => (
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="new-password"
 							required
 							minLength={8}
-							aria-describedby={describedBy}
 							value={password}
 							onChange={(event) => {
 								setPassword(event.target.value);
@@ -114,13 +107,13 @@ export function SetupPage() {
 						/>
 					)}
 				</Field>
-				<Field label={t.auth.passwordConfirm} error={error}>
-					{(id, describedBy) => (
+				<Field label={t.auth.passwordConfirm} error={error ?? undefined}>
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="new-password"
 							required
-							aria-describedby={describedBy}
 							value={confirm}
 							onChange={(event) => {
 								setConfirm(event.target.value);
@@ -128,7 +121,7 @@ export function SetupPage() {
 						/>
 					)}
 				</Field>
-				<Button type="submit" variant="accent" busy={busy} className="mt-2">
+				<Button type="submit" variant="primary" busy={busy} className="mt-2">
 					{t.auth.createAdmin}
 				</Button>
 			</form>
@@ -162,32 +155,30 @@ export function LoginPage() {
 		);
 	};
 
+	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
+
 	return (
 		<AuthFrame title={t.auth.loginTitle}>
 			<form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
-				<Field label={t.auth.username}>
-					{(id) => (
-						<TextInput
-							id={id}
-							autoComplete="username"
-							autoCapitalize="none"
-							spellCheck={false}
-							required
-							autoFocus
-							value={username}
-							onChange={(event) => {
-								setUsername(event.target.value);
-							}}
-						/>
-					)}
-				</Field>
-				<Field label={t.auth.password} error={error}>
-					{(id, describedBy) => (
+				<TextField
+					label={t.auth.username}
+					autoComplete="username"
+					autoCapitalize="none"
+					spellCheck={false}
+					required
+					autoFocus
+					value={username}
+					onChange={(event) => {
+						setUsername(event.target.value);
+					}}
+				/>
+				<Field label={t.auth.password} error={error ?? undefined}>
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="current-password"
 							required
-							aria-describedby={describedBy}
 							value={password}
 							onChange={(event) => {
 								setPassword(event.target.value);
@@ -195,7 +186,7 @@ export function LoginPage() {
 						/>
 					)}
 				</Field>
-				<Button type="submit" variant="accent" busy={busy} className="mt-2">
+				<Button type="submit" variant="primary" busy={busy} className="mt-2">
 					{t.auth.signIn}
 				</Button>
 			</form>

@@ -4,11 +4,16 @@ import { Check, KeyRound, Languages, LogOut, Moon, Search, ShieldCheck, Sun, X }
 import { type FormEvent, Suspense, useEffect, useRef, useState } from 'react';
 import {
 	Brand,
+	Button,
+	Dialog,
+	Field,
+	IconButton,
 	Menu,
 	MenuGroup,
 	MenuItem,
 	MenuLabel,
 	MenuSeparator,
+	PasswordInput,
 	SystemIcon,
 	ThemeCycle,
 } from 'xantoom-design/react';
@@ -18,9 +23,6 @@ import { type Alert, ApiError, api } from '@/lib/api';
 import { meQuery, useCan, useMe } from '@/lib/session';
 import { type Theme, usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { Button, IconButton } from '@/ui/Button';
-import { Dialog } from '@/ui/Dialog';
-import { Field, PasswordInput } from '@/ui/Field';
 import { Flag } from '@/ui/Flag';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -378,13 +380,16 @@ function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void 
 		});
 	};
 
+	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
+
 	return (
-		<Dialog open={open} onClose={onClose} title={t.nav.password}>
+		<Dialog open={open} onClose={onClose} title={t.nav.password} closeLabel={t.common.close}>
 			<form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
 				<Field label={t.auth.currentPassword}>
-					{(id) => (
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="current-password"
 							required
 							value={current}
@@ -394,14 +399,14 @@ function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void 
 						/>
 					)}
 				</Field>
-				<Field label={t.auth.newPassword} hint={t.auth.passwordHint} error={error}>
-					{(id, describedBy) => (
+				<Field label={t.auth.newPassword} hint={t.auth.passwordHint} error={error ?? undefined}>
+					{(control) => (
 						<PasswordInput
-							id={id}
+							{...control}
+							labels={pwLabels}
 							autoComplete="new-password"
 							required
 							minLength={8}
-							aria-describedby={describedBy}
 							value={next}
 							onChange={(event) => {
 								setNext(event.target.value);
@@ -413,7 +418,7 @@ function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void 
 					<Button variant="ghost" onClick={onClose}>
 						{t.common.cancel}
 					</Button>
-					<Button type="submit" variant="accent" busy={busy}>
+					<Button type="submit" variant="primary" busy={busy}>
 						<Check size={16} />
 						{t.common.save}
 					</Button>

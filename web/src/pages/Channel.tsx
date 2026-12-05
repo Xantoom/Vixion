@@ -20,7 +20,16 @@ import {
 	Users,
 } from 'lucide-react';
 import { type ReactNode, memo, useState } from 'react';
-import { SettingRow, Tabs, type Tab as DsTab } from 'xantoom-design/react';
+import {
+	Button,
+	Dialog,
+	SettingRow,
+	Settings,
+	Switch,
+	type Tab as DsTab,
+	Tabs,
+	useConfirm,
+} from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import {
@@ -47,9 +56,6 @@ import { channelQuery, streamersQuery } from '@/lib/queries';
 import { useCan, useRouteParams } from '@/lib/session';
 import { boxArt } from '@/lib/twitch';
 import { Avatar } from '@/ui/Avatar';
-import { Button } from '@/ui/Button';
-import { Confirm, Dialog } from '@/ui/Dialog';
-import { ActionRow, Group, SwitchRow } from '@/ui/Group';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -415,7 +421,13 @@ function LiveNow({ data }: { data: Page }) {
 						{t.channel.watchOnTwitch}
 					</span>
 					{resumable ? (
-						<Button size="sm" variant="outline" busy={busy} className="z-10" onClick={() => void resume()}>
+						<Button
+							size="sm"
+							variant="secondary"
+							busy={busy}
+							className="z-10"
+							onClick={() => void resume()}
+						>
 							<CircleDot size={15} />
 							{t.streamer.resume}
 						</Button>
@@ -443,7 +455,7 @@ function AddButton({ login, name }: { login: string; name: string }) {
 		});
 	};
 	return (
-		<Button variant="accent" busy={busy} data-tip={t.channel.addHint} onClick={() => void add()}>
+		<Button variant="primary" busy={busy} data-tip={t.channel.addHint} onClick={() => void add()}>
 			<Plus size={18} strokeWidth={2.4} />
 			{t.channel.add}
 		</Button>
@@ -458,7 +470,7 @@ function StreamerActions({ streamer }: { streamer: Streamer }) {
 	return (
 		<>
 			<Button
-				variant="outline"
+				variant="secondary"
 				className="max-sm:w-10 max-sm:px-0"
 				onClick={() => {
 					setSettings(true);
@@ -564,8 +576,7 @@ const StreamCard = memo(function StreamCard({
 }) {
 	const t = useT();
 	const client = useQueryClient();
-	const [deleting, setDeleting] = useState(false);
-	const [stopping, setStopping] = useState(false);
+	const [confirmDialog, ask] = useConfirm();
 	const { busy: keeping, run } = useAction('toast');
 	const recording = stream.status === 'recording';
 	const refresh = async () => client.invalidateQueries({ queryKey: ['channel', login] });
@@ -576,6 +587,51 @@ const StreamCard = memo(function StreamCard({
 			await api.patch(`/streams/${stream.id}`, { keep_forever: !stream.keep_forever });
 			await refresh();
 		});
+	};
+
+	const removeStream = async () => {
+		const ok = await ask({
+			title: t.stream.deleteTitle,
+			description: (
+				<>
+					<p>{t.stream.deleteLead}</p>
+					{stream.keep_forever ? <p className="text-accent mt-2 font-medium">{t.stream.kept}</p> : null}
+				</>
+			),
+			confirm: t.common.delete,
+			cancel: t.common.cancel,
+			tone: 'danger',
+		});
+		if (!ok) return;
+		try {
+			await api.delete(`/streams/${stream.id}`);
+			forgetProgress([stream.id]);
+			toast.ok(t.stream.deleted);
+			await Promise.all([refresh(), client.invalidateQueries({ queryKey: streamersQuery.queryKey })]);
+		} catch (error) {
+			toast.error(error);
+		}
+	};
+
+	const stopRecording = async () => {
+		if (streamerId == null) return;
+		const ok = await ask({
+			title: t.streamer.stopTitle,
+			description: t.streamer.stopLead,
+			confirm: t.streamer.stop,
+			cancel: t.common.cancel,
+			tone: 'danger',
+		});
+		if (!ok) return;
+		try {
+			await api.post(`/streamers/${streamerId}/stop`);
+			await Promise.all([
+				client.invalidateQueries({ queryKey: ['channel'] }),
+				client.invalidateQueries({ queryKey: streamersQuery.queryKey }),
+			]);
+		} catch (error) {
+			toast.error(error);
+		}
 	};
 
 	const quality = formatQuality(stream.height, stream.fps, stream.video_codec);
@@ -624,13 +680,7 @@ const StreamCard = memo(function StreamCard({
 				</span>
 				{recording && streamerId != null ? (
 					<span className="absolute top-2.5 right-2.5 z-10">
-						<OverlayButton
-							label={t.streamer.stop}
-							danger
-							onClick={() => {
-								setStopping(true);
-							}}
-						>
+						<OverlayButton label={t.streamer.stop} danger onClick={() => void stopRecording()}>
 							<CircleStop size={16} />
 						</OverlayButton>
 					</span>
@@ -638,13 +688,7 @@ const StreamCard = memo(function StreamCard({
 				{!recording && (canKeep || canDelete) ? (
 					<span className="absolute top-2.5 right-2.5 flex gap-1.5">
 						{canDelete ? (
-							<OverlayButton
-								label={t.stream.delete}
-								danger
-								onClick={() => {
-									setDeleting(true);
-								}}
-							>
+							<OverlayButton label={t.stream.delete} danger onClick={() => void removeStream()}>
 								<Trash2 size={16} />
 							</OverlayButton>
 						) : null}
@@ -689,37 +733,7 @@ const StreamCard = memo(function StreamCard({
 					extra={stream.size_bytes > 0 ? formatBytes(stream.size_bytes) : null}
 				/>
 			</div>
-			<Confirm
-				open={deleting}
-				onClose={() => {
-					setDeleting(false);
-				}}
-				title={t.stream.deleteTitle}
-				confirm={t.common.delete}
-				onConfirm={async () => {
-					try {
-						await api.delete(`/streams/${stream.id}`);
-						forgetProgress([stream.id]);
-						toast.ok(t.stream.deleted);
-						await Promise.all([refresh(), client.invalidateQueries({ queryKey: streamersQuery.queryKey })]);
-					} catch (error) {
-						toast.error(error);
-						throw error;
-					}
-				}}
-			>
-				<p>{t.stream.deleteLead}</p>
-				{stream.keep_forever ? <p className="text-accent mt-2 font-medium">{t.stream.kept}</p> : null}
-			</Confirm>
-			{streamerId != null ? (
-				<StopDialog
-					streamerId={streamerId}
-					open={stopping}
-					onClose={() => {
-						setStopping(false);
-					}}
-				/>
-			) : null}
+			{confirmDialog}
 		</article>
 	);
 });
@@ -777,11 +791,12 @@ const VideoCard = memo(function VideoCard({ video, fallback }: { video: TwitchVi
 function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: () => void }) {
 	const t = useT();
 	const client = useQueryClient();
+	const navigate = useNavigate();
 	const [monitored, setMonitored] = useState(streamer.monitored);
 	// null follows the general setting, 0 keeps them for good.
 	const [retention, setRetention] = useState<number | null>(streamer.retention_days);
 	const { busy, run } = useAction('toast');
-	const [removing, setRemoving] = useState(false);
+	const [confirmDialog, ask] = useConfirm();
 	const fallback = streamer.default_retention_days;
 
 	const save = async () => {
@@ -796,27 +811,59 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 		});
 	};
 
+	const removeStreamer = async () => {
+		const ok = await ask({
+			title: t.streamer.removeTitle(streamer.display_name),
+			description:
+				streamer.stream_count > 0 ? (
+					<div className="bg-danger-soft flex flex-col gap-1 rounded-sm p-3">
+						<span className="text-danger font-medium">
+							{t.streamer.removeRecordings(streamer.stream_count)}
+						</span>
+						<span className="text-small text-fg-muted">{t.streamer.removeKeep}</span>
+					</div>
+				) : undefined,
+			confirm: t.common.delete,
+			cancel: t.common.cancel,
+			tone: 'danger',
+		});
+		if (!ok) return;
+		try {
+			await api.delete(`/streamers/${streamer.id}?recordings=true`);
+			const pages = client.getQueriesData<Page>({ queryKey: ['channel'] });
+			const page = pages.find(([, data]) => data?.streamer?.id === streamer.id)?.[1];
+			forgetProgress(page?.streams.map((stream) => stream.id) ?? []);
+			await client.invalidateQueries({ queryKey: streamersQuery.queryKey });
+			await navigate({ to: '/' });
+		} catch (error) {
+			toast.error(error);
+		}
+	};
+
 	return (
 		<Dialog
 			open
 			onClose={onClose}
 			title={t.streamer.settingsTitle(streamer.display_name)}
-			footer={
+			closeLabel={t.common.close}
+			actions={
 				<>
 					<Button variant="ghost" onClick={onClose}>
 						{t.common.cancel}
 					</Button>
-					<Button variant="accent" busy={busy} onClick={() => void save()}>
+					<Button variant="primary" busy={busy} onClick={() => void save()}>
 						{t.common.save}
 					</Button>
 				</>
 			}
 		>
 			<div className="flex flex-col gap-8">
-				<Group title={t.streamer.recordSection}>
-					<SwitchRow label={t.streamer.recordLives} checked={monitored} onChange={setMonitored} />
-				</Group>
-				<Group title={t.streamer.keepSection}>
+				<Settings title={t.streamer.recordSection}>
+					<SettingRow label={t.streamer.recordLives}>
+						{(control) => <Switch {...control} checked={monitored} onChange={setMonitored} />}
+					</SettingRow>
+				</Settings>
+				<Settings title={t.streamer.keepSection}>
 					<SettingRow label={t.streamer.keepRow}>
 						{(control) => (
 							<RetentionMenu
@@ -828,90 +875,19 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 							/>
 						)}
 					</SettingRow>
-				</Group>
-				<Group>
-					<ActionRow
-						danger
-						onClick={() => {
-							setRemoving(true);
-						}}
-					>
-						<Trash2 size={16} />
-						{t.streamer.remove}
-					</ActionRow>
-				</Group>
+				</Settings>
+				<section className="x-settings">
+					<ul>
+						<li className="justify-center">
+							<Button variant="ghost" className="text-danger" onClick={() => void removeStreamer()}>
+								<Trash2 size={16} />
+								{t.streamer.remove}
+							</Button>
+						</li>
+					</ul>
+				</section>
 			</div>
-			<RemoveDialog
-				streamer={streamer}
-				open={removing}
-				onClose={() => {
-					setRemoving(false);
-				}}
-			/>
+			{confirmDialog}
 		</Dialog>
-	);
-}
-
-function RemoveDialog({ streamer, open, onClose }: { streamer: Streamer; open: boolean; onClose: () => void }) {
-	const t = useT();
-	const client = useQueryClient();
-	const navigate = useNavigate();
-	return (
-		<Confirm
-			open={open}
-			onClose={onClose}
-			title={t.streamer.removeTitle(streamer.display_name)}
-			confirm={t.common.delete}
-			onConfirm={async () => {
-				try {
-					await api.delete(`/streamers/${streamer.id}?recordings=true`);
-					const pages = client.getQueriesData<Page>({ queryKey: ['channel'] });
-					const page = pages.find(([, data]) => data?.streamer?.id === streamer.id)?.[1];
-					forgetProgress(page?.streams.map((stream) => stream.id) ?? []);
-					await client.invalidateQueries({ queryKey: streamersQuery.queryKey });
-					await navigate({ to: '/' });
-				} catch (error) {
-					toast.error(error);
-					throw error;
-				}
-			}}
-		>
-			{streamer.stream_count > 0 ? (
-				<div className="bg-danger-soft flex flex-col gap-1 rounded-sm p-3">
-					<span className="text-danger font-medium">
-						{t.streamer.removeRecordings(streamer.stream_count)}
-					</span>
-					<span className="text-small text-fg-muted">{t.streamer.removeKeep}</span>
-				</div>
-			) : null}
-		</Confirm>
-	);
-}
-
-function StopDialog({ streamerId, open, onClose }: { streamerId: number; open: boolean; onClose: () => void }) {
-	const t = useT();
-	const client = useQueryClient();
-	return (
-		<Confirm
-			open={open}
-			onClose={onClose}
-			title={t.streamer.stopTitle}
-			confirm={t.streamer.stop}
-			onConfirm={async () => {
-				try {
-					// Answers once the recording is closed, so the pages show it stopped.
-					await api.post(`/streamers/${streamerId}/stop`);
-					await Promise.all([
-						client.invalidateQueries({ queryKey: ['channel'] }),
-						client.invalidateQueries({ queryKey: streamersQuery.queryKey }),
-					]);
-				} catch (error) {
-					toast.error(error);
-					throw error;
-				}
-			}}
-		>
-			<p>{t.streamer.stopLead}</p>
-		</Confirm>
 	);
 }

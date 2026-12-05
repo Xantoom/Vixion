@@ -1,14 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { NumberField, Select, SettingRow, Settings as SettingsList, Switch } from 'xantoom-design/react';
+import { Button, NumberField, Select, SettingRow, Settings as SettingsList, Switch } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Folder, type Settings, type SettingsResponse, type Stats, api } from '@/lib/api';
 import { formatDuration } from '@/lib/format';
 import { useCan } from '@/lib/session';
-import { Button } from '@/ui/Button';
-import { TextInput } from '@/ui/Field';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -151,7 +149,7 @@ export function SettingsPage() {
 				</SettingRow>
 				<SettingRow label={t.settings.webhook} description={t.settings.webhookHint}>
 					{(control) => (
-						<TextInput
+						<input
 							{...control}
 							type="url"
 							placeholder={t.settings.webhookPlaceholder}
@@ -159,7 +157,7 @@ export function SettingsPage() {
 							onChange={(event) => {
 								set({ webhook_url: event.target.value });
 							}}
-							className="w-[26rem] max-w-full"
+							className="x-input w-[26rem] max-w-full"
 						/>
 					)}
 				</SettingRow>
@@ -183,7 +181,7 @@ export function SettingsPage() {
 						>
 							{t.common.cancel}
 						</Button>
-						<Button variant="accent" busy={busy} onClick={() => void save()}>
+						<Button variant="primary" busy={busy} onClick={() => void save()}>
 							{t.common.save}
 						</Button>
 					</div>

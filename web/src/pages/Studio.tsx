@@ -25,7 +25,7 @@ import {
 	VolumeX,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Menu, MenuItem, MenuSeparator, type MenuTriggerProps } from 'xantoom-design/react';
+import { Button, Menu, MenuItem, MenuSeparator, type MenuTriggerProps, buttonProps } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { ApiError, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDate, formatDuration, formatQuality } from '@/lib/format';
@@ -40,7 +40,6 @@ import { type Preview, createPreview } from '@/player/preview';
 import { Timeline } from '@/player/Timeline';
 import { usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { Button, buttonProps } from '@/ui/Button';
 import { PageLoading, Spinner } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
@@ -629,13 +628,13 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 										: t.player.cantOpen}
 							</p>
 							{error === 'decode' && downloads.video ? (
-								<a href={downloads.video} {...buttonProps('accent')}>
+								<a href={downloads.video} {...buttonProps({ variant: 'primary' })}>
 									<Download size={16} />
 									{t.player.downloadVideo}
 								</a>
 							) : (
 								<Button
-									variant="accent"
+									variant="primary"
 									className="@max-md:text-small @max-md:h-8 @max-md:px-3"
 									onClick={() => void refresh()}
 								>
@@ -1082,11 +1081,11 @@ function StillRecording({ stream }: { stream: StreamDetail }) {
 						href={`https://www.twitch.tv/${login}`}
 						target="_blank"
 						rel="noreferrer"
-						{...buttonProps('accent')}
+						{...buttonProps({ variant: 'primary' })}
 					>
 						{t.channel.watchOnTwitch}
 					</a>
-					<Link to="/$login" params={{ login }} {...buttonProps()}>
+					<Link to="/$login" params={{ login }} {...buttonProps({ variant: 'secondary' })}>
 						{stream.streamer_name}
 					</Link>
 				</div>
