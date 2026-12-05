@@ -74,6 +74,87 @@ pub struct Init {
     pub tracks: Vec<InitTrack>,
 }
 
+impl Init {
+    /// RFC 6381 MIME type for `MediaSource.isTypeSupported` / `addSourceBuffer`.
+    pub fn mse_mime(&self) -> String {
+        let has_video = self.tracks.iter().any(|t| t.config.kind == TrackKind::Video);
+        let container = if has_video { "video/mp4" } else { "audio/mp4" };
+        let codecs: Vec<String> = self.tracks.iter().filter_map(InitTrack::rfc6381_codec).collect();
+        if codecs.is_empty() { container.to_owned() } else { format!("{container}; codecs=\"{}\"", codecs.join(", ")) }
+    }
+}
+
+impl InitTrack {
+    /// RFC 6381 codec string parsed from this track's sample entry (`avcC`, `hvcC`, `av1C`, `mp4a`).
+    pub fn rfc6381_codec(&self) -> Option<String> {
+        let entry = &self.config.sample_entry;
+        let kind: [u8; 4] = entry.get(4..8)?.try_into().ok()?;
+        match self.config.kind {
+            TrackKind::Video => {
+                // VisualSampleEntry: 8-byte box header + 78 bytes of fixed fields before child boxes.
+                let children = entry.get(86..)?;
+                match &kind {
+                    b"avc1" | b"avc3" => {
+                        let avcc = child(children, b"avcC")?;
+                        let (profile, compat, level) = (*avcc.get(1)?, *avcc.get(2)?, *avcc.get(3)?);
+                        let tag = std::str::from_utf8(&kind).ok()?;
+                        Some(format!("{tag}.{profile:02x}{compat:02x}{level:02x}"))
+                    }
+                    b"hvc1" | b"hev1" => {
+                        let hvcc = child(children, b"hvcC")?;
+                        if hvcc.len() < 13 {
+                            return None;
+                        }
+                        let b1 = hvcc[1];
+                        let space = match (b1 >> 6) & 0x03 {
+                            1 => "A",
+                            2 => "B",
+                            3 => "C",
+                            _ => "",
+                        };
+                        let tier = if (b1 >> 5) & 0x01 != 0 { 'H' } else { 'L' };
+                        let profile = b1 & 0x1F;
+                        let compat = u32::from_be_bytes([hvcc[2], hvcc[3], hvcc[4], hvcc[5]]).reverse_bits();
+                        let level = hvcc[12];
+                        let mut constraints = &hvcc[6..12];
+                        while constraints.last() == Some(&0) {
+                            constraints = &constraints[..constraints.len() - 1];
+                        }
+                        let tag = std::str::from_utf8(&kind).ok()?;
+                        let mut out = format!("{tag}.{space}{profile}.{compat:X}.{tier}{level}");
+                        for byte in constraints {
+                            use std::fmt::Write as _;
+                            let _ = write!(out, ".{byte:02X}");
+                        }
+                        Some(out)
+                    }
+                    b"av01" => {
+                        let av1c = child(children, b"av1C")?;
+                        if av1c.len() < 3 {
+                            return None;
+                        }
+                        let profile = (av1c[1] >> 5) & 0x07;
+                        let level = av1c[1] & 0x1F;
+                        let tier = if av1c[2] & 0x80 != 0 { 'H' } else { 'M' };
+                        let high = av1c[2] & 0x40 != 0;
+                        let twelve = av1c[2] & 0x20 != 0;
+                        let depth = if high { if twelve { 12 } else { 10 } } else { 8 };
+                        Some(format!("av01.{profile}.{level:02}{tier}.{depth:02}"))
+                    }
+                    _ => None,
+                }
+            }
+            TrackKind::Audio => match &kind {
+                b"mp4a" => Some("mp4a.40.2".to_owned()),
+                b"Opus" => Some("opus".to_owned()),
+                b"ac-3" => Some("ac-3".to_owned()),
+                b"ec-3" => Some("ec-3".to_owned()),
+                _ => None,
+            },
+        }
+    }
+}
+
 fn codec_of(entry_type: &[u8; 4]) -> &'static str {
     match entry_type {
         b"avc1" | b"avc3" => "h264",
@@ -429,5 +510,39 @@ mod tests {
         let mut missing_vps = hev1_entry(&[33, 34]);
         prefer_hvc1(&mut missing_vps);
         assert_eq!(&missing_vps[4..8], b"hev1");
+    }
+
+    #[test]
+    fn formats_rfc6381_codecs() {
+        let make_video = |tag: &[u8; 4], cfg_tag: &[u8; 4], cfg_body: &[u8]| {
+            let mut body = vec![0u8; 78];
+            body.extend_from_slice(&crate::media::mp4_box(cfg_tag, cfg_body));
+            InitTrack {
+                id: 1,
+                config: TrackConfig {
+                    kind: TrackKind::Video,
+                    timescale: 90_000,
+                    codec: "test",
+                    width: 1920,
+                    height: 1080,
+                    sample_rate: 0,
+                    channels: 0,
+                    sample_entry: crate::media::mp4_box(tag, &body),
+                },
+                default_duration: 0,
+                default_size: 0,
+                default_flags: 0,
+            }
+        };
+        let avc = make_video(b"avc1", b"avcC", &[1, 0x64, 0x00, 0x2A]);
+        assert_eq!(avc.rfc6381_codec().as_deref(), Some("avc1.64002a"));
+
+        // HEVC Main profile (1), compat bit 1 (0x60000000 -> reversed 0x6), L123, constraint 0x90.
+        let hevc = make_video(b"hvc1", b"hvcC", &[1, 0x01, 0x60, 0, 0, 0, 0x90, 0, 0, 0, 0, 0, 123]);
+        assert_eq!(hevc.rfc6381_codec().as_deref(), Some("hvc1.1.6.L123.90"));
+
+        // AV1 Main profile (0), level 8, Main tier, 8-bit.
+        let av1 = make_video(b"av01", b"av1C", &[0x81, 0x08, 0x0C, 0x00]);
+        assert_eq!(av1.rfc6381_codec().as_deref(), Some("av01.0.08M.08"));
     }
 }

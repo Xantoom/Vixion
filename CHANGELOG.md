@@ -11,9 +11,13 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
-- Video playback uses bounded HTTP Range requests, coalesced metadata reads, direct resume at the saved position,
-  larger playback lookahead, media-origin preconnect, shared timeline preview tracks with hover debouncing, and
-  leaner chat loading so recordings open and seek much faster on low-bandwidth connections.
+- Video playback and timeline hover previews are now 100 % native (`<video>` + Media Source Extensions / ManagedMediaSource
+  with automatic HLS byte-range fallback on Safari), removing Mediabunny (-234 KiB JS). The media server exposes a compact
+  fragment index (`?index=1`), a virtual HLS playlist (`?hls=1`), and single-keyframe preview fragments (`?frame=<offset>`,
+  ~100 KiB instead of full fragments).
+- Playback uses strictly bounded HTTP Range batches, direct resume at the saved position, a 25 s native buffer, media-origin
+  preconnect, hover-debounced previews, and leaner chat loading so recordings open and seek much faster on low-bandwidth
+  connections.
 - Server HTTP listeners enable `TCP_NODELAY`, and the media server briefly caches finished stream locations and keeps
   small metadata headers warm in the disk cache.
 

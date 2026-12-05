@@ -92,7 +92,12 @@ async fn live_view(id: i64, path: std::path::PathBuf) -> AppResult<(u64, bytes::
 }
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/media/{id}/{user}/{expires}/{signature}/{name}", get(serve).head(serve).options(preflight))
+    use tower_http::compression::predicate::{DefaultPredicate, NotForContentType, Predicate as _};
+    let compress = tower_http::compression::CompressionLayer::new()
+        .compress_when(DefaultPredicate::new().and(NotForContentType::new("video/mp4")));
+    Router::new()
+        .route("/media/{id}/{user}/{expires}/{signature}/{name}", get(serve).head(serve).options(preflight))
+        .layer(compress)
 }
 
 fn cors(headers: &mut HeaderMap) {
@@ -120,6 +125,12 @@ async fn preflight() -> Response {
 pub struct MediaQuery {
     #[serde(default)]
     dl: Option<u8>,
+    #[serde(default)]
+    index: Option<u8>,
+    #[serde(default)]
+    hls: Option<u8>,
+    #[serde(default)]
+    frame: Option<u64>,
 }
 
 /// Parses a single `bytes=a-b`, `bytes=a-` or `bytes=-n` range against a length.
@@ -148,7 +159,7 @@ async fn serve(
     request_headers: HeaderMap,
 ) -> Response {
     let link = Link { id, user, expires, signature, download: query.dl.is_some() };
-    match serve_file(&app, &method, &link, &name, &request_headers).await {
+    match serve_file(&app, &method, &link, &name, &query, &request_headers).await {
         Ok(response) => response,
         Err(error) => {
             let mut response = error.into_response();
@@ -221,11 +232,53 @@ async fn locate_media(app: &AppState, id: i64) -> AppResult<(String, i64, String
     Ok((dir, part, status))
 }
 
+fn hls_playlist(name: &str, index: &crate::media::fmp4::PlaybackIndex, growing: bool) -> String {
+    use std::fmt::Write as _;
+
+    let encoded: String = name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-') {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    let max_secs = index
+        .fragments
+        .windows(2)
+        .map(|pair| (pair[1].0 - pair[0].0).max(1000))
+        .max()
+        .map_or(4, |ms| ((ms + 999) / 1000).max(2));
+    let mut out = String::with_capacity(256 + index.fragments.len() * 64);
+    let _ = writeln!(out, "#EXTM3U");
+    let _ = writeln!(out, "#EXT-X-VERSION:7");
+    let _ = writeln!(out, "#EXT-X-TARGETDURATION:{max_secs}");
+    let _ = writeln!(out, "#EXT-X-MEDIA-SEQUENCE:0");
+    if !growing {
+        let _ = writeln!(out, "#EXT-X-PLAYLIST-TYPE:VOD");
+    }
+    let _ = writeln!(out, "#EXT-X-MAP:URI=\"{encoded}\",BYTERANGE=\"{}@0\"", index.init_end);
+    for (i, &(time_ms, offset, len)) in index.fragments.iter().enumerate() {
+        let next_ms = index.fragments.get(i + 1).map_or(index.duration_ms, |&(t, _, _)| t);
+        let dur_secs = ((next_ms - time_ms).max(100) as f64) / 1000.0;
+        let _ = writeln!(out, "#EXTINF:{dur_secs:.3},");
+        let _ = writeln!(out, "#EXT-X-BYTERANGE:{len}@{offset}");
+        let _ = writeln!(out, "{encoded}");
+    }
+    if !growing {
+        let _ = writeln!(out, "#EXT-X-ENDLIST");
+    }
+    out
+}
+
 async fn serve_file(
     app: &AppState,
     method: &Method,
     link: &Link,
     name: &str,
+    query: &MediaQuery,
     request_headers: &HeaderMap,
 ) -> AppResult<Response> {
     let Link { id, user, expires, ref signature, download } = *link;
@@ -247,6 +300,53 @@ async fn serve_file(
     }
     // A recording still being written is served as a whole file: its fragments so far, then an index.
     let (on_disk, tail) = if growing { live_view(id, path.clone()).await? } else { (meta.len(), bytes::Bytes::new()) };
+
+    // Native playback helpers: fragment index JSON, HLS byte-range playlist, and single-keyframe preview.
+    if !download && (query.index.is_some() || query.hls.is_some()) {
+        let std_file = file.into_std().await;
+        let tail_copy = tail.clone();
+        let index = tokio::task::spawn_blocking(move || {
+            crate::media::fmp4::read_playback_index(
+                &std_file,
+                on_disk,
+                (!tail_copy.is_empty()).then_some(tail_copy.as_ref()),
+                growing.then_some(on_disk),
+            )
+        })
+        .await
+        .map_err(|error| AppError::internal(error.to_string()))?
+        .map_err(AppError::from)?;
+        let mut headers = HeaderMap::new();
+        cors(&mut headers);
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(if growing { "no-store" } else { "private, max-age=86400" }),
+        );
+        if query.hls.is_some() {
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/vnd.apple.mpegurl"));
+            return Ok((StatusCode::OK, headers, hls_playlist(name, &index, growing)).into_response());
+        }
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        let body = serde_json::to_vec(&index).map_err(|error| AppError::internal(error.to_string()))?;
+        return Ok((StatusCode::OK, headers, body).into_response());
+    }
+    if !download && let Some(offset) = query.frame {
+        let std_file = file.into_std().await;
+        let bytes = tokio::task::spawn_blocking(move || {
+            crate::media::fmp4::extract_keyframe_fragment(&std_file, on_disk, offset)
+        })
+        .await
+        .map_err(|error| AppError::internal(error.to_string()))?
+        .map_err(AppError::from)?;
+        let mut headers = HeaderMap::new();
+        cors(&mut headers);
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(if growing { "no-store" } else { "private, max-age=86400" }),
+        );
+        return Ok((StatusCode::OK, headers, bytes).into_response());
+    }
     let length = on_disk + tail.len() as u64;
     let modified = meta
         .modified()

@@ -1,6 +1,18 @@
-import { MP4, AudioBufferSink, Input, type InputVideoTrack, type VideoSample, VideoSampleSink } from 'mediabunny';
 import { AudioOutput } from './audio-output';
-import { createBoundedSource } from './source';
+import {
+	type PlaybackIndex,
+	type PreviewContext,
+	appendBuffer,
+	bufferedAheadEnd,
+	fetchBytes,
+	fetchPlaybackIndex,
+	fragmentIndexAt,
+	isAbortError,
+	mediaParam,
+	mediaSourceCtor,
+	nextFragmentBatch,
+	removeRange,
+} from './mse';
 
 export interface PlaybackState {
 	playing: boolean;
@@ -11,14 +23,13 @@ export interface PlaybackState {
 
 export type EngineError = 'decode' | 'open' | 'expired';
 
-/** What both engines offer the player's interface. */
+/** What the player's engine offers the studio interface. */
 export interface Engine {
 	onTime: (time: number) => void;
 	onState: (state: PlaybackState) => void;
 	onError: (error: EngineError) => void;
 	/** Resolves with the duration in seconds once the video can play. */
 	readonly ready: Promise<number>;
-	readonly kind: 'mediabunny' | 'element';
 	attach(container: HTMLElement): void;
 	time(): number;
 	play(): Promise<void>;
@@ -28,10 +39,24 @@ export interface Engine {
 	setCompressor(enabled: boolean): void;
 	/** The picture on screen, at the video's own size, as a PNG; null before the first one. */
 	snapshot(): Promise<Blob | null>;
-	/** The opened video track, when decoded with Mediabunny, so timeline previews share its index and cache. */
-	videoTrack(): Promise<InputVideoTrack | null> | null;
+	/** Shared index and init segment so timeline previews need zero metadata requests. */
+	previewContext(): Promise<PreviewContext | null>;
 	dispose(): void;
 }
+
+export interface EngineOptions {
+	startAt?: number;
+	autoplay?: boolean;
+}
+
+/** Seconds of video to keep buffered ahead of the playhead. */
+const TARGET_BUFFER_SECS = 25;
+/** Seconds behind the playhead kept before trimming the SourceBuffer. */
+const KEEP_BEHIND_SECS = 30;
+/** Maximum bytes fetched in one coalesced Range request during steady playback. */
+const MAX_BATCH_BYTES = 3 * 1024 * 1024;
+/** Maximum seconds coalesced into one Range request during steady playback. */
+const MAX_BATCH_SECS = 8;
 
 async function canvasPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
 	return new Promise((resolve) => {
@@ -43,494 +68,57 @@ async function canvasPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
 	});
 }
 
-/** Mediabunny needs WebCodecs, which browsers only give secure pages (HTTPS or localhost). */
-function webCodecsAvailable(): boolean {
-	return typeof VideoDecoder !== 'undefined' && typeof AudioDecoder !== 'undefined';
-}
-
-/** Audio decoded ahead of the playhead: pulls ~2 interleaved fragments into cache to ride out slow or jittery links. */
-const LOOKAHEAD = 4.0;
-/** Audio buffered before starting right after play or seek: quick to start. */
-const INITIAL_BUFFER = 0.4;
-/** Audio buffered before resuming after a mid-playback stall: enough margin to avoid yo-yo stalling. */
-const REFILL = 1.5;
-/** How far pictures may lag before decoding jumps to the playhead. */
-const CATCH_UP = 0.5;
-
-async function sleep(ms: number) {
-	await new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-async function nextFrame() {
-	await new Promise((resolve) => requestAnimationFrame(resolve));
-}
-
-/** How often the clock is read in a hidden tab, where the browser runs no animation frames. */
-const HIDDEN_TICK_MS = 250;
-
 /**
- * The next frame, or a timer in a hidden tab: sound plays on there, and its end, its stalls and
- * the position to remember must still be noticed. Returns what cancels it.
+ * Native HTML5 `<video>` engine backed by Media Source Extensions (or `ManagedMediaSource` on
+ * iOS Safari), with automatic fallback to native HLS (`?hls=1`) or progressive MP4.
+ *
+ * All decoding, hardware acceleration, colour management, A/V sync and PiP are handled natively
+ * by the browser. Our code only feeds strictly bounded HTTP Range batches of fragments from the
+ * server's compact fragment index (`?index=1`), giving instant seeking and smooth low-bandwidth
+ * playback without any JS demuxer.
  */
-function schedule(callback: () => void): () => void {
-	if (document.hidden) {
-		const timer = window.setTimeout(callback, HIDDEN_TICK_MS);
-		return () => {
-			window.clearTimeout(timer);
-		};
-	}
-	const frame = requestAnimationFrame(callback);
-	return () => {
-		cancelAnimationFrame(frame);
-	};
-}
-
-/**
- * Plays an MP4 with Mediabunny: the file is read in ranges over HTTP, pictures are decoded with
- * WebCodecs and drawn on a canvas, sound is decoded about a second ahead and scheduled on the Web
- * Audio clock, which is also the clock the pictures follow. When the network falls behind, the
- * audio clock is suspended: pictures and sound stop together and pick up together.
- */
-class MediabunnyEngine implements Engine {
+class NativeEngine implements Engine {
 	onTime: (time: number) => void = () => {};
 	onState: (state: PlaybackState) => void = () => {};
 	onError: (error: EngineError) => void = () => {};
-	readonly kind = 'mediabunny';
 	readonly ready: Promise<number>;
 
-	private readonly input: Input;
-	private track: InputVideoTrack | null = null;
-	private videoSink: VideoSampleSink | null = null;
-	private audioSink: AudioBufferSink | null = null;
-	private software = false;
-	private firstPicture: number | null = null;
-	private duration = 0;
-	private readonly context: AudioContext;
-	private output: AudioOutput | null = null;
-	private readonly canvas: HTMLCanvasElement;
-	private nodes = new Set<AudioBufferSourceNode>();
-	/** Media time (seconds) at a time of the audio clock; null until the first sound is scheduled. */
-	private anchor: { context: number; media: number } | null = null;
-	/** Media time up to which sound is scheduled. */
-	private scheduledTo = 0;
-	private audioDone = false;
-	/** Every picture of this run was shown. */
-	private picturesDone = false;
-	/** Whether sound keeps the time; else the page clock does (no sound, or none left). */
-	private audioClock = false;
-	/** Without sound, the page clock: page time at which a media time played. */
-	private pageAnchor = { page: 0, media: 0 };
-	private position = 0;
-	private playing = false;
-	private waiting = false;
-	private stalled = false;
-	private run = 0;
-	private cancelTick: () => void = () => {};
-	private stillRequest: number | null = null;
-	private stillBusy = false;
-	private disposed = false;
-
-	constructor(url: string, durationHint: number, startAt = 0, autoplay = false) {
-		this.input = new Input({
-			source: createBoundedSource(url, { maxCacheSize: 64 * 1024 * 1024 }),
-			formats: [MP4],
-		});
-		this.position = Math.max(0, startAt);
-		this.context = new AudioContext({ latencyHint: 'playback' });
-		this.canvas = document.createElement('canvas');
-		this.canvas.className = 'block size-full object-contain';
-		this.ready = this.open(durationHint, autoplay);
-		document.addEventListener('visibilitychange', this.onVisibility);
-	}
-
-	private async open(durationHint: number, autoplay: boolean): Promise<number> {
-		try {
-			const [video, audio, output] = await Promise.all([
-				this.input.getPrimaryVideoTrack(),
-				this.input.getPrimaryAudioTrack(),
-				AudioOutput.create(this.context),
-			]);
-			this.output = output;
-			if (video) {
-				if (!(await video.canDecode())) {
-					this.onError('decode');
-					throw new Error('video codec not supported');
-				}
-				this.track = video;
-				this.videoSink = new VideoSampleSink(video);
-				const [width, height] = await Promise.all([video.getDisplayWidth(), video.getDisplayHeight()]);
-				this.canvas.width = width;
-				this.canvas.height = height;
-			}
-			if (audio && (await audio.canDecode())) this.audioSink = new AudioBufferSink(audio);
-			// Finished recordings already carry their exact duration from the server: avoid fetching
-			// the final fragment at the end of the file just to compute it again.
-			this.duration =
-				durationHint > 0
-					? durationHint
-					: await Promise.race([
-							this.input
-								.computeDuration()
-								.then((duration) => duration || durationHint)
-								.catch(() => durationHint),
-							sleep(5000).then(() => durationHint),
-						]);
-			if (this.position > this.duration && this.duration > 0) this.position = 0;
-			if (!autoplay) this.showStill(this.position);
-			return this.duration;
-		} catch (error) {
-			if (!this.disposed) {
-				console.error('[player] could not open the video', error);
-				if (String(error).includes('403')) this.onError('expired');
-				else if (!String(error).includes('codec')) this.onError('open');
-			}
-			throw error;
-		}
-	}
-
-	async videoTrack(): Promise<InputVideoTrack | null> {
-		await this.ready.catch(() => undefined);
-		return this.disposed ? null : this.track;
-	}
-
-	attach(container: HTMLElement) {
-		container.replaceChildren(this.canvas);
-	}
-
-	async snapshot() {
-		if (!this.track) return null;
-		return canvasPng(this.canvas);
-	}
-
-	time(): number {
-		if (!this.playing) return this.position;
-		if (this.audioClock) {
-			if (!this.anchor) return this.position;
-			return Math.min(
-				this.duration,
-				this.anchor.media + Math.max(0, this.context.currentTime - this.anchor.context),
-			);
-		}
-		return Math.min(this.duration, this.pageAnchor.media + (performance.now() - this.pageAnchor.page) / 1000);
-	}
-
-	async play() {
-		await this.ready.catch(() => undefined);
-		if (this.disposed || this.playing) return;
-		// Called from a click or a key: the moment browsers allow sound to start.
-		void this.context.resume();
-		const from = this.position >= this.duration - 0.1 ? 0 : this.position;
-		this.start(from);
-	}
-
-	pause() {
-		if (!this.playing) return;
-		this.position = this.time();
-		this.stop();
-		this.playing = false;
-		this.emit();
-		this.showStill(this.position);
-	}
-
-	seek(time: number) {
-		const target = Math.max(0, Math.min(this.duration || time, time));
-		this.position = target;
-		if (this.playing) this.start(target);
-		else this.showStill(target);
-		this.onTime(target);
-	}
-
-	setVolume(level: number, muted: boolean) {
-		void this.ready.then(() => this.output?.setVolume(level, muted)).catch(() => undefined);
-	}
-
-	setCompressor(enabled: boolean) {
-		void this.ready.then(() => this.output?.setCompressor(enabled)).catch(() => undefined);
-	}
-
-	/** A frame asked for before the tab was hidden never comes: the clock switches to a timer. */
-	private onVisibility = () => {
-		if (!this.playing) return;
-		this.cancelTick();
-		this.cancelTick = schedule(this.tick);
-	};
-
-	dispose() {
-		this.disposed = true;
-		document.removeEventListener('visibilitychange', this.onVisibility);
-		this.stop();
-		void this.context.close();
-		this.input.dispose();
-	}
-
-	private emit() {
-		this.onState({
-			playing: this.playing,
-			waiting: this.playing && this.waiting,
-			ended: !this.playing && this.position >= this.duration - 0.1,
-		});
-	}
-
-	private stop() {
-		this.run += 1;
-		this.cancelTick();
-		this.cancelTick = () => {};
-		for (const node of this.nodes) {
-			node.onended = null;
-			try {
-				node.stop();
-			} catch {
-				// Never started.
-			}
-			node.disconnect();
-		}
-		this.nodes.clear();
-		this.anchor = null;
-	}
-
-	private start(from: number) {
-		this.stop();
-		const run = this.run;
-		this.position = from;
-		this.playing = true;
-		this.waiting = true;
-		this.stalled = false;
-		this.audioDone = false;
-		this.picturesDone = !this.videoSink;
-		this.audioClock = Boolean(this.audioSink);
-		this.scheduledTo = from;
-		this.emit();
-		if (this.audioSink) void this.pumpAudio(run, from);
-		else this.toPageClock(from);
-		void this.pumpPictures(run, from);
-		this.cancelTick = schedule(this.tick);
-	}
-
-	/** Every frame: report the time, notice a stall or the end. */
-	private tick = () => {
-		if (!this.playing) return;
-		const time = this.time();
-		this.onTime(time);
-		// Sound is over and pictures go on: the page keeps the time from there.
-		if (this.audioClock && this.audioDone && this.anchor && time >= this.scheduledTo && !this.picturesDone) {
-			this.toPageClock(this.scheduledTo);
-		}
-		const soundOver = !this.audioClock || (this.audioDone && time >= this.scheduledTo);
-		if (time >= this.duration - 0.02 || (this.picturesDone && soundOver)) {
-			this.position = Math.min(time, this.duration);
-			this.stop();
-			this.playing = false;
-			this.emit();
-			return;
-		}
-		// Sound is about to run out and more isn't decoded yet: hold the clock.
-		if (this.audioClock && this.anchor && !this.waiting && !this.audioDone && time > this.scheduledTo - 0.03) {
-			this.waiting = true;
-			this.stalled = true;
-			void this.context.suspend();
-			this.emit();
-		}
-		this.cancelTick = schedule(this.tick);
-	};
-
-	private async pumpAudio(run: number, from: number) {
-		const sink = this.audioSink;
-		const inlet = this.output?.inlet;
-		if (!sink || !inlet) {
-			if (run === this.run) this.toPageClock(from);
-			return;
-		}
-		const buffers = sink.buffers(from);
-		try {
-			while (run === this.run) {
-				// oxlint-disable-next-line no-await-in-loop
-				while (run === this.run && this.anchor && this.scheduledTo - this.time() > LOOKAHEAD) await sleep(60);
-				if (run !== this.run) break;
-				// oxlint-disable-next-line no-await-in-loop
-				const next = await buffers.next();
-				if (run !== this.run) break;
-				if (next.done) {
-					this.audioDone = true;
-					// No sound at all past this point (a jump after the sound's end): pictures play
-					// on the page clock rather than wait for a sound that never comes.
-					if (!this.anchor) this.toPageClock(from);
-					this.resumeIfReady(run);
-					break;
-				}
-				const { buffer, timestamp, duration } = next.value;
-				if (timestamp + duration <= from) continue;
-				// The clock starts with the first sound, so a slow first answer doesn't cut it.
-				this.anchor ??= { context: this.context.currentTime + 0.06, media: Math.max(from, timestamp) };
-				const when = this.anchor.context + (timestamp - this.anchor.media);
-				const late = Math.max(0, this.context.currentTime - when, from - timestamp);
-				if (late < duration) {
-					const node = this.context.createBufferSource();
-					node.buffer = buffer;
-					node.connect(inlet);
-					node.onended = () => {
-						node.disconnect();
-						this.nodes.delete(node);
-					};
-					node.start(when + late, late);
-					this.nodes.add(node);
-				}
-				this.scheduledTo = timestamp + duration;
-				this.resumeIfReady(run);
-			}
-		} catch (error) {
-			if (run === this.run && !this.disposed) {
-				console.error('[player] audio decoding failed', error);
-				// Pictures go on in silence on the page clock, from where the sound had got to: read
-				// before the sound stops keeping the time.
-				const at = this.time();
-				this.audioSink = null;
-				this.toPageClock(at);
-			}
-		} finally {
-			await buffers.return().catch(() => undefined);
-		}
-	}
-
-	private toPageClock(at: number) {
-		this.audioClock = false;
-		this.pageAnchor = { page: performance.now(), media: at };
-		this.waiting = false;
-		this.emit();
-	}
-
-	private resumeIfReady(run: number) {
-		if (run !== this.run || !this.waiting || !this.anchor) return;
-		const needed = this.stalled ? REFILL : INITIAL_BUFFER;
-		if (this.audioDone || this.scheduledTo - this.time() >= needed) {
-			this.waiting = false;
-			this.stalled = false;
-			void this.context.resume();
-			this.emit();
-		}
-	}
-
-	/** Some drivers fail on files the browser says it can decode: the CPU decoder takes over. */
-	private fallBack(error: unknown): boolean {
-		console.error('[player] picture decoding failed', this.software ? '(software)' : '(hardware)', error);
-		if (this.software || !this.track || this.disposed) {
-			if (!this.disposed) this.onError('decode');
-			return false;
-		}
-		this.software = true;
-		this.videoSink = new VideoSampleSink(this.track, { hardwareAcceleration: 'prefer-software' });
-		return true;
-	}
-
-	private draw(sample: VideoSample) {
-		const context = this.canvas.getContext('2d');
-		if (!context) return;
-		sample.draw(context, 0, 0, this.canvas.width, this.canvas.height);
-	}
-
-	private async resolveFirstPicture(): Promise<number> {
-		if (this.firstPicture !== null) return this.firstPicture;
-		const first = await this.track?.getFirstTimestampOrNull().catch(() => null);
-		this.firstPicture = Math.max(0, first ?? 0);
-		return this.firstPicture;
-	}
-
-	private async pumpPictures(run: number, from: number) {
-		const sink = this.videoSink;
-		if (!sink) return;
-		const startAt = this.firstPicture !== null ? Math.max(from, this.firstPicture) : from;
-		const samples = sink.samples(startAt);
-		let next: VideoSample | null = null;
-		let behind = false;
-		try {
-			// oxlint-disable-next-line no-await-in-loop
-			while (run === this.run && (next = (await samples.next()).value ?? null)) {
-				if (next.timestamp + next.duration < this.time() - CATCH_UP) {
-					behind = true;
-					break;
-				}
-				// oxlint-disable-next-line no-await-in-loop
-				while (run === this.run && next.timestamp > this.time() + 0.004) await nextFrame();
-				if (run !== this.run) break;
-				if (next.timestamp + next.duration >= this.time()) this.draw(next);
-				next.close();
-				next = null;
-			}
-			if (run === this.run && !behind) this.picturesDone = true;
-		} catch (error) {
-			if (this.fallBack(error) && run === this.run) void this.pumpPictures(run, this.time());
-		} finally {
-			next?.close();
-			await samples.return().catch(() => undefined);
-		}
-		if (behind && run === this.run) void this.pumpPictures(run, this.time());
-	}
-
-	/** The picture at a time while paused; requests made while one decodes collapse into the last. */
-	private showStill(time: number) {
-		this.stillRequest = time;
-		if (this.stillBusy) return;
-		void (async () => {
-			this.stillBusy = true;
-			try {
-				await this.ready;
-				while (this.stillRequest !== null && !this.disposed) {
-					const wanted = this.stillRequest;
-					const at = this.firstPicture !== null ? Math.max(wanted, this.firstPicture) : wanted;
-					this.stillRequest = null;
-					try {
-						// oxlint-disable-next-line no-await-in-loop
-						let sample = await this.videoSink?.getSample(at);
-						if (!sample && at < 1 && this.firstPicture === null) {
-							// oxlint-disable-next-line no-await-in-loop
-							const first = await this.resolveFirstPicture();
-							if (first > at) {
-								// oxlint-disable-next-line no-await-in-loop
-								sample = await this.videoSink?.getSample(first);
-							}
-						}
-						if (sample) {
-							if (!this.playing) this.draw(sample);
-							sample.close();
-						}
-					} catch (error) {
-						if (this.fallBack(error)) this.stillRequest ??= at;
-					}
-				}
-			} catch {
-				// Not opened: nothing to show.
-			} finally {
-				this.stillBusy = false;
-			}
-		})();
-	}
-}
-
-/**
- * The browser's own <video>, for pages without WebCodecs (plain HTTP on a local network) or
- * formats WebCodecs refuses. Sound still goes through the compressor, by Web Audio.
- */
-class ElementEngine implements Engine {
-	onTime: (time: number) => void = () => {};
-	onState: (state: PlaybackState) => void = () => {};
-	onError: (error: EngineError) => void = () => {};
-	readonly kind = 'element';
-	readonly ready: Promise<number>;
-
+	private readonly url: string;
 	private readonly video: HTMLVideoElement;
 	private context: AudioContext | null = null;
 	private output: AudioOutput | null = null;
 	private compressor = false;
 	private level = { volume: 1, muted: false };
 	private frame = 0;
+	private readonly loop: () => void;
 
-	constructor(url: string, durationHint: number) {
+	private mediaSource: MediaSource | null = null;
+	private objectUrl: string | null = null;
+	private sourceBuffer: SourceBuffer | null = null;
+	private index: PlaybackIndex | null = null;
+	private initBytes: Uint8Array<ArrayBuffer> | null = null;
+	private duration = 0;
+
+	/** Next fragment index to feed into the SourceBuffer. */
+	private nextFragment = 0;
+	/** True right after opening or seeking: fetch a single fragment first for fast display. */
+	private fastStart = true;
+	private pumping = false;
+	private generation = 0;
+	private fetchAbort: AbortController | null = null;
+	private pumpTimer = 0;
+	private disposed = false;
+
+	constructor(url: string, durationHint: number, startAt = 0) {
+		this.url = url;
+		this.duration = Math.max(0, durationHint);
 		const video = document.createElement('video');
 		video.className = 'block size-full object-contain';
 		video.crossOrigin = 'anonymous';
 		video.preload = 'metadata';
 		video.playsInline = true;
-		video.src = url;
 		this.video = video;
+
 		const emit = () => {
 			this.onState({
 				playing: !video.paused,
@@ -538,36 +126,16 @@ class ElementEngine implements Engine {
 				ended: video.ended,
 			});
 		};
-		for (const event of ['play', 'pause', 'waiting', 'playing', 'ended', 'canplay'])
+		for (const event of ['play', 'pause', 'waiting', 'playing', 'ended', 'canplay']) {
 			video.addEventListener(event, emit);
+		}
 		video.addEventListener('seeked', () => {
 			this.onTime(video.currentTime);
+			this.schedulePump(0);
 		});
-		this.ready = new Promise((resolve, reject) => {
-			video.addEventListener(
-				'loadedmetadata',
-				() => {
-					resolve(Number.isFinite(video.duration) ? video.duration : durationHint);
-				},
-				{ once: true },
-			);
-			video.addEventListener(
-				'error',
-				() => {
-					const code = video.error?.code;
-					this.onError(
-						code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || code === MediaError.MEDIA_ERR_DECODE
-							? 'decode'
-							: 'open',
-					);
-					reject(new Error(video.error?.message ?? 'video error'));
-				},
-				{ once: true },
-			);
-		});
-		// Smooth while playing in sight; timeupdate covers a hidden tab and a pause costs nothing.
 		video.addEventListener('timeupdate', () => {
 			this.onTime(video.currentTime);
+			this.schedulePump(0);
 		});
 		const tick = () => {
 			this.frame = 0;
@@ -576,13 +144,286 @@ class ElementEngine implements Engine {
 			this.frame = requestAnimationFrame(tick);
 		};
 		this.loop = () => {
-			if (this.frame === 0) this.frame = requestAnimationFrame(tick);
+			if (this.frame === 0 && !video.paused && !document.hidden) {
+				this.frame = requestAnimationFrame(tick);
+			}
 		};
 		video.addEventListener('play', this.loop);
 		document.addEventListener('visibilitychange', this.loop);
+
+		this.ready = this.open(durationHint, startAt);
 	}
 
-	private readonly loop: () => void;
+	private async open(durationHint: number, startAt: number): Promise<number> {
+		const msInfo = mediaSourceCtor();
+		const abort = new AbortController();
+		this.fetchAbort = abort;
+		try {
+			// Try MSE first when available: instant seeking + strictly bounded Range batches.
+			if (msInfo) {
+				const index = await fetchPlaybackIndex(this.url, abort.signal);
+				if (this.disposed) return durationHint;
+				if (index.fragments.length > 0 && msInfo.ctor.isTypeSupported(index.mime)) {
+					return await this.openMse(msInfo, index, durationHint, startAt);
+				}
+			}
+			// Fallback: native HLS byte-range playlist (Safari) or direct progressive MP4.
+			return await this.openDirect(durationHint, startAt);
+		} catch (error) {
+			if (this.disposed || isAbortError(error)) return durationHint;
+			if (String(error).includes('403')) {
+				this.onError('expired');
+				throw error;
+			}
+			// If index/MSE setup failed for another reason, fall back to direct <video> playback.
+			try {
+				return await this.openDirect(durationHint, startAt);
+			} catch (directError) {
+				if (!this.disposed) {
+					console.error('[player] could not open the video', error, directError);
+					this.onError('open');
+				}
+				throw directError;
+			}
+		}
+	}
+
+	private async openMse(
+		msInfo: { ctor: typeof MediaSource; managed: boolean },
+		index: PlaybackIndex,
+		durationHint: number,
+		startAt: number,
+	): Promise<number> {
+		this.index = index;
+		const duration = Math.max(index.duration_ms / 1000, durationHint, 0);
+		this.duration = duration;
+		const target = startAt > 0 && (duration <= 0 || startAt < duration - 0.5) ? startAt : 0;
+
+		const ms = new msInfo.ctor();
+		this.mediaSource = ms;
+		if (msInfo.managed) {
+			// Safari's ManagedMediaSource requires disableRemotePlayback to fire `sourceopen`.
+			this.video.disableRemotePlayback = true;
+		}
+		const objectUrl = URL.createObjectURL(ms);
+		this.objectUrl = objectUrl;
+		this.video.src = objectUrl;
+
+		// Fetch the tiny init segment in parallel while waiting for `sourceopen`.
+		const abort = new AbortController();
+		this.fetchAbort = abort;
+		const [initBytes] = await Promise.all([
+			fetchBytes(this.url, { range: [0, index.init_end], signal: abort.signal }),
+			new Promise<void>((resolve, reject) => {
+				if (ms.readyState === 'open') {
+					resolve();
+					return;
+				}
+				const onOpen = () => {
+					ms.removeEventListener('sourceopen', onOpen);
+					resolve();
+				};
+				const onErr = () => {
+					ms.removeEventListener('sourceopen', onOpen);
+					reject(new Error('MediaSource failed to open'));
+				};
+				ms.addEventListener('sourceopen', onOpen, { once: true });
+				this.video.addEventListener('error', onErr, { once: true });
+			}),
+		]);
+		if (this.disposed) return duration;
+
+		this.initBytes = initBytes;
+		const buffer = ms.addSourceBuffer(index.mime);
+		this.sourceBuffer = buffer;
+		if (duration > 0 && Number.isFinite(duration)) {
+			try {
+				ms.duration = duration;
+			} catch {
+				// Some browsers adjust duration after the init segment is appended.
+			}
+		}
+		await appendBuffer(buffer, initBytes);
+		if (this.disposed) return duration;
+		if (duration > 0 && Number.isFinite(duration) && ms.readyState === 'open') {
+			try {
+				ms.duration = duration;
+			} catch {
+				// Keep the duration parsed from the init segment.
+			}
+		}
+
+		// Load the single fragment at `target` right away so the first picture appears fast.
+		this.nextFragment = Math.max(0, fragmentIndexAt(index.fragments, target));
+		this.fastStart = true;
+		if (target > 0) this.video.currentTime = target;
+		await this.pumpOnce(this.generation);
+		if (this.disposed) return duration;
+
+		// Keep the buffer topped up in the background.
+		this.schedulePump(0);
+		return this.duration;
+	}
+
+	private async openDirect(durationHint: number, startAt: number): Promise<number> {
+		const useHls = this.video.canPlayType('application/vnd.apple.mpegurl') !== '';
+		this.video.src = useHls ? mediaParam(this.url, 'hls=1') : this.url;
+		const length = await new Promise<number>((resolve, reject) => {
+			this.video.addEventListener(
+				'loadedmetadata',
+				() => {
+					const d =
+						Number.isFinite(this.video.duration) && this.video.duration > 0
+							? this.video.duration
+							: durationHint;
+					resolve(d);
+				},
+				{ once: true },
+			);
+			this.video.addEventListener(
+				'error',
+				() => {
+					const code = this.video.error?.code;
+					this.onError(
+						code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED || code === MediaError.MEDIA_ERR_DECODE
+							? 'decode'
+							: 'open',
+					);
+					reject(new Error(this.video.error?.message ?? 'video error'));
+				},
+				{ once: true },
+			);
+		});
+		this.duration = length;
+		if (startAt > 0 && startAt < length - 0.5) {
+			this.video.currentTime = startAt;
+		}
+		return length;
+	}
+
+	private schedulePump(delayMs: number) {
+		if (this.disposed || !this.sourceBuffer || !this.index) return;
+		if (this.pumpTimer !== 0) window.clearTimeout(this.pumpTimer);
+		this.pumpTimer = window.setTimeout(() => {
+			this.pumpTimer = 0;
+			void this.pump(this.generation);
+		}, delayMs);
+	}
+
+	private async pump(gen: number) {
+		if (this.pumping || this.disposed || gen !== this.generation) return;
+		this.pumping = true;
+		try {
+			while (!this.disposed && gen === this.generation) {
+				// oxlint-disable-next-line no-await-in-loop
+				const more = await this.pumpOnce(gen);
+				if (!more) break;
+			}
+		} finally {
+			this.pumping = false;
+		}
+	}
+
+	/** Feeds one bounded batch of fragments when buffered data ahead is below TARGET_BUFFER_SECS. */
+	private async pumpOnce(gen: number): Promise<boolean> {
+		const index = this.index;
+		const buffer = this.sourceBuffer;
+		const ms = this.mediaSource;
+		if (!index || !buffer || !ms || this.disposed || gen !== this.generation) return false;
+
+		const now = this.video.currentTime;
+		const aheadEnd = bufferedAheadEnd(this.video.buffered, now);
+		// Skip fragments already covered by the buffered range around the playhead.
+		while (this.nextFragment < index.fragments.length) {
+			const frag = index.fragments[this.nextFragment];
+			if (!frag) break;
+			const nextFragTime = (index.fragments[this.nextFragment + 1]?.[0] ?? index.duration_ms) / 1000;
+			if (nextFragTime <= aheadEnd - 0.05 && frag[0] / 1000 >= now - 2) {
+				this.nextFragment += 1;
+			} else {
+				break;
+			}
+		}
+
+		if (this.nextFragment >= index.fragments.length) {
+			if (ms.readyState === 'open' && !buffer.updating) {
+				try {
+					ms.endOfStream();
+				} catch {
+					// Already ended or updating.
+				}
+			}
+			return false;
+		}
+
+		// Enough buffered ahead already: wait until playback consumes more.
+		if (!this.fastStart && aheadEnd - now >= TARGET_BUFFER_SECS) {
+			return false;
+		}
+
+		// Evict old media far behind the playhead to keep RAM low.
+		if (this.video.buffered.length > 0 && now - this.video.buffered.start(0) > KEEP_BEHIND_SECS + 5) {
+			const trimTo = Math.max(0, now - KEEP_BEHIND_SECS);
+			try {
+				await removeRange(buffer, 0, trimTo);
+			} catch {
+				// Ignore transient remove errors.
+			}
+			if (this.disposed || gen !== this.generation) return false;
+		}
+
+		const batch = nextFragmentBatch(index.fragments, this.nextFragment, {
+			fastStart: this.fastStart,
+			maxBytes: MAX_BATCH_BYTES,
+			maxSeconds: MAX_BATCH_SECS,
+		});
+		if (!batch) return false;
+
+		const abort = new AbortController();
+		this.fetchAbort = abort;
+		let bytes: Uint8Array<ArrayBuffer>;
+		try {
+			bytes = await fetchBytes(this.url, { range: [batch.byteStart, batch.byteEnd], signal: abort.signal });
+		} catch (error) {
+			if (this.disposed || gen !== this.generation || isAbortError(error)) return false;
+			if (String(error).includes('403')) {
+				this.onError('expired');
+				return false;
+			}
+			// Retry later after a brief pause.
+			this.schedulePump(1500);
+			return false;
+		}
+		if (this.disposed || gen !== this.generation) return false;
+
+		try {
+			await appendBuffer(buffer, bytes);
+		} catch (error) {
+			if (this.disposed || gen !== this.generation) return false;
+			// QuotaExceededError: evict older buffer and retry once.
+			if (error instanceof DOMException && error.name === 'QuotaExceededError') {
+				const trimTo = Math.max(0, this.video.currentTime - 5);
+				if (trimTo > 0) {
+					await removeRange(buffer, 0, trimTo).catch(() => undefined);
+					if (!this.disposed && gen === this.generation) {
+						await appendBuffer(buffer, bytes).catch(() => undefined);
+					}
+				}
+			} else {
+				console.error('[player] SourceBuffer append failed', error);
+				this.onError('decode');
+				return false;
+			}
+		}
+
+		if (this.disposed || gen !== this.generation) return false;
+		this.nextFragment = batch.endIndex + 1;
+		this.fastStart = false;
+
+		// Continue pumping if we still have room up to TARGET_BUFFER_SECS.
+		const newAheadEnd = bufferedAheadEnd(this.video.buffered, this.video.currentTime);
+		return newAheadEnd - this.video.currentTime < TARGET_BUFFER_SECS;
+	}
 
 	attach(container: HTMLElement) {
 		container.replaceChildren(this.video);
@@ -598,8 +439,10 @@ class ElementEngine implements Engine {
 		return canvasPng(canvas);
 	}
 
-	videoTrack(): null {
-		return null;
+	async previewContext(): Promise<PreviewContext | null> {
+		await this.ready.catch(() => undefined);
+		if (this.disposed || !this.index || !this.initBytes) return null;
+		return { url: this.url, index: this.index, initBytes: this.initBytes };
 	}
 
 	time(): number {
@@ -607,6 +450,8 @@ class ElementEngine implements Engine {
 	}
 
 	async play() {
+		await this.ready.catch(() => undefined);
+		if (this.disposed) return;
 		// Web Audio takes the element's sound on the first play, from a user gesture.
 		if (!this.context) {
 			try {
@@ -632,8 +477,25 @@ class ElementEngine implements Engine {
 	}
 
 	seek(time: number) {
-		this.video.currentTime = Math.max(0, time);
-		this.onTime(this.video.currentTime);
+		const target = Math.max(0, this.duration > 0 ? Math.min(this.duration, time) : time);
+		this.video.currentTime = target;
+		this.onTime(target);
+		if (!this.index || !this.sourceBuffer) return;
+
+		// Already buffered with margin ahead: instant seek with zero network traffic.
+		const aheadEnd = bufferedAheadEnd(this.video.buffered, target);
+		if (aheadEnd > target + 0.5) {
+			this.nextFragment = Math.max(0, fragmentIndexAt(this.index.fragments, aheadEnd));
+			this.schedulePump(0);
+			return;
+		}
+
+		// Cancel in-flight prefetch and immediately fetch the exact target fragment.
+		this.generation += 1;
+		this.fetchAbort?.abort();
+		this.nextFragment = Math.max(0, fragmentIndexAt(this.index.fragments, target));
+		this.fastStart = true;
+		this.schedulePump(0);
 	}
 
 	setVolume(volume: number, muted: boolean) {
@@ -652,23 +514,23 @@ class ElementEngine implements Engine {
 	}
 
 	dispose() {
+		this.disposed = true;
+		this.generation += 1;
+		if (this.pumpTimer !== 0) window.clearTimeout(this.pumpTimer);
+		this.fetchAbort?.abort();
 		cancelAnimationFrame(this.frame);
 		document.removeEventListener('visibilitychange', this.loop);
 		this.video.pause();
 		this.video.removeAttribute('src');
 		this.video.load();
+		if (this.objectUrl) {
+			URL.revokeObjectURL(this.objectUrl);
+			this.objectUrl = null;
+		}
 		void this.context?.close();
 	}
 }
 
-export interface EngineOptions {
-	startAt?: number;
-	autoplay?: boolean;
-	preferElement?: boolean;
-}
-
 export function createEngine(url: string, durationHint: number, options: EngineOptions = {}): Engine {
-	return webCodecsAvailable() && !options.preferElement
-		? new MediabunnyEngine(url, durationHint, options.startAt ?? 0, options.autoplay ?? false)
-		: new ElementEngine(url, durationHint);
+	return new NativeEngine(url, durationHint, options.startAt ?? 0);
 }

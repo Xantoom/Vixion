@@ -281,19 +281,14 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 		setChatChoice({ fullscreen: fullscreen.active, hidden: !chatHidden });
 	}, [fullscreen.active, chatHidden]);
 
-	const reopen = useRef<
-		(url: string, durationMs: number, at: number, autoplay: boolean, preferElement?: boolean) => void
-	>(() => {});
-
-	/** Opens the video in an engine, at a time; the engine falls back to the <video> element when needed. */
 	const open = useCallback(
-		(url: string, durationMs: number, at: number, autoplay: boolean, preferElement = false) => {
+		(url: string, durationMs: number, at: number, autoplay: boolean) => {
 			engine.current?.dispose();
-			const next = createEngine(url, durationMs / 1000, { startAt: at, autoplay, preferElement });
+			const next = createEngine(url, durationMs / 1000, { startAt: at, autoplay });
 			engine.current = next;
 			setPreview((previous) => {
 				previous?.close();
-				return createPreview(url, async () => next.videoTrack());
+				return createPreview(async () => next.previewContext());
 			});
 			setOpening(true);
 			setError(null);
@@ -306,19 +301,11 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 					clock.set(value);
 				}
 			};
-			let playing = false;
 			next.onState = (value) => {
-				playing = value.playing;
 				setState(value);
 			};
 			next.onError = (kind) => {
 				if (engine.current !== next) return;
-				if (kind === 'decode' && next.kind === 'mediabunny') {
-					// The browser's own player takes over where this one stopped, not where it opened.
-					const now = next.time();
-					reopen.current(url, durationMs, now > 0 ? now : at, autoplay || playing, true);
-					return;
-				}
 				setError(kind);
 				setOpening(false);
 			};
@@ -331,18 +318,12 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 					if (engine.current !== next) return;
 					setDuration(length);
 					setOpening(false);
-					// Mediabunny already opened at `at`; <video> can only seek once metadata is loaded.
-					if (at > 0 && next.kind === 'element') next.seek(at);
 					if (autoplay) void next.play();
 				})
 				.catch(() => undefined);
 		},
 		[clock],
 	);
-
-	useEffect(() => {
-		reopen.current = open;
-	}, [open]);
 
 	// Opened once per recording (the page is keyed by it): a fresher answer for the same one, such
 	// as the refresh button's, must not open the player again over the one playing.

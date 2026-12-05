@@ -29,7 +29,6 @@ export default defineConfig({
 			output: {
 				// Long-lived chunks: the libraries change less often than the app.
 				manualChunks(id) {
-					if (id.includes('node_modules/mediabunny')) return 'mediabunny';
 					if (id.includes('node_modules/react') || id.includes('node_modules/scheduler')) return 'react';
 					if (id.includes('node_modules/@tanstack')) return 'tanstack';
 					return undefined;
