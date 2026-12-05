@@ -495,18 +495,25 @@ fn written_duration(file: &File, length: u64) -> std::io::Result<i64> {
     Ok(i64::try_from(u64::from_be_bytes(field)).unwrap_or(0))
 }
 
-/// Whether the file ends with an `mfra`, which its last box, `mfro`, gives the size of.
-fn has_index(file: &File, length: u64) -> std::io::Result<bool> {
+/// Locates the `mfra` box at the end of a file via its trailing `mfro` size field: `(start, size)`.
+fn mfra_bounds(file: &File, length: u64) -> std::io::Result<Option<(u64, u64)>> {
     use std::os::unix::fs::FileExt;
 
-    let Some(size_at) = length.checked_sub(4) else { return Ok(false) };
+    let Some(size_at) = length.checked_sub(4) else { return Ok(None) };
     let mut size = [0u8; 4];
     file.read_exact_at(&mut size, size_at)?;
     let size = u64::from(u32::from_be_bytes(size));
-    let Some(start) = length.checked_sub(size).filter(|_| size >= 16) else { return Ok(false) };
+    let Some(start) = length.checked_sub(size).filter(|_| (16..=64 << 20).contains(&size)) else {
+        return Ok(None);
+    };
     let mut header = [0u8; 8];
     file.read_exact_at(&mut header, start)?;
-    Ok(&header[4..] == b"mfra")
+    Ok((&header[4..] == b"mfra").then_some((start, size)))
+}
+
+/// Whether the file ends with an `mfra`, which its last box, `mfro`, gives the size of.
+fn has_index(file: &File, length: u64) -> std::io::Result<bool> {
+    Ok(mfra_bounds(file, length)?.is_some())
 }
 
 /// Whether samples of one track can go in a file made for the other: the same decoder setup.
@@ -733,43 +740,32 @@ impl PlaybackIndex {
 
 /// Parses `(time_ticks, moof_offset)` entries for `track_id` from an `mfra` box body.
 fn parse_tfra_entries(mfra_body: &[u8], track_id: u32) -> Vec<(u64, u64)> {
-    use super::mp4read::boxes;
+    use super::mp4read::{be_u32, be_u64, boxes};
 
     for (kind, body, _) in boxes(mfra_body) {
-        if &kind != b"tfra" || body.len() < 16 {
+        if &kind != b"tfra" || body.len() < 16 || be_u32(body, 4) != Some(track_id) {
             continue;
         }
         let version = body[0];
-        let id = u32::from_be_bytes([body[4], body[5], body[6], body[7]]);
-        if id != track_id {
-            continue;
-        }
-        let sizes = u32::from_be_bytes([body[8], body[9], body[10], body[11]]);
-        let traf_len = (((sizes >> 4) & 3) + 1) as usize;
-        let trun_len = (((sizes >> 2) & 3) + 1) as usize;
-        let sample_len = ((sizes & 3) + 1) as usize;
-        let count = u32::from_be_bytes([body[12], body[13], body[14], body[15]]) as usize;
+        let sizes = be_u32(body, 8).unwrap_or(0);
+        let suffix_len = ((((sizes >> 4) & 3) + 1) + (((sizes >> 2) & 3) + 1) + ((sizes & 3) + 1)) as usize;
+        let count = be_u32(body, 12).unwrap_or(0) as usize;
         let time_len = if version == 1 { 8 } else { 4 };
-        let stride = time_len * 2 + traf_len + trun_len + sample_len;
+        let stride = time_len * 2 + suffix_len;
         let mut out = Vec::with_capacity(count.min(200_000));
-        let mut at = 16;
-        for _ in 0..count {
+        for i in 0..count {
+            let at = 16 + i * stride;
             if at + stride > body.len() {
                 break;
             }
-            let (time, offset) = if version == 1 {
-                (
-                    u64::from_be_bytes(body[at..at + 8].try_into().unwrap_or_default()),
-                    u64::from_be_bytes(body[at + 8..at + 16].try_into().unwrap_or_default()),
-                )
+            let pair = if version == 1 {
+                be_u64(body, at).zip(be_u64(body, at + 8))
             } else {
-                (
-                    u64::from(u32::from_be_bytes(body[at..at + 4].try_into().unwrap_or_default())),
-                    u64::from(u32::from_be_bytes(body[at + 4..at + 8].try_into().unwrap_or_default())),
-                )
+                be_u32(body, at).map(u64::from).zip(be_u32(body, at + 4).map(u64::from))
             };
-            out.push((time, offset));
-            at += stride;
+            if let Some(entry) = pair {
+                out.push(entry);
+            }
         }
         return out;
     }
@@ -780,19 +776,10 @@ fn parse_tfra_entries(mfra_body: &[u8], track_id: u32) -> Vec<(u64, u64)> {
 fn read_mfra(file: &File, length: u64) -> std::io::Result<Option<(u64, Vec<u8>)>> {
     use std::os::unix::fs::FileExt;
 
-    let Some(size_at) = length.checked_sub(4) else { return Ok(None) };
-    let mut size_buf = [0u8; 4];
-    file.read_exact_at(&mut size_buf, size_at)?;
-    let size = u64::from(u32::from_be_bytes(size_buf));
-    let Some(start) = length.checked_sub(size).filter(|_| (16..=64 << 20).contains(&size)) else {
-        return Ok(None);
-    };
-    let mut raw = vec![0u8; usize::try_from(size).unwrap_or(0)];
-    file.read_exact_at(&mut raw, start)?;
-    if raw.get(4..8) != Some(b"mfra") {
-        return Ok(None);
-    }
-    Ok(Some((start, raw[8..].to_vec())))
+    let Some((start, size)) = mfra_bounds(file, length)? else { return Ok(None) };
+    let mut body = vec![0u8; usize::try_from(size - 8).unwrap_or(0)];
+    file.read_exact_at(&mut body, start + 8)?;
+    Ok(Some((start, body)))
 }
 
 /// Builds a [`PlaybackIndex`] from the file's init segment and `mfra` (or a live `mfra` buffer).

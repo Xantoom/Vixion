@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { Brand } from 'xantoom-design/react';
 import { currentLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { ApiError, type Me, api } from '@/lib/api';
 import { meQuery } from '@/lib/session';
 import { Button } from '@/ui/Button';
 import { Field, PasswordInput, TextInput } from '@/ui/Field';
-import { Logo } from '@/ui/Logo';
 import { LocaleMenu, ThemeButton } from './Shell';
 
 function AuthFrame({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
@@ -18,7 +18,7 @@ function AuthFrame({ title, lead, children }: { title: string; lead?: string; ch
 			</div>
 			<div className="x-enter w-full max-w-sm">
 				<div className="mb-8 flex flex-col items-center gap-4 text-center">
-					<Logo size={44} />
+					<Brand name="vixion" size={44} />
 					<div>
 						<h1 className="text-heading font-semibold tracking-tight">{title}</h1>
 						{lead ? <p className="text-ui text-fg-muted mt-2">{lead}</p> : null}

@@ -25,6 +25,7 @@ import {
 	VolumeX,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Menu, MenuItem, MenuSeparator, type MenuTriggerProps } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { ApiError, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDate, formatDuration, formatQuality } from '@/lib/format';
@@ -40,7 +41,6 @@ import { Timeline } from '@/player/Timeline';
 import { usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
 import { Button, buttonProps } from '@/ui/Button';
-import { Menu, MenuDivider, MenuItem, type MenuTriggerProps } from '@/ui/Menu';
 import { PageLoading, Spinner } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
@@ -743,8 +743,8 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						{canDownload && downloads.video ? (
 							<Menu
 								label={t.player.download}
-								panelClassName="text-fg"
-								trigger={(_open, props) => (
+								className="text-fg"
+								trigger={(props) => (
 									<PlayerButton label={t.player.download} {...props}>
 										<Download size={21} />
 									</PlayerButton>
@@ -759,7 +759,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 								<MenuItem icon={<FileText size={16} />} href={downloads.ass}>
 									{t.player.downloadChatAss}
 								</MenuItem>
-								<MenuDivider />
+								<MenuSeparator />
 								<MenuItem
 									icon={<Download size={16} />}
 									onSelect={() => {

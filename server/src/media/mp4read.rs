@@ -47,11 +47,11 @@ fn child<'a>(data: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
     boxes(data).find(|(found, _, _)| found == kind).map(|(_, body, _)| body)
 }
 
-fn be_u32(data: &[u8], at: usize) -> Option<u32> {
+pub(crate) fn be_u32(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 
-fn be_u64(data: &[u8], at: usize) -> Option<u64> {
+pub(crate) fn be_u64(data: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_be_bytes(data.get(at..at + 8)?.try_into().ok()?))
 }
 

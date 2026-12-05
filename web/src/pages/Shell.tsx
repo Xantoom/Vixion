@@ -2,7 +2,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { Check, KeyRound, Languages, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useRef, useState } from 'react';
-import { SystemIcon, ThemeCycle } from 'xantoom-design/react';
+import {
+	Brand,
+	Menu,
+	MenuGroup,
+	MenuItem,
+	MenuLabel,
+	MenuSeparator,
+	SystemIcon,
+	ThemeCycle,
+} from 'xantoom-design/react';
 import { LOCALES, type Locale, useLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Alert, ApiError, api } from '@/lib/api';
@@ -13,8 +22,6 @@ import { Button, IconButton } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { Field, PasswordInput } from '@/ui/Field';
 import { Flag } from '@/ui/Flag';
-import { Logo } from '@/ui/Logo';
-import { Menu, MenuDivider, MenuGroup, MenuItem, MenuLabel } from '@/ui/Menu';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { type AdminPath, firstAdminPage } from './Admin';
@@ -112,7 +119,7 @@ export function Shell() {
 					) : (
 						<>
 							<Link to="/" className="flex flex-none items-center gap-2.5 rounded-sm" aria-label="Vixion">
-								<Logo size={30} />
+								<Brand name="vixion" size={30} />
 								<span className="text-lead hidden font-semibold tracking-tight lg:inline">Vixion</span>
 							</Link>
 							<div className="mx-auto hidden w-full max-w-xl px-2 sm:block">
@@ -195,7 +202,7 @@ export function LocaleMenu() {
 	return (
 		<Menu
 			label={t.nav.language}
-			trigger={(_open, props) => (
+			trigger={(props) => (
 				<IconButton label={t.nav.language} {...props}>
 					<Languages size={20} />
 				</IconButton>
@@ -253,13 +260,13 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 		<>
 			<Menu
 				label={t.nav.account}
-				trigger={(open, props) => (
+				trigger={(props) => (
 					<button
 						type="button"
 						{...props}
 						aria-label={t.nav.account}
 						data-tip={t.nav.account}
-						className={`hover:bg-raised flex h-10 flex-none items-center gap-2.5 rounded-sm px-1.5 transition-colors lg:pr-3 ${open ? 'bg-raised' : ''}`}
+						className={`hover:bg-raised flex h-10 flex-none items-center gap-2.5 rounded-sm px-1.5 transition-colors lg:pr-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
 					>
 						<span className="relative flex-none">
 							<Avatar src={null} name={me.username} size={30} />
@@ -278,7 +285,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 					<div className="text-ui font-semibold">{me.username}</div>
 					<div className="text-caption text-fg-faint">{t.users.roleNames[me.role] ?? me.role}</div>
 				</div>
-				<MenuDivider />
+				<MenuSeparator />
 				<div className="lg:hidden">
 					{admin ? (
 						<>
@@ -297,7 +304,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 									) : null}
 								</span>
 							</MenuItem>
-							<MenuDivider />
+							<MenuSeparator />
 						</>
 					) : null}
 					<MenuLabel>{t.nav.theme}</MenuLabel>
@@ -330,7 +337,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 							</MenuItem>
 						))}
 					</MenuGroup>
-					<MenuDivider />
+					<MenuSeparator />
 				</div>
 				<MenuItem
 					icon={<KeyRound size={16} />}

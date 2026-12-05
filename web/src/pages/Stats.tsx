@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { TriangleAlert } from 'lucide-react';
+import { Card } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { type Stats, api } from '@/lib/api';
 import { formatBytes, formatDuration, formatNumber } from '@/lib/format';
 import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
-import { Card } from '@/ui/Card';
 import { PageLoading } from '@/ui/Spinner';
 import { NotFound } from './NotFound';
 
