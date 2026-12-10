@@ -23,8 +23,9 @@ cargo test --profile ci --locked
 
 - CI (`.github/workflows/ci.yml`) also runs `bun audit`, `cargo audit` and a smoke test of the built image.
 - Releases: `bun scripts/release.ts <patch|minor|major|x.y.z>` moves the changelog's Unreleased section under the new
-  version, sets it everywhere, commits and tags. Pushing the tag starts the release workflow. Note user-facing changes
-  under Unreleased in `CHANGELOG.md` as you go.
+  version, sets it everywhere, commits and tags. Pushing the tag starts the release workflow, then `site.yml` has
+  xantoom.dev build again to show the version (`SITE_TOKEN` secret). Note user-facing changes under Unreleased in
+  `CHANGELOG.md` as you go.
 
 ## Layout
 
