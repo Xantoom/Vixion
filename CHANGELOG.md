@@ -9,6 +9,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-10
+
 ### Security
 
 - Updated `serde_json` to `1.0.157` (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) and `serde` to `1.0.230`
@@ -394,7 +396,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The release workflow's write access is limited to its last step, and actions are pinned by commit.
 - The compose file runs the container read-only, without capabilities or privilege escalation.
 
-[Unreleased]: https://github.com/Xantoom/Vixion/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Xantoom/Vixion/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Xantoom/Vixion/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Xantoom/Vixion/compare/v0.5.2...v0.6.0
 [0.5.2]: https://github.com/Xantoom/Vixion/compare/v0.5.1...v0.5.2
 [0.5.1]: https://github.com/Xantoom/Vixion/compare/v0.5.0...v0.5.1
