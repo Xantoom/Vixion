@@ -18,8 +18,8 @@ function AuthFrame({ title, lead, children }: { title: string; lead?: string; ch
 				<div className="mb-8 flex flex-col items-center gap-4 text-center">
 					<Brand name="vixion" size={44} />
 					<div>
-						<h1 className="text-heading font-semibold tracking-tight">{title}</h1>
-						{lead ? <p className="text-ui text-fg-muted mt-2">{lead}</p> : null}
+						<h1 className="text-3xl font-bold">{title}</h1>
+						{lead ? <p className="text-sm text-fg-muted mt-2">{lead}</p> : null}
 					</div>
 				</div>
 				<div className="bg-raised ring-line rounded-md p-6 shadow-sm ring-1">{children}</div>

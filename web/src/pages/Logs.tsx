@@ -55,8 +55,8 @@ function AlertText({ alert }: { alert: Alert }) {
 	const { title, detail: more } = alertText(alert, t);
 	return (
 		<>
-			<p className="text-ui break-words">{title}</p>
-			{more ? <p className="text-small text-fg-muted mt-0.5 font-mono break-words">{more}</p> : null}
+			<p className="text-sm break-words">{title}</p>
+			{more ? <p className="text-sm text-fg-muted mt-0.5 font-mono break-words">{more}</p> : null}
 		</>
 	);
 }
@@ -66,7 +66,7 @@ const LogRow = memo(function LogRow({ line }: { line: LogEntry }) {
 	return (
 		<div className="hover:bg-raised flex flex-wrap gap-x-3 rounded-[3px] px-1 whitespace-pre-wrap sm:flex-nowrap">
 			<span className="text-fg-faint flex-none x-tabular">{time(line.at)}</span>
-			<span className={`w-11 flex-none uppercase ${LEVEL_STYLE[line.level] ?? ''}`}>{line.level}</span>
+			<span className={`w-[5ch] flex-none uppercase ${LEVEL_STYLE[line.level] ?? ''}`}>{line.level}</span>
 			<span className="min-w-0 break-words max-sm:basis-full max-sm:pb-1">
 				<span className="text-fg">{line.message}</span>
 				{line.fields ? <span className="text-fg-faint"> {line.fields}</span> : null}
@@ -111,7 +111,7 @@ function Alerts() {
 	if (isPending) return null;
 	if (open.length === 0) {
 		return (
-			<p className="reveal text-small text-fg-faint -mt-2 flex items-center gap-2.5">
+			<p className="reveal text-sm text-fg-faint -mt-2 flex items-center gap-2.5">
 				<CircleCheck size={16} className="text-success" />
 				{t.logs.noAlerts}
 			</p>
@@ -132,7 +132,7 @@ function Alerts() {
 							)}
 							<div className="min-w-0 flex-1">
 								<AlertText alert={alert} />
-								<p className="text-caption text-fg-faint mt-0.5">{formatRelative(alert.created_at)}</p>
+								<p className="text-sm text-fg-faint mt-0.5">{formatRelative(alert.created_at)}</p>
 							</div>
 							<IconButton size="sm" label={t.logs.dismiss} onClick={() => void dismiss(alert.id)}>
 								<X size={16} />
@@ -242,10 +242,10 @@ function Console() {
 			title={
 				<>
 					{t.logs.console}
-					<span className="text-caption text-fg-faint ms-2 inline-flex items-center gap-1.5 font-medium">
+					<span className="text-sm text-fg-faint ms-2 inline-flex items-center gap-1.5 font-medium">
 						<span
 							aria-hidden
-							className={`size-2 rounded-full ${connected && !paused ? 'bg-success live-dot' : 'bg-line-strong'}`}
+							className={`size-2 rounded-full ${connected && !paused ? 'bg-success' : 'bg-line-strong'}`}
 						/>
 						{paused
 							? waiting > 0
@@ -302,7 +302,7 @@ function Console() {
 					onChange={(event) => {
 						setFilter(event.target.value);
 					}}
-					className="x-input h-9 min-w-40 flex-[1_1_12rem] sm:ml-auto sm:max-w-xs"
+					className="x-input h-9 min-w-40 flex-[1_1_12rem] sm:ms-auto sm:max-w-xs"
 				/>
 			</div>
 			{/* Focusable, so the arrow keys scroll it: long lines go past the edge on a phone. A region,
@@ -316,7 +316,7 @@ function Console() {
 					const element = event.currentTarget;
 					following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
 				}}
-				className="bg-canvas max-h-[min(65dvh,44rem)] min-h-40 overflow-auto px-5 py-4 font-mono text-caption leading-relaxed"
+				className="bg-stage max-h-[min(65dvh,44rem)] min-h-40 overflow-auto px-5 py-4 font-mono text-sm leading-relaxed"
 			>
 				{shown.length === 0 ? (
 					<p className="text-fg-faint py-6 text-center font-sans text-sm">{t.logs.empty}</p>

@@ -10,14 +10,13 @@ import { Avatar } from '@/ui/Avatar';
 import { PageLoading } from '@/ui/Spinner';
 import { NotFound } from './NotFound';
 
-function Tile({ label, value, detail }: { label: string; value: string; detail?: string | null }) {
+/** A fact and its figure, on the page itself: nothing here can be pressed, so nothing is framed. */
+function Figure({ label, value, detail }: { label: string; value: string; detail?: string | null }) {
 	return (
-		<div className="bg-raised ring-line flex flex-col gap-4 rounded-md p-6 ring-1">
-			<span className="text-small text-fg-faint font-medium">{label}</span>
-			<span className="flex flex-col gap-1">
-				<span className="text-heading x-tabular font-semibold tracking-tight">{value}</span>
-				{detail ? <span className="text-small text-fg-faint x-tabular">{detail}</span> : null}
-			</span>
+		<div className="flex flex-col gap-1">
+			<dt className="text-fg-muted text-sm">{label}</dt>
+			<dd className="x-tabular text-3xl font-semibold">{value}</dd>
+			{detail ? <dd className="text-fg-muted x-tabular text-sm">{detail}</dd> : null}
 		</div>
 	);
 }
@@ -56,13 +55,11 @@ export function StatsPage() {
 				<section className="bg-raised ring-line flex flex-col gap-6 rounded-md p-6 ring-1">
 					<div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
 						<div className="flex flex-col gap-2">
-							<h2 className="text-small text-fg-faint font-medium">{t.stats.space}</h2>
-							<span className="text-display x-tabular font-semibold tracking-tight">
-								{formatBytes(data.bytes)}
-							</span>
+							<h2 className="text-sm text-fg-faint font-medium">{t.stats.space}</h2>
+							<span className="x-tabular text-3xl font-semibold">{formatBytes(data.bytes)}</span>
 						</div>
 						{disk.total > 0 ? (
-							<span className="text-small text-fg-faint x-tabular pb-1">
+							<span className="text-sm text-fg-faint x-tabular pb-1">
 								{t.stats.diskFree(formatBytes(disk.free), formatBytes(disk.total))}
 							</span>
 						) : null}
@@ -85,7 +82,7 @@ export function StatsPage() {
 									) : null,
 								)}
 							</div>
-							<ul className="text-small text-fg-muted flex flex-wrap gap-x-7 gap-y-2">
+							<ul className="text-sm text-fg-muted flex flex-wrap gap-x-6 gap-y-2">
 								{segments.map((segment) => (
 									<li key={segment.label} className="flex items-center gap-2">
 										<span className={`${segment.className} size-2.5 rounded-xs`} />
@@ -102,11 +99,11 @@ export function StatsPage() {
 						</div>
 					) : null}
 				</section>
-				{/* Under it, the counts side by side; on a phone, the memory and its detail take a whole line. */}
-				<div className="grid grid-cols-2 gap-4 sm:grid-cols-3 max-sm:[&>:last-child]:col-span-2">
-					<Tile label={t.stats.recordings} value={formatNumber(data.streams)} />
-					<Tile label={t.stats.watchTime} value={formatDuration(data.duration_ms)} />
-					<Tile
+				{/* Under it, the counts side by side, in line with what the card above holds. */}
+				<dl className="grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 max-sm:[&>:last-child]:col-span-2">
+					<Figure label={t.stats.recordings} value={formatNumber(data.streams)} />
+					<Figure label={t.stats.watchTime} value={formatDuration(data.duration_ms)} />
+					<Figure
 						label={t.stats.memory}
 						value={formatBytes(memory.process)}
 						detail={
@@ -115,7 +112,7 @@ export function StatsPage() {
 								: t.stats.memoryContainer(formatBytes(container), formatBytes(memory.cache_active ?? 0))
 						}
 					/>
-				</div>
+				</dl>
 			</div>
 
 			{data.streamers.length > 0 ? (
@@ -130,12 +127,11 @@ export function StatsPage() {
 								>
 									<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} />
 									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-										<span className="text-ui truncate font-semibold">{streamer.display_name}</span>
-										<span className="text-small text-fg-faint x-tabular">
+										<span className="text-sm truncate font-semibold">{streamer.display_name}</span>
+										<span className="text-sm text-fg-faint x-tabular flex flex-wrap gap-x-3">
 											<span className="whitespace-nowrap">
 												{t.streamers.streams(streamer.streams)}
 											</span>
-											{' · '}
 											<span className="whitespace-nowrap">
 												{formatDuration(streamer.duration_ms)}
 											</span>
@@ -143,7 +139,7 @@ export function StatsPage() {
 									</span>
 									{/* The size, and a bar against the biggest streamer. */}
 									<span className="flex w-20 flex-none flex-col items-end gap-2 sm:w-48">
-										<span className="text-ui x-tabular font-medium">
+										<span className="text-sm x-tabular font-medium">
 											{formatBytes(streamer.bytes)}
 										</span>
 										<span className="bg-raised-2 h-1.5 w-full overflow-hidden rounded-xs">
@@ -162,7 +158,7 @@ export function StatsPage() {
 
 			{/* Only when it matters: a folder outside any volume is lost with the container. */}
 			{unmapped.length > 0 ? (
-				<p className="reveal bg-warn-soft text-warning text-small flex items-start gap-3 rounded-md px-6 py-4">
+				<p className="reveal bg-warn-soft text-warning text-sm flex items-start gap-3 rounded-md px-6 py-4">
 					<TriangleAlert size={18} className="mt-0.5 flex-none" />
 					<span>
 						{unmapped.map((folder) => (

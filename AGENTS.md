@@ -7,7 +7,7 @@ browser. One static Rust binary serves the API, the web UI and the media. Read t
 
 - `server/`: Rust (axum on tokio, rusqlite with migrations in `server/migrations`, rustls, instant-acme). It embeds
   the built web UI.
-- `web/`: React, TypeScript, Vite, TanStack Router and Query, native HTML5 `<video>` (MSE / HLS), Inter and JetBrains
+- `web/`: React, TypeScript, Vite, TanStack Router and Query, native HTML5 `<video>` (MSE / HLS), Geist and Geist
   Mono. Bun is tooling only: nothing of Bun runs in production.
 - Shipped as one container (`Dockerfile`, `compose.yaml`), usually behind Cloudflare Tunnel on a small home server.
 

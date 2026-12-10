@@ -169,7 +169,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 					}, 120);
 				}}
 				onKeyDown={onKeyDown}
-				className="bg-raised text-ui placeholder:text-fg-faint focus:bg-bg focus:shadow-[inset_0_0_0_1px_var(--x-control-border)] h-11 w-full rounded-sm pr-16 pl-11 transition-[background-color,box-shadow] duration-150 outline-none [&::-webkit-search-cancel-button]:hidden"
+				className="bg-raised text-sm placeholder:text-fg-faint focus:bg-bg focus:shadow-[inset_0_0_0_1px_var(--x-control-border)] h-11 w-full rounded-sm pe-16 ps-11 transition-[background-color,box-shadow] duration-150 outline-none [&::-webkit-search-cancel-button]:hidden"
 			/>
 			{text ? (
 				<button
@@ -184,7 +184,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 					<X size={16} />
 				</button>
 			) : (
-				<kbd className="text-caption text-fg-faint border-line-strong pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-xs border px-1.5 font-sans leading-5 lg:block">
+				<kbd className="text-xs text-fg-faint border-line-strong pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-xs border px-1.5 font-sans leading-5 lg:block">
 					/
 				</kbd>
 			)}
@@ -223,13 +223,13 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 									live={suggestion.live}
 								/>
 								<span className="flex min-w-0 flex-1 flex-col">
-									<span className="text-ui truncate font-semibold">{suggestion.name}</span>
+									<span className="text-sm truncate font-semibold">{suggestion.name}</span>
 									{suggestion.detail ? (
-										<span className="text-caption text-fg-faint truncate">{suggestion.detail}</span>
+										<span className="text-sm text-fg-faint truncate">{suggestion.detail}</span>
 									) : null}
 								</span>
 								{suggestion.watched ? (
-									<span className="text-caption bg-accent-soft text-accent flex-none rounded-xs px-1.5 py-0.5 font-medium">
+									<span className="text-sm bg-accent-soft text-accent flex-none rounded-xs px-1.5 py-0.5 font-medium">
 										{t.channel.watched}
 									</span>
 								) : null}
@@ -237,7 +237,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 						))}
 					</ul>
 					{suggestions.length === 0 ? (
-						<p className="text-small text-fg-faint flex items-center justify-center gap-2 px-4 py-5">
+						<p className="text-sm text-fg-faint flex items-center justify-center gap-2 px-4 py-5">
 							{searching ? <Spinner /> : remote.isError ? t.search.failed : t.search.none}
 						</p>
 					) : null}

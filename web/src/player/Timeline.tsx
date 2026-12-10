@@ -170,7 +170,7 @@ export function Timeline({
 			}}
 			className="group/timeline relative flex h-6 w-full cursor-pointer touch-none items-center outline-none"
 		>
-			<div className="flex h-1 w-full gap-[3px] transition-[height] duration-150 group-hover/timeline:h-2 group-focus-visible/timeline:h-2">
+			<div className="flex h-1 w-full gap-0.5 transition-[height] duration-150 group-hover/timeline:h-2 group-focus-visible/timeline:h-2">
 				{segments.map((segment) => {
 					const span = segment.end - segment.start;
 					const filled = Math.max(0, Math.min(1, (time - segment.start) / (span || 1))) * 100;
@@ -216,7 +216,7 @@ export function Timeline({
 			/>
 			{hover ? (
 				<div
-					className="tooltip-in pointer-events-none absolute bottom-full mb-3 flex w-max max-w-72 -translate-x-1/2 flex-col overflow-hidden rounded-sm bg-black/85 text-white shadow-lg backdrop-blur-sm"
+					className="tooltip-in pointer-events-none absolute bottom-full mb-3 flex w-max max-w-72 -translate-x-1/2 flex-col overflow-hidden rounded-sm bg-black/85 text-white shadow-lg"
 					style={{ left: Math.max(84, Math.min(hover.width - 84, hover.x)) }}
 				>
 					<canvas
@@ -235,16 +235,16 @@ export function Timeline({
 						) : null}
 						<span className="flex min-w-0 flex-col">
 							{segments.length > 1 && hovered?.chapter ? (
-								<span className="text-small max-w-36 truncate font-semibold">
+								<span className="text-sm max-w-36 truncate font-semibold">
 									{hovered.chapter.game ?? hovered.chapter.title}
 								</span>
 							) : null}
 							{nearCut ? (
-								<span className="text-small font-semibold">
+								<span className="text-sm font-semibold">
 									{t.player.cut(formatDuration(nearCut[1]))}
 								</span>
 							) : null}
-							<span className="text-small x-tabular text-white/80">{formatClock(hover.at)}</span>
+							<span className="text-sm x-tabular text-white/80">{formatClock(hover.at)}</span>
 						</span>
 					</div>
 				</div>

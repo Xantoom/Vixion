@@ -14,6 +14,20 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The language menu is now the Xantoom design system's, shared by every Xantoom app: the same language icon, and each
   language with its flag (now the usual 3:2 shape instead of a circle) and its own name. Its tooltip names the current
   language.
+- The interface follows version 0.21 of the Xantoom design system: the Geist typeface, its six text sizes, one
+  “Live” label, and no more blinking red dots or blurred bars.
+- Dialogs keep their title and buttons in place while their content scrolls, so Save is always in sight. Delete sits at
+  the start of the buttons in each of them.
+- The user dialog starts with the role and the account's state; the password comes last.
+- Deleting a recording, a streamer or a user says what goes with it, and names the recording.
+- The player's chapters open in the same panel as its other menus, in the app's theme.
+- The statistics' counts are a plain row instead of three framed tiles.
+
+### Fixed
+
+- A click outside a dialog no longer throws away what was typed or changed in it.
+- A password typed in “Change password” is forgotten when the dialog closes, and a wrong current password is reported on
+  its own field.
 
 ## [0.5.2] - 2026-12-05
 
@@ -155,7 +169,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 - Cutting a recording moved from the streamer's settings to the button on the stream being recorded.
 - A recording in progress is marked with a red recording icon instead of a sentence.
-- The channel page puts the picture beside the name, the settings button in the top corner under the banner (filled with the accent under the pointer), and a proper « Live » label beside the name.
+- The channel page puts the picture beside the name, the settings button in the top corner under the banner (filled with the accent under the pointer), and a proper “Live” label beside the name.
 - In French, a streamer's broadcasts are called « streams » instead of « enregistrements » or « lives » (« Conserver le stream », « Enregistrer ses streams »…), and « Réglages » became « Paramètres ».
 
 ### Fixed

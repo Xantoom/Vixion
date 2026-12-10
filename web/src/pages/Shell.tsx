@@ -1,10 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { Check, KeyRound, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
-import { type FormEvent, Suspense, useEffect, useRef, useState } from 'react';
+import { KeyRound, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { type FormEvent, Suspense, useEffect, useId, useRef, useState } from 'react';
 import {
 	Brand,
-	Button,
 	Dialog,
 	Field,
 	Flag,
@@ -26,6 +25,7 @@ import { type Alert, ApiError, api } from '@/lib/api';
 import { meQuery, useCan, useMe } from '@/lib/session';
 import { type Theme, usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
+import { DialogActions } from '@/ui/DialogActions';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { type AdminPath, firstAdminPage } from './Admin';
@@ -101,7 +101,7 @@ export function Shell() {
 				onBlur={(event) => {
 					if (studio && !event.currentTarget.contains(event.relatedTarget)) setRevealed(false);
 				}}
-				className={`bg-bg/90 border-line z-40 border-b backdrop-blur-md transition-transform duration-200 ease-(--ease-out-soft) ${studio ? 'fixed inset-x-0 top-0' : 'sticky top-0'} ${hidden ? '-translate-y-full' : ''}`}
+				className={`bg-bg border-line z-40 border-b transition-transform duration-200 ease-out ${studio ? 'fixed inset-x-0 top-0' : 'sticky top-0'} ${hidden ? '-translate-y-full' : ''}`}
 			>
 				<div className="mx-auto flex h-16 max-w-[120rem] items-center gap-2 px-4 sm:gap-3 sm:px-6">
 					{searching ? (
@@ -124,7 +124,7 @@ export function Shell() {
 						<>
 							<Link to="/" className="flex flex-none items-center gap-2.5 rounded-sm" aria-label="Vixion">
 								<Brand name="vixion" size={30} />
-								<span className="text-lead hidden font-semibold tracking-tight lg:inline">Vixion</span>
+								<span className="text-xl hidden font-semibold lg:inline">Vixion</span>
 							</Link>
 							<div className="mx-auto hidden w-full max-w-xl px-2 sm:block">
 								<ChannelSearch />
@@ -265,7 +265,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 						{...props}
 						aria-label={t.nav.account}
 						data-tip={t.nav.account}
-						className={`hover:bg-raised flex h-10 flex-none items-center gap-2.5 rounded-sm px-1.5 transition-colors lg:pr-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
+						className={`hover:bg-raised flex h-10 flex-none items-center gap-2.5 rounded-sm px-1.5 transition-colors lg:pe-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
 					>
 						<span className="relative flex-none">
 							<Avatar src={null} name={me.username} size={30} />
@@ -276,13 +276,13 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 								/>
 							) : null}
 						</span>
-						<span className="text-ui hidden max-w-36 truncate font-medium lg:inline">{me.username}</span>
+						<span className="text-sm hidden max-w-36 truncate font-medium lg:inline">{me.username}</span>
 					</button>
 				)}
 			>
 				<div className="px-2.5 pt-2 pb-2">
-					<div className="text-ui font-semibold">{me.username}</div>
-					<div className="text-caption text-fg-faint">{t.users.roleNames[me.role] ?? me.role}</div>
+					<div className="text-sm font-semibold">{me.username}</div>
+					<div className="text-sm text-fg-faint">{t.users.roleNames[me.role] ?? me.role}</div>
 				</div>
 				<MenuSeparator />
 				<div className="lg:hidden">
@@ -297,7 +297,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 								<span className="flex items-center gap-2">
 									{t.nav.admin}
 									{alerts > 0 ? (
-										<span className="bg-danger-fill text-caption grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-semibold text-white">
+										<span className="bg-danger-fill text-xs grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-semibold text-white">
 											{alerts}
 										</span>
 									) : null}
@@ -350,39 +350,60 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 					{t.nav.signOut}
 				</MenuItem>
 			</Menu>
-			<PasswordDialog
-				open={password}
-				onClose={() => {
-					setPassword(false);
-				}}
-			/>
+			{password ? (
+				<PasswordDialog
+					onClose={() => {
+						setPassword(false);
+					}}
+				/>
+			) : null}
 		</>
 	);
 }
 
-function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Mounted only while it shows: what was typed is gone with it. */
+function PasswordDialog({ onClose }: { onClose: () => void }) {
 	const t = useT();
+	const formId = useId();
+	const [open, setOpen] = useState(true);
 	const [current, setCurrent] = useState('');
 	const [next, setNext] = useState('');
+	// The field the server's answer is about.
+	const [wrong, setWrong] = useState<'current' | 'next'>('next');
 	const { busy, error, run } = useAction();
+	const close = () => {
+		setOpen(false);
+	};
 
 	const submit = async (event: FormEvent) => {
 		event.preventDefault();
-		await run(async () => {
-			await api.patch('/me', { current_password: current, new_password: next });
-			toast.ok(t.auth.passwordChanged);
-			setCurrent('');
-			setNext('');
-			onClose();
-		});
+		await run(
+			async () => {
+				await api.patch('/me', { current_password: current, new_password: next });
+				toast.ok(t.auth.passwordChanged);
+				close();
+			},
+			(caught) => {
+				setWrong(caught instanceof ApiError && caught.code === 'bad_credentials' ? 'current' : 'next');
+				return undefined;
+			},
+		);
 	};
 
 	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
 
 	return (
-		<Dialog open={open} onClose={onClose} title={t.nav.password} closeLabel={t.common.close}>
-			<form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
-				<Field label={t.auth.currentPassword}>
+		<Dialog
+			open={open}
+			onClose={onClose}
+			// What is typed is never lost to a click outside.
+			closedby={current || next ? 'closerequest' : 'any'}
+			title={t.nav.password}
+			closeLabel={t.common.close}
+			actions={<DialogActions formId={formId} busy={busy} onCancel={close} />}
+		>
+			<form id={formId} className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+				<Field label={t.auth.currentPassword} error={wrong === 'current' ? (error ?? undefined) : undefined}>
 					{(control) => (
 						<PasswordInput
 							{...control}
@@ -396,7 +417,11 @@ function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void 
 						/>
 					)}
 				</Field>
-				<Field label={t.auth.newPassword} hint={t.auth.passwordHint} error={error ?? undefined}>
+				<Field
+					label={t.auth.newPassword}
+					hint={t.auth.passwordHint}
+					error={wrong === 'next' ? (error ?? undefined) : undefined}
+				>
 					{(control) => (
 						<PasswordInput
 							{...control}
@@ -411,15 +436,6 @@ function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void 
 						/>
 					)}
 				</Field>
-				<div className="flex justify-end gap-2 pt-2">
-					<Button variant="ghost" onClick={onClose}>
-						{t.common.cancel}
-					</Button>
-					<Button type="submit" variant="primary" busy={busy}>
-						<Check size={16} />
-						{t.common.save}
-					</Button>
-				</div>
 			</form>
 		</Dialog>
 	);

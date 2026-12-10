@@ -15,7 +15,7 @@ import { focusChannelSearch } from './ChannelSearch';
 function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
 	return (
 		<div className="flex flex-wrap items-center justify-between gap-3 pt-8 pb-7 sm:pt-10 sm:pb-8">
-			<h1 className="text-heading font-semibold tracking-tight">{title}</h1>
+			<h1 className="text-3xl font-bold">{title}</h1>
 			{children ? <div className="flex items-center gap-2">{children}</div> : null}
 		</div>
 	);
@@ -34,7 +34,7 @@ export function StreamersPage() {
 					<>
 						{t.streamers.title}
 						{data && data.length > 0 ? (
-							<span className="text-fg-faint ml-3 font-normal x-tabular">{data.length}</span>
+							<span className="text-fg-faint ms-3 font-normal x-tabular">{data.length}</span>
 						) : null}
 					</>
 				}
@@ -42,7 +42,7 @@ export function StreamersPage() {
 			{isPending ? (
 				<PageLoading />
 			) : error ? (
-				<p className="text-ui text-danger py-10">{error.message}</p>
+				<p className="text-sm text-danger py-10">{error.message}</p>
 			) : data.length === 0 ? (
 				<div className="x-empty x-enter">
 					<h2>{t.streamers.emptyTitle}</h2>
@@ -77,7 +77,7 @@ export function LiveDot({ size = 10, className = '' }: { size?: number; classNam
 			role="img"
 			aria-label={t.streamers.live}
 			data-tip={t.streamers.live}
-			className={`live-dot bg-live inline-block flex-none rounded-full ${className}`}
+			className={`bg-live inline-block flex-none rounded-full ${className}`}
 			style={{ width: size, height: size }}
 		/>
 	);
@@ -146,7 +146,7 @@ const StreamerCard = memo(function StreamerCard({ streamer, priority }: { stream
 				<Banner
 					streamer={streamer}
 					priority={priority}
-					className="transition-transform duration-500 ease-(--ease-out-soft) motion-safe:group-hover:scale-[1.04]"
+					className="transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.04]"
 				/>
 			</div>
 			<div className="flex items-center gap-4 px-5 pt-0 pb-5">
@@ -161,21 +161,16 @@ const StreamerCard = memo(function StreamerCard({ streamer, priority }: { stream
 				</span>
 				<div className="flex min-w-0 flex-1 flex-col gap-1 pt-3">
 					<span className="flex items-center gap-2">
-						<span className="text-lead min-w-0 truncate font-semibold tracking-tight">
-							{streamer.display_name}
-						</span>
+						<span className="text-md min-w-0 truncate font-semibold">{streamer.display_name}</span>
 						{live ? <LiveDot /> : null}
 					</span>
 					{/* Not recorded on a line of its own; then each fact whole: on a narrow card the last one
-					    goes to the next line rather than being cut, the dot staying at the end of its line. */}
-					<span className="text-small text-fg-faint flex flex-wrap gap-x-1.5">
+					    goes to the next line rather than being cut. */}
+					<span className="text-sm text-fg-faint flex flex-wrap gap-x-3">
 						{streamer.monitored ? null : (
 							<span className="text-fg-muted basis-full font-medium">{t.streamers.paused}</span>
 						)}
-						<span className="whitespace-nowrap">
-							{t.streamers.streams(streamer.stream_count)}
-							{lastLive ? ' ·' : null}
-						</span>
+						<span className="whitespace-nowrap">{t.streamers.streams(streamer.stream_count)}</span>
 						{lastLive ? (
 							<span className="whitespace-nowrap" data-tip={t.streamers.lastLiveTip}>
 								{formatRelative(lastLive)}

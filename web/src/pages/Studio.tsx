@@ -25,7 +25,16 @@ import {
 	VolumeX,
 } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { Button, Menu, MenuItem, MenuSeparator, type MenuTriggerProps, buttonProps } from 'xantoom-design/react';
+import {
+	Button,
+	Menu,
+	MenuItem,
+	MenuSeparator,
+	type MenuTriggerProps,
+	Popover,
+	buttonProps,
+	useClose,
+} from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { ApiError, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDate, formatDuration, formatQuality } from '@/lib/format';
@@ -611,16 +620,16 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						type="button"
 						aria-label={t.player.play}
 						onClick={togglePlay}
-						className="absolute top-1/2 left-1/2 grid size-14 -translate-x-1/2 @max-md:hidden -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white backdrop-blur-md transition-transform duration-150 motion-safe:hover:scale-105 @md:size-20"
+						className="absolute top-1/2 left-1/2 grid size-14 -translate-x-1/2 @max-md:hidden -translate-y-1/2 place-items-center rounded-full bg-black/70 text-white transition-transform duration-150 motion-safe:hover:scale-105 @md:size-20"
 					>
-						<Play fill="currentColor" className="ml-1 size-6 @md:size-[34px]" />
+						<Play fill="currentColor" className="ms-1 size-6 @md:size-[34px]" />
 					</button>
 				) : null}
 				{error ? (
 					// On a small player it shrinks, so it stays clear of the title above and the controls below.
 					<div className="absolute inset-0 grid place-items-center bg-black/80 px-4 pt-6 pb-12 text-center text-white @md:p-6">
 						<div className="flex max-w-md flex-col items-center gap-2.5 @md:gap-4">
-							<p className="text-small @md:text-body">
+							<p className="text-sm @md:text-md">
 								{error === 'decode'
 									? t.player.cantDecode
 									: error === 'expired'
@@ -635,7 +644,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 							) : (
 								<Button
 									variant="primary"
-									className="@max-md:text-small @max-md:h-8 @max-md:px-3"
+									className="@max-md:text-sm @max-md:h-8 @max-md:px-3"
 									onClick={() => void refresh()}
 								>
 									<RefreshCw size={16} />
@@ -723,7 +732,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						>
 							<AudioLines size={21} />
 						</PlayerButton>
-						<span className="text-ui x-tabular ml-2 whitespace-nowrap text-white">
+						<span className="text-sm x-tabular ms-2 whitespace-nowrap text-white">
 							<PlayheadTime clock={clock} scrub={scrub} />
 							<span className="text-white/55 @max-md:hidden"> / {formatClock(duration)}</span>
 						</span>
@@ -799,7 +808,7 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 				className={`relative min-h-0 min-w-0 flex-1 overflow-hidden ${chatHidden ? 'max-lg:portrait:hidden' : ''}`}
 			>
 				{/* Its own width while the column slides: the lines don't wrap again at every step. */}
-				<div className="border-line flex h-full min-h-0 flex-col border-t landscape:w-(--chat-width) landscape:border-t-0 landscape:border-l lg:w-(--chat-width) lg:border-t-0 lg:border-l">
+				<div className="border-line flex h-full min-h-0 flex-col border-t landscape:w-(--chat-width) landscape:border-t-0 landscape:border-s lg:w-(--chat-width) lg:border-t-0 lg:border-s">
 					<ChatAtPlayhead
 						clock={clock}
 						streamId={stream.id}
@@ -895,10 +904,10 @@ function StreamOverlay({ stream, visible }: { stream: StreamDetail; visible: boo
 					<Avatar src={stream.streamer_avatar} name={stream.streamer_name} size={48} />
 				</Link>
 				<div className="min-w-0 flex-1">
-					<h1 className="text-ui @md:text-body @2xl:text-lead truncate font-semibold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
+					<h1 className="text-sm @md:text-md @2xl:text-xl truncate font-semibold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
 						{stream.title || t.stream.untitled}
 					</h1>
-					<div className="text-small mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
+					<div className="text-sm mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
 						<Link
 							to="/$login"
 							params={{ login }}
@@ -921,7 +930,7 @@ function StreamOverlay({ stream, visible }: { stream: StreamDetail; visible: boo
 						) : null}
 					</div>
 					{stream.error ? (
-						<p className="text-small text-on-dark-danger mt-1">
+						<p className="text-sm text-on-dark-danger mt-1">
 							{t.stream.error}: {stream.error}
 						</p>
 					) : null}
@@ -942,13 +951,9 @@ function chapterAt(chapters: StreamDetail['chapters'], ms: number, endMs: number
 
 /** The broadcast's categories, each with its start and length; picking one jumps there. */
 function Chapters({
-	chapters,
-	duration,
-	clock,
-	scrub,
 	open,
 	setOpen,
-	onSeek,
+	...list
 }: {
 	chapters: StreamDetail['chapters'];
 	duration: number;
@@ -959,105 +964,90 @@ function Chapters({
 	onSeek: (seconds: number) => void;
 }) {
 	const t = useT();
-	const wrap = useRef<HTMLDivElement>(null);
+	return (
+		<Popover
+			label={t.player.chapters}
+			className="text-fg w-104 p-0"
+			open={open}
+			onOpenChange={setOpen}
+			trigger={(props) => (
+				<PlayerButton label={t.player.chapters} pressed={open} {...props}>
+					<ListVideo size={21} />
+				</PlayerButton>
+			)}
+		>
+			<ChapterList {...list} />
+		</Popover>
+	);
+}
+
+/** Drawn only while the list is open: closed, the button follows nothing. */
+function ChapterList({
+	chapters,
+	duration,
+	clock,
+	scrub,
+	onSeek,
+}: Omit<Parameters<typeof Chapters>[0], 'open' | 'setOpen'>) {
+	const t = useT();
+	const close = useClose();
 	const list = useRef<HTMLOListElement>(null);
+	const playing = useClock(clock, (seconds) => chapterAt(chapters, (scrub ?? seconds) * 1000, duration * 1000));
 
 	useEffect(() => {
-		if (!open) return;
 		list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
-		const onDown = (event: PointerEvent) => {
-			if (!wrap.current?.contains(event.target as Node)) setOpen(false);
-		};
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') setOpen(false);
-		};
-		document.addEventListener('pointerdown', onDown);
-		document.addEventListener('keydown', onKey);
-		return () => {
-			document.removeEventListener('pointerdown', onDown);
-			document.removeEventListener('keydown', onKey);
-		};
-	}, [open, setOpen]);
+	}, []);
 
-	// The chapter playing, only while the list is open: closed, the button draws nothing new.
-	const playing = useClock(clock, (seconds) =>
-		open ? chapterAt(chapters, (scrub ?? seconds) * 1000, duration * 1000) : -1,
-	);
 	return (
-		<div ref={wrap} className="relative">
-			<PlayerButton
-				label={t.player.chapters}
-				pressed={open}
-				onClick={() => {
-					setOpen(!open);
-				}}
-			>
-				<ListVideo size={21} />
-			</PlayerButton>
-			{open ? (
-				<div
-					role="dialog"
-					aria-label={t.player.chapters}
-					className="menu-in absolute right-0 bottom-full mb-3 flex max-h-[min(34rem,60dvh)] w-[min(26rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-md bg-[oklch(0.145_0_0)]/90 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur-md"
-				>
-					<div className="text-small flex flex-none items-center justify-between px-4 pt-3 pb-2 font-semibold text-white/60">
-						{t.player.chapters}
-						<span className="x-tabular">{chapters.length}</span>
-					</div>
-					<ol ref={list} className="min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
-						{chapters.map((chapter, index) => {
-							const end = chapters[index + 1]?.at_ms ?? duration * 1000;
-							const current = index === playing;
-							return (
-								<li key={chapter.at_ms}>
-									<button
-										type="button"
-										aria-current={current ? 'true' : undefined}
-										onClick={() => {
-											onSeek(chapter.at_ms / 1000);
-											setOpen(false);
-										}}
-										className="group/chapter relative flex w-full items-center gap-3 rounded-sm p-2 text-left transition-colors hover:bg-white/10 aria-[current=true]:bg-white/12"
-									>
-										{current ? (
-											<span className="absolute inset-y-2 left-0 w-0.5 rounded-xs bg-[var(--x-fill-2)]" />
-										) : null}
-										{chapter.game ? (
-											<img
-												src={boxArt(chapter.game)}
-												alt=""
-												loading="lazy"
-												referrerPolicy="no-referrer"
-												className="h-14 w-[2.625rem] flex-none rounded-xs bg-white/10 object-cover"
-											/>
-										) : (
-											<span className="grid h-14 w-[2.625rem] flex-none place-items-center rounded-xs bg-white/10">
-												<MonitorPlay size={18} className="opacity-70" />
-											</span>
-										)}
-										<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-											<span className="text-ui truncate font-semibold">
-												{chapter.game ?? chapter.title}
-											</span>
-											{chapter.game && chapter.title ? (
-												<span className="text-small truncate text-white/60">
-													{chapter.title}
-												</span>
-											) : null}
-										</span>
-										<span className="text-small x-tabular flex flex-none flex-col items-end gap-0.5">
-											<span className="font-semibold">{formatClock(chapter.at_ms / 1000)}</span>
-											<span className="text-white/60">
-												{formatDuration(Math.max(0, end - chapter.at_ms))}
-											</span>
-										</span>
-									</button>
-								</li>
-							);
-						})}
-					</ol>
-				</div>
-			) : null}
+		<div className="flex max-h-[min(34rem,60dvh)] flex-col">
+			<div className="flex flex-none items-center justify-between px-4 pt-3 pb-2 text-sm font-semibold">
+				{t.player.chapters}
+				<span className="text-fg-muted x-tabular">{chapters.length}</span>
+			</div>
+			<ol ref={list} className="min-h-0 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
+				{chapters.map((chapter, index) => {
+					const end = chapters[index + 1]?.at_ms ?? duration * 1000;
+					return (
+						<li key={chapter.at_ms}>
+							<button
+								type="button"
+								aria-current={index === playing ? 'true' : undefined}
+								onClick={() => {
+									onSeek(chapter.at_ms / 1000);
+									close();
+								}}
+								className="hover:bg-hover aria-[current=true]:bg-accent-soft flex w-full items-center gap-3 rounded-sm p-2 text-start transition-colors"
+							>
+								{chapter.game ? (
+									<img
+										src={boxArt(chapter.game)}
+										alt=""
+										loading="lazy"
+										referrerPolicy="no-referrer"
+										className="bg-raised-2 h-14 w-[2.625rem] flex-none rounded-xs object-cover"
+									/>
+								) : (
+									<span className="bg-raised-2 grid h-14 w-[2.625rem] flex-none place-items-center rounded-xs">
+										<MonitorPlay size={18} className="text-fg-muted" />
+									</span>
+								)}
+								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+									<span className="truncate font-semibold">{chapter.game ?? chapter.title}</span>
+									{chapter.game && chapter.title ? (
+										<span className="text-fg-muted truncate">{chapter.title}</span>
+									) : null}
+								</span>
+								<span className="x-tabular flex flex-none flex-col items-end gap-0.5 text-sm">
+									<span className="font-semibold">{formatClock(chapter.at_ms / 1000)}</span>
+									<span className="text-fg-muted">
+										{formatDuration(Math.max(0, end - chapter.at_ms))}
+									</span>
+								</span>
+							</button>
+						</li>
+					);
+				})}
+			</ol>
 		</div>
 	);
 }
@@ -1070,12 +1060,12 @@ function StillRecording({ stream }: { stream: StreamDetail }) {
 		<div className="grid min-h-dvh place-items-center px-4 py-20">
 			<div className="x-enter flex max-w-md flex-col items-center gap-4 text-center">
 				<Avatar src={stream.streamer_avatar} name={stream.streamer_name} size={72} live />
-				<p className="text-small text-live flex items-center gap-2 font-semibold">
+				<p className="text-sm text-live flex items-center gap-2 font-semibold">
 					<LiveDot size={8} />
 					{t.stream.recordingNow}
 				</p>
-				<h1 className="text-title font-semibold tracking-tight">{stream.title || t.stream.untitled}</h1>
-				<p className="text-body text-fg-faint">{t.stream.recordingLead}</p>
+				<h1 className="text-xl font-semibold">{stream.title || t.stream.untitled}</h1>
+				<p className="text-md text-fg-faint">{t.stream.recordingLead}</p>
 				<div className="mt-2 flex flex-wrap justify-center gap-2">
 					<a
 						href={`https://www.twitch.tv/${login}`}

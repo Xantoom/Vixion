@@ -170,8 +170,8 @@ export function SettingsPage() {
 					className="menu-in fixed inset-x-0 bottom-20 z-30 flex justify-center px-4 md:bottom-6"
 					data-up="true"
 				>
-					<div className="bg-tip text-tip-ink flex items-center gap-3 rounded-md py-2 pr-2 pl-5 shadow-2xl">
-						<span className="text-ui">{t.common.unsaved}</span>
+					<div className="bg-tip text-tip-ink flex items-center gap-3 rounded-md py-2 pe-2 ps-5 shadow-2xl">
+						<span className="text-sm">{t.common.unsaved}</span>
 						<Button
 							variant="ghost"
 							className="!text-tip-ink hover:!bg-white/10"
@@ -232,12 +232,12 @@ function FolderFact({ folder }: { folder: Folder }) {
 		<span className="flex flex-col items-end gap-1">
 			<code className="font-mono">{folder.path}</code>
 			{folder.source ? (
-				<span className="text-small text-fg-faint">
+				<span className="text-sm text-fg-faint">
 					<code className="font-mono">{folder.source}</code> {t.settings.onHost}
 				</span>
 			) : null}
 			{folder.unmapped ? (
-				<span className="text-small text-warning flex items-center gap-1.5">
+				<span className="text-sm text-warning flex items-center gap-1.5">
 					<TriangleAlert size={14} className="flex-none" />
 					{t.stats.unmapped}
 				</span>

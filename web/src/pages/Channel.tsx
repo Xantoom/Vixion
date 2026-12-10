@@ -19,12 +19,12 @@ import {
 	TriangleAlert,
 	Users,
 } from 'lucide-react';
-import { type ReactNode, memo, useState } from 'react';
+import { type FormEvent, type ReactNode, memo, useId, useState } from 'react';
 import {
 	Button,
+	type ConfirmOptions,
 	Dialog,
 	SettingRow,
-	Settings,
 	Switch,
 	type Tab as DsTab,
 	Tabs,
@@ -56,6 +56,7 @@ import { channelQuery, streamersQuery } from '@/lib/queries';
 import { useCan, useRouteParams } from '@/lib/session';
 import { boxArt } from '@/lib/twitch';
 import { Avatar } from '@/ui/Avatar';
+import { DialogActions } from '@/ui/DialogActions';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -82,6 +83,8 @@ export function ChannelPage() {
 	const canKeep = useCan('streams.keep');
 	const canDelete = useCan('streams.delete');
 	const canManage = useCan('streamers.manage');
+	// One question for the whole page, whichever card asks it.
+	const [confirmDialog, ask] = useConfirm();
 
 	if (isPending) return <PageLoading />;
 	if (error) return error instanceof ApiError && error.status === 404 ? <NotFound /> : <NotFound forbidden />;
@@ -109,6 +112,7 @@ export function ChannelPage() {
 						canKeep={canKeep}
 						canDelete={canDelete}
 						streamerId={canManage ? streamer.id : null}
+						ask={ask}
 					/>
 				</li>
 			))}
@@ -142,7 +146,7 @@ export function ChannelPage() {
 			label: (
 				<>
 					{t.channel.recordings}
-					<span className="text-caption bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
+					<span className="text-xs bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
 						{streams.length}
 					</span>
 				</>
@@ -156,7 +160,7 @@ export function ChannelPage() {
 						label: (
 							<>
 								{t.channel.twitchVideos}
-								<span className="text-caption bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
+								<span className="text-xs bg-raised x-tabular rounded-xs px-1.5 py-0.5 font-medium">
 									{profile.videos.length}
 								</span>
 							</>
@@ -172,7 +176,7 @@ export function ChannelPage() {
 			<Hero data={data} name={name} />
 			<div className="mx-auto max-w-[120rem] px-4 sm:px-6">
 				{!profile ? (
-					<p className="text-small text-warning mb-6 flex items-center gap-2">
+					<p className="text-sm text-warning mb-6 flex items-center gap-2">
 						<TriangleAlert size={16} />
 						{t.channel.twitchDown}
 					</p>
@@ -199,6 +203,7 @@ export function ChannelPage() {
 					/>
 				</div>
 			</div>
+			{confirmDialog}
 		</div>
 	);
 }
@@ -247,7 +252,7 @@ function Hero({ data, name }: { data: Page; name: string }) {
 					<div className="flex min-w-0 flex-1 items-center gap-4 sm:gap-6">
 						<Avatar src={avatar} name={name} size={112} live={live} className="max-sm:!size-20" />
 						<div className="flex min-w-0 flex-col gap-2">
-							<h1 className="text-heading sm:text-display flex flex-wrap items-center gap-x-3 gap-y-1 leading-tight font-bold tracking-tight">
+							<h1 className="x-display flex flex-wrap items-center gap-x-3 gap-y-1">
 								<a
 									href={`https://www.twitch.tv/${login}`}
 									target="_blank"
@@ -264,7 +269,7 @@ function Hero({ data, name }: { data: Page; name: string }) {
 								) : null}
 								{live ? <LivePill /> : null}
 							</h1>
-							<div className="text-small text-fg-faint flex flex-wrap items-center gap-x-6 gap-y-1.5">
+							<div className="text-sm text-fg-faint flex flex-wrap items-center gap-x-6 gap-y-1.5">
 								{profile ? (
 									<Meta icon={<Users size={16} />}>
 										{t.channel.followers(formatNumber(profile.followers))}
@@ -298,17 +303,10 @@ function Hero({ data, name }: { data: Page; name: string }) {
 	);
 }
 
-/** The red « Live » label: a dot and the word, centred together on the line they sit in. */
-function LivePill({ className = '' }: { className?: string }) {
+/** The red « Live » label. */
+function LivePill() {
 	const t = useT();
-	return (
-		<span
-			className={`bg-live text-caption inline-flex h-5 flex-none items-center gap-1.5 rounded-xs px-1.5 leading-none font-bold tracking-wide text-white uppercase ${className}`}
-		>
-			<span className="live-dot size-1.5 rounded-full bg-white" aria-hidden />
-			{t.streamers.live}
-		</span>
-	);
+	return <span className="x-live flex-none tracking-normal">{t.streamers.live}</span>;
 }
 
 /** A broadcast being recorded right now: the recorder's red mark, named by its tooltip. */
@@ -316,7 +314,7 @@ function RecordingMark({ size = 16 }: { size?: number }) {
 	const t = useT();
 	return (
 		<span role="img" aria-label={t.channel.beingRecorded} data-tip={t.channel.beingRecorded} className="flex-none">
-			<CircleDot size={size} strokeWidth={2.4} className="live-dot text-live" />
+			<CircleDot size={size} strokeWidth={2.4} className="text-live" />
 		</span>
 	);
 }
@@ -396,7 +394,7 @@ function LiveNow({ data }: { data: Page }) {
 						/>
 					) : null}
 					<div className="flex min-w-0 flex-col gap-1.5">
-						<h2 className="text-lead line-clamp-2 font-semibold">
+						<h2 className="text-xl line-clamp-2 font-semibold">
 							{/* The whole card opens the broadcast; the buttons in it stay their own. */}
 							<a
 								href={href}
@@ -408,7 +406,7 @@ function LiveNow({ data }: { data: Page }) {
 							</a>
 						</h2>
 						{game ? (
-							<span className="text-small text-fg-faint flex items-center gap-1.5">
+							<span className="text-sm text-fg-faint flex items-center gap-1.5">
 								<Gamepad2 size={16} className="flex-none opacity-80" />
 								<span className="truncate">{game}</span>
 							</span>
@@ -416,7 +414,7 @@ function LiveNow({ data }: { data: Page }) {
 					</div>
 				</div>
 				<div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-					<span className="text-small text-accent inline-flex items-center gap-1.5 font-semibold">
+					<span className="text-sm text-accent inline-flex items-center gap-1.5 font-semibold">
 						<ExternalLink size={16} />
 						{t.channel.watchOnTwitch}
 					</span>
@@ -496,7 +494,7 @@ function StreamerActions({ streamer }: { streamer: Streamer }) {
 function Pill({ children, className = '' }: { children: ReactNode; className?: string }) {
 	return (
 		<span
-			className={`text-caption x-tabular inline-flex items-center gap-1.5 rounded-xs px-1.5 py-0.5 font-semibold backdrop-blur-sm ${className || 'bg-black/70 text-white'}`}
+			className={`text-xs x-tabular inline-flex items-center gap-1.5 rounded-xs px-1.5 py-0.5 font-semibold ${className || 'bg-black/70 text-white'}`}
 		>
 			{children}
 		</span>
@@ -527,7 +525,7 @@ function OverlayButton({
 			aria-pressed={pressed}
 			disabled={disabled}
 			onClick={onClick}
-			className={`grid size-8 place-items-center pointer-coarse:size-10 rounded-sm bg-black/70 text-white backdrop-blur-sm transition-colors disabled:opacity-50 aria-pressed:bg-[var(--x-fill-2)] aria-pressed:text-[var(--x-on-fill)] ${danger ? 'hover:bg-danger-fill' : 'hover:bg-[var(--x-fill-2)] hover:text-[var(--x-on-fill)]'}`}
+			className={`grid size-8 place-items-center pointer-coarse:size-10 rounded-sm bg-black/70 text-white transition-colors disabled:opacity-50 aria-pressed:bg-[var(--x-fill-2)] aria-pressed:text-[var(--x-on-fill)] ${danger ? 'hover:bg-danger-fill' : 'hover:bg-[var(--x-fill-2)] hover:text-[var(--x-on-fill)]'}`}
 		>
 			{children}
 		</button>
@@ -535,7 +533,7 @@ function OverlayButton({
 }
 
 /** Two lines of title at most, and always the room of two: every card has the same height. */
-const CARD_TITLE = 'text-body line-clamp-2 leading-snug font-semibold';
+const CARD_TITLE = 'text-md line-clamp-2 leading-snug font-semibold';
 
 /**
  * The line under a card's title, never wrapped: when (the full date on hover), the game (its box
@@ -543,7 +541,7 @@ const CARD_TITLE = 'text-body line-clamp-2 leading-snug font-semibold';
  */
 function CardMeta({ at, game, extra }: { at: number | null; game: string | null; extra: string | null }) {
 	return (
-		<p className="text-small text-fg-faint x-tabular flex min-w-0 items-baseline gap-1.5 whitespace-nowrap [&>*+*]:before:mr-1.5 [&>*+*]:before:content-['·']">
+		<p className="text-sm text-fg-faint x-tabular flex min-w-0 items-baseline gap-3 whitespace-nowrap">
 			{at == null ? null : (
 				<span data-tip={formatDateFull(at)} className="flex-none">
 					{formatDateTime(at)}
@@ -566,6 +564,7 @@ const StreamCard = memo(function StreamCard({
 	canKeep,
 	canDelete,
 	streamerId,
+	ask,
 }: {
 	stream: StreamSummary;
 	login: string;
@@ -573,10 +572,10 @@ const StreamCard = memo(function StreamCard({
 	canDelete: boolean;
 	/** Set when the recording in progress may be cut. */
 	streamerId: number | null;
+	ask: (question: ConfirmOptions) => Promise<boolean>;
 }) {
 	const t = useT();
 	const client = useQueryClient();
-	const [confirmDialog, ask] = useConfirm();
 	const { busy: keeping, run } = useAction('toast');
 	const recording = stream.status === 'recording';
 	const refresh = async () => client.invalidateQueries({ queryKey: ['channel', login] });
@@ -594,10 +593,11 @@ const StreamCard = memo(function StreamCard({
 			title: t.stream.deleteTitle,
 			description: (
 				<>
-					<p>{t.stream.deleteLead}</p>
-					{stream.keep_forever ? <p className="text-accent mt-2 font-medium">{t.stream.kept}</p> : null}
+					{t.stream.deleteLead(title)}
+					{stream.keep_forever ? <strong className="text-fg"> {t.stream.deleteKept}</strong> : null}
 				</>
 			),
+			icon: <Trash2 />,
 			confirm: t.common.delete,
 			cancel: t.common.cancel,
 			tone: 'danger',
@@ -618,9 +618,10 @@ const StreamCard = memo(function StreamCard({
 		const ok = await ask({
 			title: t.streamer.stopTitle,
 			description: t.streamer.stopLead,
-			confirm: t.streamer.stop,
+			confirm: t.streamer.cut,
 			cancel: t.common.cancel,
 			tone: 'danger',
+			icon: <CircleStop />,
 		});
 		if (!ok) return;
 		try {
@@ -649,7 +650,7 @@ const StreamCard = memo(function StreamCard({
 						alt=""
 						loading="lazy"
 						decoding="async"
-						className={`size-full object-cover transition-transform duration-500 ease-(--ease-out-soft) ${recording ? 'opacity-50' : 'motion-safe:group-hover:scale-[1.03]'}`}
+						className={`size-full object-cover transition-transform duration-500 ease-out ${recording ? 'opacity-50' : 'motion-safe:group-hover:scale-[1.03]'}`}
 					/>
 				) : recording ? null : (
 					// No picture yet (or none could be taken): a quiet mark rather than an empty box.
@@ -658,7 +659,7 @@ const StreamCard = memo(function StreamCard({
 					</span>
 				)}
 				{recording ? (
-					<span className="text-small absolute inset-0 grid place-items-center font-semibold text-white">
+					<span className="text-sm absolute inset-0 grid place-items-center font-semibold text-white">
 						<span className="flex items-center gap-2 rounded-sm bg-black/70 px-3 py-1.5">
 							<RecordingMark size={15} />
 							{t.stream.recordingNow}
@@ -668,7 +669,7 @@ const StreamCard = memo(function StreamCard({
 					<Link to="/$login/$id" params={params} aria-label={title} className="absolute inset-0">
 						<span className="absolute inset-0 grid place-items-center bg-black/25 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
 							<span className="grid size-14 place-items-center rounded-full bg-white/90 text-black shadow-lg">
-								<Play size={24} fill="currentColor" className="ml-0.5" />
+								<Play size={24} fill="currentColor" className="ms-0.5" />
 							</span>
 						</span>
 					</Link>
@@ -733,7 +734,6 @@ const StreamCard = memo(function StreamCard({
 					extra={stream.size_bytes > 0 ? formatBytes(stream.size_bytes) : null}
 				/>
 			</div>
-			{confirmDialog}
 		</article>
 	);
 });
@@ -758,7 +758,7 @@ const VideoCard = memo(function VideoCard({ video, fallback }: { video: TwitchVi
 						alt=""
 						loading="lazy"
 						referrerPolicy="no-referrer"
-						className="size-full object-cover transition-transform duration-500 ease-(--ease-out-soft) motion-safe:group-hover:scale-[1.03]"
+						className="size-full object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]"
 					/>
 				) : null}
 				<span className="absolute top-2.5 right-2.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
@@ -797,9 +797,16 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 	const [retention, setRetention] = useState<number | null>(streamer.retention_days);
 	const { busy, run } = useAction('toast');
 	const [confirmDialog, ask] = useConfirm();
+	const formId = useId();
+	const [open, setOpen] = useState(true);
 	const fallback = streamer.default_retention_days;
+	const edited = monitored !== streamer.monitored || retention !== streamer.retention_days;
+	const close = () => {
+		setOpen(false);
+	};
 
-	const save = async () => {
+	const save = async (event: FormEvent) => {
+		event.preventDefault();
 		await run(async () => {
 			await api.patch(`/streamers/${streamer.id}`, { monitored, retention_days: retention });
 			await Promise.all([
@@ -807,7 +814,7 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 				client.invalidateQueries({ queryKey: streamersQuery.queryKey }),
 			]);
 			toast.ok(t.common.saved);
-			onClose();
+			close();
 		});
 	};
 
@@ -816,13 +823,12 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 			title: t.streamer.removeTitle(streamer.display_name),
 			description:
 				streamer.stream_count > 0 ? (
-					<div className="bg-danger-soft flex flex-col gap-1 rounded-sm p-3">
-						<span className="text-danger font-medium">
-							{t.streamer.removeRecordings(streamer.stream_count)}
-						</span>
-						<span className="text-small text-fg-muted">{t.streamer.removeKeep}</span>
-					</div>
+					<>
+						<strong className="text-fg">{t.streamer.removeRecordings(streamer.stream_count)}</strong>{' '}
+						{t.streamer.removeKeep}
+					</>
 				) : undefined,
+			icon: <Trash2 />,
 			confirm: t.common.delete,
 			cancel: t.common.cancel,
 			tone: 'danger',
@@ -842,28 +848,26 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 
 	return (
 		<Dialog
-			open
+			open={open}
 			onClose={onClose}
+			// Edits are never lost to a click outside.
+			closedby={edited ? 'closerequest' : 'any'}
 			title={t.streamer.settingsTitle(streamer.display_name)}
 			closeLabel={t.common.close}
 			actions={
-				<>
-					<Button variant="ghost" onClick={onClose}>
-						{t.common.cancel}
-					</Button>
-					<Button variant="primary" busy={busy} onClick={() => void save()}>
-						{t.common.save}
-					</Button>
-				</>
+				<DialogActions
+					formId={formId}
+					busy={busy}
+					onCancel={close}
+					remove={{ label: t.streamer.remove, onClick: () => void removeStreamer() }}
+				/>
 			}
 		>
-			<div className="flex flex-col gap-8">
-				<Settings title={t.streamer.recordSection}>
+			<form id={formId} className="x-settings" onSubmit={(event) => void save(event)}>
+				<ul>
 					<SettingRow label={t.streamer.recordLives}>
 						{(control) => <Switch {...control} checked={monitored} onChange={setMonitored} />}
 					</SettingRow>
-				</Settings>
-				<Settings title={t.streamer.keepSection}>
 					<SettingRow label={t.streamer.keepRow}>
 						{(control) => (
 							<RetentionMenu
@@ -875,18 +879,8 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 							/>
 						)}
 					</SettingRow>
-				</Settings>
-				<section className="x-settings">
-					<ul>
-						<li className="justify-center">
-							<Button variant="ghost" className="text-danger" onClick={() => void removeStreamer()}>
-								<Trash2 size={16} />
-								{t.streamer.remove}
-							</Button>
-						</li>
-					</ul>
-				</section>
-			</div>
+				</ul>
+			</form>
 			{confirmDialog}
 		</Dialog>
 	);

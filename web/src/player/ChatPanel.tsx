@@ -11,8 +11,8 @@ import { fragments, nameColor, useChat } from './chat';
 /** Drawn while the channel's badge pictures load, or when Twitch has none. */
 const FALLBACK: Record<string, { icon: ReactNode; className: string }> = {
 	broadcaster: { icon: <Video size={12} strokeWidth={2.6} />, className: 'bg-live text-white' },
-	moderator: { icon: <Sword size={12} strokeWidth={2.6} />, className: 'bg-[#00ad03] text-white' },
-	vip: { icon: <Gem size={12} strokeWidth={2.6} />, className: 'bg-[#e005b9] text-white' },
+	moderator: { icon: <Sword size={12} strokeWidth={2.6} />, className: 'bg-twitch-moderator text-white' },
+	vip: { icon: <Gem size={12} strokeWidth={2.6} />, className: 'bg-twitch-vip text-white' },
 	subscriber: { icon: <Star size={12} strokeWidth={2.6} />, className: 'bg-fill-2 text-on-fill' },
 };
 
@@ -40,7 +40,7 @@ function Badges({ line, assets }: { line: ChatLine; assets: Assets }) {
 							data-tip-img={url}
 							loading="lazy"
 							referrerPolicy="no-referrer"
-							className="mr-1 inline-block size-[1.125rem] -translate-y-px align-middle"
+							className="me-1 inline-block size-[1.125rem] -translate-y-px align-middle"
 						/>
 					);
 				}
@@ -51,7 +51,7 @@ function Badges({ line, assets }: { line: ChatLine; assets: Assets }) {
 						role="img"
 						aria-label={label}
 						data-tip={label}
-						className={`mr-1 inline-grid size-[1.125rem] -translate-y-px place-items-center rounded-xs align-middle ${fallback.className}`}
+						className={`me-1 inline-grid size-[1.125rem] -translate-y-px place-items-center rounded-xs align-middle ${fallback.className}`}
 					>
 						{fallback.icon}
 					</span>
@@ -191,7 +191,7 @@ const Line = memo(function Line({
 			}}
 			data-tip={t.player.seekHere}
 			data-tip-sub={formatDate(line.t)}
-			className="text-caption text-fg-faint hover:text-accent x-tabular mr-2 rounded-xs align-baseline transition-colors pointer-coarse:-mx-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
+			className="text-sm text-fg-faint hover:text-accent x-tabular me-2 rounded-xs align-baseline transition-colors pointer-coarse:-mx-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
 		>
 			{formatClock(line.o / 1000)}
 		</button>
@@ -199,10 +199,10 @@ const Line = memo(function Line({
 	if (line.k === 'n') {
 		return (
 			<li className="px-3 py-1">
-				<div className="border-fill-2 bg-accent-soft text-caption rounded-r-xs border-l-2 px-2.5 py-1.5 leading-relaxed">
+				<div className="bg-accent-soft text-sm rounded-xs px-2.5 py-1.5 leading-relaxed">
 					{stamp}
 					<span className="text-accent font-semibold">
-						<Megaphone size={14} className="mr-1.5 inline -translate-y-px" />
+						<Megaphone size={14} className="me-1.5 inline -translate-y-px" />
 						{line.s || t.player.notice}
 					</span>
 					{line.m ? (
@@ -217,7 +217,7 @@ const Line = memo(function Line({
 	const action = line.k === 'a';
 	const hidden = deleted && !revealed;
 	return (
-		<li className={`hover:bg-raised text-caption px-3 py-0.5 leading-relaxed ${hidden ? 'opacity-45' : ''}`}>
+		<li className={`hover:bg-raised text-sm px-3 py-0.5 leading-relaxed ${hidden ? 'opacity-45' : ''}`}>
 			{stamp}
 			<Badges line={line} assets={assets} />
 			<Name line={line} />
@@ -231,7 +231,7 @@ const Line = memo(function Line({
 					}}
 					aria-expanded={revealed}
 					data-tip={revealed ? t.player.hideDeleted : t.player.showDeleted}
-					className={`text-fg-faint inline rounded-xs text-left ${revealed ? '' : 'italic hover:text-fg'}`}
+					className={`text-fg-faint inline rounded-xs text-start ${revealed ? '' : 'italic hover:text-fg'}`}
 				>
 					{revealed && line.m ? (
 						<Message text={line.m} emotes={line.e} assets={assets} />
@@ -369,9 +369,9 @@ export function ChatPanel({
 			>
 				<div ref={content} className="py-2">
 					{!hasChat ? (
-						<p className="text-small text-fg-faint px-3 py-6 text-center">{t.player.noChat}</p>
+						<p className="text-sm text-fg-faint px-3 py-6 text-center">{t.player.noChat}</p>
 					) : visible.length === 0 ? (
-						<div className="text-small text-fg-faint grid place-items-center px-3 py-6 text-center">
+						<div className="text-sm text-fg-faint grid place-items-center px-3 py-6 text-center">
 							{loading ? <Spinner /> : t.player.chatEmpty}
 						</div>
 					) : (
@@ -396,7 +396,7 @@ export function ChatPanel({
 						setFollowing(true);
 						pin(null);
 					}}
-					className="menu-in bg-tip text-tip-ink text-small absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
+					className="menu-in bg-tip text-tip-ink text-sm absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
 				>
 					<ArrowDown size={14} />
 					{t.player.goLive}

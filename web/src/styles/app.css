@@ -22,9 +22,12 @@
 @import 'xantoom-design/tailwind.css';
 
 :root {
-	/* Behind the recordings and the player: a step below the ground. */
-	--canvas: light-dark(color-mix(in oklab, var(--x-bg) 97%, black), color-mix(in oklab, var(--x-bg) 55%, black));
 	--live: light-dark(#e5262f, #ff4d55);
+	/* Under the white « Live » of a label, in either theme. */
+	--live-fill: #d9202a;
+	/* Twitch's own badge colours in the chat. */
+	--twitch-moderator: #00ad03;
+	--twitch-vip: #e005b9;
 	/* Under white words (a delete button, a failed mark): the light red is too pale for them in the dark. */
 	--danger-fill: light-dark(#c4321f, #d0392a);
 	--tip-bg: light-dark(#1d1d20, #0b0b0c);
@@ -36,38 +39,15 @@
 }
 
 @theme inline {
-	/*
-	 * Type scale in rem, so the interface follows the browser's text size. Body text is 16 px at the
-	 * smallest; nothing a person has to read goes under 14 px.
-	 */
-	--text-caption: 0.875rem;
-	--text-caption--line-height: 1.4;
-	--text-small: 0.9375rem;
-	--text-small--line-height: 1.45;
-	--text-ui: 1rem;
-	--text-ui--line-height: 1.45;
-	--text-body: 1.0625rem;
-	--text-body--line-height: 1.5;
-	--text-lead: 1.25rem;
-	--text-lead--line-height: 1.4;
-	--text-title: 1.5rem;
-	--text-title--line-height: 1.25;
-	--text-heading: 2.125rem;
-	--text-heading--line-height: 1.1;
-	--text-display: 2.75rem;
-	--text-display--line-height: 1.05;
-
 	/* The design system's radii, set by the Vixion theme's knob. */
 	--radius-xs: calc(var(--x-radius-sm) / 2);
 
-	--ease-spring: cubic-bezier(0.3, 1.35, 0.45, 1);
-
-	--color-canvas: var(--canvas);
 	--color-raised-2: color-mix(in oklab, var(--x-raised) 92%, var(--x-fg));
 	--color-accent-soft: color-mix(in srgb, var(--x-fill-2) 20%, transparent);
 	--color-live: var(--live);
+	--color-twitch-moderator: var(--twitch-moderator);
+	--color-twitch-vip: var(--twitch-vip);
 	--color-danger-fill: var(--danger-fill);
-	--color-danger-soft: color-mix(in srgb, var(--x-danger) 12%, transparent);
 	--color-warn-soft: color-mix(in srgb, var(--x-warning) 12%, transparent);
 	--color-tip: var(--tip-bg);
 	--color-tip-ink: var(--tip-ink);
@@ -186,35 +166,10 @@
 	animation: reveal 260ms var(--x-ease-out);
 }
 
-/* Folding panels open and close at the same pace. */
-details.fold::details-content {
-	block-size: 0;
-	overflow: clip;
-	opacity: 0;
-	transition:
-		block-size 280ms var(--x-ease-out),
-		opacity 220ms ease,
-		content-visibility 280ms allow-discrete;
-}
-
-details.fold[open]::details-content {
-	block-size: auto;
-	opacity: 1;
-}
-
-/* The red dot of what is live, breathing slowly. */
-@keyframes live-pulse {
-	0%,
-	100% {
-		opacity: 1;
-	}
-	50% {
-		opacity: 0.45;
-	}
-}
-
-.live-dot {
-	animation: live-pulse 2.4s ease-in-out infinite;
+/* Red means live in Vixion, and nothing else: not the pale red of a deletion. */
+.x-live {
+	background-color: var(--live-fill);
+	color: var(--color-white);
 }
 
 /*
@@ -240,10 +195,6 @@ details.fold[open]::details-content {
 	.menu-in,
 	.tooltip-in {
 		animation: fade-in 120ms ease-out backwards !important;
-	}
-
-	.live-dot {
-		animation: none !important;
 	}
 }
 
