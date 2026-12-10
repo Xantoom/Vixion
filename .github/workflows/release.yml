@@ -192,12 +192,3 @@ jobs:
           files: |
             vixion-linux-*
             SHA256SUMS
-
-  # A pre-release is never the latest version: the site has nothing to show.
-  site:
-    needs: publish
-    if: ${{ !contains(github.ref_name, '-') }}
-    uses: ./.github/workflows/site.yml
-    permissions: {}
-    secrets:
-      SITE_TOKEN: ${{ secrets.SITE_TOKEN }}
