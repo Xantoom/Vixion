@@ -9,6 +9,11 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Security
+
+- Updated `serde_json` to `1.0.157` (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) and `serde` to `1.0.230`
+  (replacing yanked `1.0.229`). Version 0.6.0 was not published because of them: its changes come with this one.
+
 ## [0.6.0] - 2026-12-10
 
 ### Changed
