@@ -99,7 +99,7 @@ export function ChannelPage() {
 	) : streams.length === 0 ? (
 		<Empty>{streamer.monitored ? t.streamer.empty : t.streamer.emptyPaused}</Empty>
 	) : (
-		<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
+		<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
 			{streams.map((stream, index) => (
 				<li
 					key={stream.id}
@@ -121,7 +121,7 @@ export function ChannelPage() {
 
 	const twitchPanel =
 		profile && profile.videos.length > 0 ? (
-			<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
+			<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6 gap-y-10">
 				{profile.videos.map((video, index) => (
 					<li
 						key={video.id}
@@ -226,7 +226,7 @@ function Hero({ data, name }: { data: Page; name: string }) {
 	const login = streamer?.login ?? profile?.login ?? '';
 
 	return (
-		<header className="x-enter">
+		<header>
 			<div className="bg-raised-2 relative h-36 overflow-hidden sm:h-52 lg:h-64">
 				{banner ? (
 					<img
@@ -394,7 +394,7 @@ function LiveNow({ data }: { data: Page }) {
 						/>
 					) : null}
 					<div className="flex min-w-0 flex-col gap-1.5">
-						<h2 className="text-xl line-clamp-2 font-semibold">
+						<h2 className="text-xl line-clamp-2 font-bold">
 							{/* The whole card opens the broadcast; the buttons in it stay their own. */}
 							<a
 								href={href}
@@ -414,7 +414,7 @@ function LiveNow({ data }: { data: Page }) {
 					</div>
 				</div>
 				<div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-					<span className="text-sm text-accent inline-flex items-center gap-1.5 font-semibold">
+					<span className="text-sm text-accent inline-flex items-center gap-1.5 font-medium">
 						<ExternalLink size={16} />
 						{t.channel.watchOnTwitch}
 					</span>
@@ -494,7 +494,7 @@ function StreamerActions({ streamer }: { streamer: Streamer }) {
 function Pill({ children, className = '' }: { children: ReactNode; className?: string }) {
 	return (
 		<span
-			className={`text-xs x-tabular inline-flex items-center gap-1.5 rounded-xs px-1.5 py-0.5 font-semibold ${className || 'bg-black/70 text-white'}`}
+			className={`text-xs x-tabular inline-flex items-center gap-1.5 rounded-xs px-1.5 py-0.5 font-medium ${className || 'bg-black/70 text-white'}`}
 		>
 			{children}
 		</span>
@@ -533,7 +533,7 @@ function OverlayButton({
 }
 
 /** Two lines of title at most, and always the room of two: every card has the same height. */
-const CARD_TITLE = 'text-md line-clamp-2 leading-snug font-semibold';
+const CARD_TITLE = 'text-md line-clamp-2 leading-snug font-bold';
 
 /**
  * The line under a card's title, never wrapped: when (the full date on hover), the game (its box
@@ -659,7 +659,7 @@ const StreamCard = memo(function StreamCard({
 					</span>
 				)}
 				{recording ? (
-					<span className="text-sm absolute inset-0 grid place-items-center font-semibold text-white">
+					<span className="text-sm absolute inset-0 grid place-items-center font-medium text-white">
 						<span className="flex items-center gap-2 rounded-sm bg-black/70 px-3 py-1.5">
 							<RecordingMark size={15} />
 							{t.stream.recordingNow}

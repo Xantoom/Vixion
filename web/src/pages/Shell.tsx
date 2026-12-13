@@ -94,6 +94,7 @@ export function Shell() {
 				/>
 			) : null}
 			<header
+				data-x-pinned
 				ref={header}
 				onFocus={() => {
 					if (studio) setRevealed(true);
@@ -124,7 +125,7 @@ export function Shell() {
 						<>
 							<Link to="/" className="flex flex-none items-center gap-2.5 rounded-sm" aria-label="Vixion">
 								<Brand name="vixion" size={30} />
-								<span className="text-xl hidden font-semibold lg:inline">Vixion</span>
+								<span className="text-xl hidden font-bold lg:inline">Vixion</span>
 							</Link>
 							<div className="mx-auto hidden w-full max-w-xl px-2 sm:block">
 								<ChannelSearch />
@@ -281,7 +282,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 				)}
 			>
 				<div className="px-2.5 pt-2 pb-2">
-					<div className="text-sm font-semibold">{me.username}</div>
+					<div className="text-sm font-medium">{me.username}</div>
 					<div className="text-sm text-fg-faint">{t.users.roleNames[me.role] ?? me.role}</div>
 				</div>
 				<MenuSeparator />
@@ -297,7 +298,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 								<span className="flex items-center gap-2">
 									{t.nav.admin}
 									{alerts > 0 ? (
-										<span className="bg-danger-fill text-xs grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-semibold text-white">
+										<span className="bg-danger-fill text-xs grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-medium text-white">
 											{alerts}
 										</span>
 									) : null}

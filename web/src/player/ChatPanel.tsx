@@ -201,7 +201,7 @@ const Line = memo(function Line({
 			<li className="px-3 py-1">
 				<div className="bg-accent-soft text-sm rounded-xs px-2.5 py-1.5 leading-relaxed">
 					{stamp}
-					<span className="text-accent font-semibold">
+					<span className="text-accent font-medium">
 						<Megaphone size={14} className="me-1.5 inline -translate-y-px" />
 						{line.s || t.player.notice}
 					</span>

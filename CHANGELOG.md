@@ -9,6 +9,13 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Changed
+
+- The interface follows the Xantoom design system 0.30.0: the main button wears the logo's yellow-to-pink gradient,
+  switches and bars its pink, and the Catppuccin grounds are those of the other Xantoom apps.
+- Text follows the browser's zoom alone: large screens no longer scale it up on their own.
+- Pages no longer fade in, and titles and figures are bold, the rest of the text regular or medium.
+
 ## [0.6.1] - 2026-12-10
 
 ### Security

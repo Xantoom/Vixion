@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { TriangleAlert } from 'lucide-react';
-import { Card } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { type Stats, api } from '@/lib/api';
 import { formatBytes, formatDuration, formatNumber } from '@/lib/format';
 import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
+import { ListSection } from '@/ui/ListSection';
 import { PageLoading } from '@/ui/Spinner';
 import { NotFound } from './NotFound';
 
@@ -15,7 +15,7 @@ function Figure({ label, value, detail }: { label: string; value: string; detail
 	return (
 		<div className="flex flex-col gap-1">
 			<dt className="text-fg-muted text-sm">{label}</dt>
-			<dd className="x-tabular text-3xl font-semibold">{value}</dd>
+			<dd className="x-tabular text-3xl font-bold">{value}</dd>
 			{detail ? <dd className="text-fg-muted x-tabular text-sm">{detail}</dd> : null}
 		</div>
 	);
@@ -48,7 +48,7 @@ export function StatsPage() {
 	];
 
 	return (
-		<div className="x-enter flex flex-col gap-8">
+		<div className="flex flex-col gap-8">
 			<div className="flex flex-col gap-4">
 				{/* The disk first: how much the recordings take, and how much room is left. Full width, so
 				    it is as tall as what it holds, not stretched to a column of tiles beside it. */}
@@ -56,7 +56,7 @@ export function StatsPage() {
 					<div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
 						<div className="flex flex-col gap-2">
 							<h2 className="text-sm text-fg-faint font-medium">{t.stats.space}</h2>
-							<span className="x-tabular text-3xl font-semibold">{formatBytes(data.bytes)}</span>
+							<span className="x-tabular text-3xl font-bold">{formatBytes(data.bytes)}</span>
 						</div>
 						{disk.total > 0 ? (
 							<span className="text-sm text-fg-faint x-tabular pb-1">
@@ -116,7 +116,7 @@ export function StatsPage() {
 			</div>
 
 			{data.streamers.length > 0 ? (
-				<Card title={t.stats.perStreamer} flush>
+				<ListSection title={t.stats.perStreamer}>
 					<ul className="divide-line divide-y">
 						{data.streamers.map((streamer) => (
 							<li key={streamer.id}>
@@ -127,7 +127,7 @@ export function StatsPage() {
 								>
 									<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} />
 									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-										<span className="text-sm truncate font-semibold">{streamer.display_name}</span>
+										<span className="text-sm truncate font-medium">{streamer.display_name}</span>
 										<span className="text-sm text-fg-faint x-tabular flex flex-wrap gap-x-3">
 											<span className="whitespace-nowrap">
 												{t.streamers.streams(streamer.streams)}
@@ -153,7 +153,7 @@ export function StatsPage() {
 							</li>
 						))}
 					</ul>
-				</Card>
+				</ListSection>
 			) : null}
 
 			{/* Only when it matters: a folder outside any volume is lost with the container. */}

@@ -223,7 +223,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 									live={suggestion.live}
 								/>
 								<span className="flex min-w-0 flex-1 flex-col">
-									<span className="text-sm truncate font-semibold">{suggestion.name}</span>
+									<span className="text-sm truncate font-medium">{suggestion.name}</span>
 									{suggestion.detail ? (
 										<span className="text-sm text-fg-faint truncate">{suggestion.detail}</span>
 									) : null}

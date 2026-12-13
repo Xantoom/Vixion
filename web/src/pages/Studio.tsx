@@ -904,14 +904,14 @@ function StreamOverlay({ stream, visible }: { stream: StreamDetail; visible: boo
 					<Avatar src={stream.streamer_avatar} name={stream.streamer_name} size={48} />
 				</Link>
 				<div className="min-w-0 flex-1">
-					<h1 className="text-sm @md:text-md @2xl:text-xl truncate font-semibold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
+					<h1 className="text-sm @md:text-md @2xl:text-xl truncate font-bold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
 						{stream.title || t.stream.untitled}
 					</h1>
 					<div className="text-sm mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
 						<Link
 							to="/$login"
 							params={{ login }}
-							className="font-semibold text-white transition-opacity hover:opacity-80"
+							className="font-medium text-white transition-opacity hover:opacity-80"
 						>
 							{stream.streamer_name}
 						</Link>
@@ -1000,7 +1000,7 @@ function ChapterList({
 
 	return (
 		<div className="flex max-h-[min(34rem,60dvh)] flex-col">
-			<div className="flex flex-none items-center justify-between px-4 pt-3 pb-2 text-sm font-semibold">
+			<div className="flex flex-none items-center justify-between px-4 pt-3 pb-2 text-sm font-bold">
 				{t.player.chapters}
 				<span className="text-fg-muted x-tabular">{chapters.length}</span>
 			</div>
@@ -1032,13 +1032,13 @@ function ChapterList({
 									</span>
 								)}
 								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
-									<span className="truncate font-semibold">{chapter.game ?? chapter.title}</span>
+									<span className="truncate font-medium">{chapter.game ?? chapter.title}</span>
 									{chapter.game && chapter.title ? (
 										<span className="text-fg-muted truncate">{chapter.title}</span>
 									) : null}
 								</span>
 								<span className="x-tabular flex flex-none flex-col items-end gap-0.5 text-sm">
-									<span className="font-semibold">{formatClock(chapter.at_ms / 1000)}</span>
+									<span className="font-medium">{formatClock(chapter.at_ms / 1000)}</span>
 									<span className="text-fg-muted">
 										{formatDuration(Math.max(0, end - chapter.at_ms))}
 									</span>
@@ -1058,13 +1058,13 @@ function StillRecording({ stream }: { stream: StreamDetail }) {
 	const login = stream.streamer_login;
 	return (
 		<div className="grid min-h-dvh place-items-center px-4 py-20">
-			<div className="x-enter flex max-w-md flex-col items-center gap-4 text-center">
+			<div className="flex max-w-md flex-col items-center gap-4 text-center">
 				<Avatar src={stream.streamer_avatar} name={stream.streamer_name} size={72} live />
-				<p className="text-sm text-live flex items-center gap-2 font-semibold">
+				<p className="text-sm text-live flex items-center gap-2 font-medium">
 					<LiveDot size={8} />
 					{t.stream.recordingNow}
 				</p>
-				<h1 className="text-xl font-semibold">{stream.title || t.stream.untitled}</h1>
+				<h1 className="text-xl font-bold">{stream.title || t.stream.untitled}</h1>
 				<p className="text-md text-fg-faint">{t.stream.recordingLead}</p>
 				<div className="mt-2 flex flex-wrap justify-center gap-2">
 					<a

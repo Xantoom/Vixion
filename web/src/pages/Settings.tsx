@@ -50,7 +50,7 @@ export function SettingsPage() {
 	};
 
 	return (
-		<div className="x-enter flex flex-col gap-8 pb-24">
+		<div className="flex flex-col gap-8 pb-24">
 			<SettingsList title={t.settings.recording} level={2}>
 				<SettingRow label={t.settings.h264Only} description={t.settings.h264OnlyHint}>
 					{(control) => (

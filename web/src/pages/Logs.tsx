@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, CircleCheck, Info, OctagonAlert, Pause, Play, Trash2, X } from 'lucide-react';
 import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Card, IconButton, Options } from 'xantoom-design/react';
+import { IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { alertText } from '@/lib/alerts';
 import { type Alert, type LogEntry, api } from '@/lib/api';
 import { formatRelative } from '@/lib/format';
 import { useCan } from '@/lib/session';
+import { ListSection } from '@/ui/ListSection';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
 
@@ -81,7 +82,7 @@ export function LogsPage() {
 	const can = useCan('logs.view');
 	if (!can) return <NotFound forbidden />;
 	return (
-		<div className="x-enter flex flex-col gap-8">
+		<div className="flex flex-col gap-8">
 			<Alerts />
 			<Console />
 		</div>
@@ -118,7 +119,7 @@ function Alerts() {
 		);
 	}
 	return (
-		<Card title={t.logs.alerts} count={open.length} flush className="reveal">
+		<ListSection title={t.logs.alerts} count={open.length} className="reveal">
 			{
 				<ul className="divide-line divide-y">
 					{open.map((alert) => (
@@ -141,7 +142,7 @@ function Alerts() {
 					))}
 				</ul>
 			}
-		</Card>
+		</ListSection>
 	);
 }
 
@@ -238,7 +239,7 @@ function Console() {
 	}, [shown]);
 
 	return (
-		<Card
+		<ListSection
 			title={
 				<>
 					{t.logs.console}
@@ -280,7 +281,6 @@ function Console() {
 					</IconButton>
 				</>
 			}
-			flush
 		>
 			<div className="border-line flex flex-wrap items-center gap-3 border-b px-6 py-3.5">
 				<Options
@@ -324,6 +324,6 @@ function Console() {
 					shown.map((line) => <LogRow key={`${line.id}-${line.at}`} line={line} />)
 				)}
 			</div>
-		</Card>
+		</ListSection>
 	);
 }

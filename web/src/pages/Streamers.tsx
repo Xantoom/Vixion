@@ -34,7 +34,7 @@ export function StreamersPage() {
 					<>
 						{t.streamers.title}
 						{data && data.length > 0 ? (
-							<span className="text-fg-faint ms-3 font-normal x-tabular">{data.length}</span>
+							<span className="text-fg-faint ms-3 font-regular x-tabular">{data.length}</span>
 						) : null}
 					</>
 				}
@@ -44,7 +44,7 @@ export function StreamersPage() {
 			) : error ? (
 				<p className="text-sm text-danger py-10">{error.message}</p>
 			) : data.length === 0 ? (
-				<div className="x-empty x-enter">
+				<div className="x-empty">
 					<h2>{t.streamers.emptyTitle}</h2>
 					{canManage ? (
 						<Button variant="primary" onClick={focusChannelSearch}>
@@ -54,7 +54,7 @@ export function StreamersPage() {
 					) : null}
 				</div>
 			) : (
-				<ul className="x-stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-6 pb-12 2xl:grid-cols-[repeat(auto-fill,minmax(23rem,1fr))] 2xl:gap-7">
+				<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-6 pb-12 2xl:grid-cols-[repeat(auto-fill,minmax(23rem,1fr))] 2xl:gap-7">
 					{sorted.map((streamer, index) => (
 						<li key={streamer.id} style={{ '--x-index': index } as React.CSSProperties}>
 							<StreamerCard
@@ -161,7 +161,7 @@ const StreamerCard = memo(function StreamerCard({ streamer, priority }: { stream
 				</span>
 				<div className="flex min-w-0 flex-1 flex-col gap-1 pt-3">
 					<span className="flex items-center gap-2">
-						<span className="text-md min-w-0 truncate font-semibold">{streamer.display_name}</span>
+						<span className="text-md min-w-0 truncate font-bold">{streamer.display_name}</span>
 						{live ? <LiveDot /> : null}
 					</span>
 					{/* Not recorded on a line of its own; then each fact whole: on a narrow card the last one

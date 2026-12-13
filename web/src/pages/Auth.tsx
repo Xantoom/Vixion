@@ -14,7 +14,7 @@ function AuthFrame({ title, lead, children }: { title: string; lead?: string; ch
 				<ThemeButton />
 				<LocaleMenu />
 			</div>
-			<div className="x-enter w-full max-w-sm">
+			<div className="w-full max-w-sm">
 				<div className="mb-8 flex flex-col items-center gap-4 text-center">
 					<Brand name="vixion" size={44} />
 					<div>

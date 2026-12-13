@@ -3,7 +3,6 @@ import { ChevronRight, Lock, Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import {
 	Button,
-	Card,
 	Dialog,
 	Field,
 	PasswordInput,
@@ -21,6 +20,7 @@ import { formatRelative } from '@/lib/format';
 import { useCan, useMe } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
 import { DialogActions } from '@/ui/DialogActions';
+import { ListSection } from '@/ui/ListSection';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { NotFound } from './NotFound';
@@ -70,10 +70,9 @@ function Section({
 }) {
 	const t = useT();
 	return (
-		<Card
+		<ListSection
 			title={title}
 			count={count}
-			flush
 			actions={
 				<Button size="sm" aria-label={add} onClick={onAdd}>
 					<Plus size={15} />
@@ -82,7 +81,7 @@ function Section({
 			}
 		>
 			<ul className="divide-line divide-y">{children}</ul>
-		</Card>
+		</ListSection>
 	);
 }
 
@@ -137,7 +136,7 @@ export function UsersPage() {
 	const roleById = new Map(roles.data.roles.map((role) => [role.id, role]));
 
 	return (
-		<div className="x-enter flex flex-col gap-8">
+		<div className="flex flex-col gap-8">
 			<Section
 				title={t.users.accounts}
 				count={users.data.length}
@@ -162,7 +161,7 @@ export function UsersPage() {
 						>
 							{user.username}
 							{user.id === me.id ? (
-								<span className="text-fg-faint font-normal"> · {t.users.you}</span>
+								<span className="text-fg-faint font-regular"> · {t.users.you}</span>
 							) : null}
 						</span>
 					</Row>
@@ -452,7 +451,7 @@ function UserDialog({
 							<span className="flex flex-wrap gap-x-2">
 								{t.users.customPermissions}
 								{exceptions > 0 ? (
-									<span className="text-accent font-normal whitespace-nowrap">
+									<span className="text-accent font-regular whitespace-nowrap">
 										{t.users.exceptions(exceptions)}
 									</span>
 								) : null}

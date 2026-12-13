@@ -43,7 +43,7 @@
 	--radius-xs: calc(var(--x-radius-sm) / 2);
 
 	--color-raised-2: color-mix(in oklab, var(--x-raised) 92%, var(--x-fg));
-	--color-accent-soft: color-mix(in srgb, var(--x-fill-2) 20%, transparent);
+	--color-accent-soft: color-mix(in srgb, var(--x-fill-solid) 20%, transparent);
 	--color-live: var(--live);
 	--color-twitch-moderator: var(--twitch-moderator);
 	--color-twitch-vip: var(--twitch-vip);
@@ -65,39 +65,9 @@
 		min-height: 100%;
 	}
 
-	/*
-	 * A television's browser reports a desktop width at a distance: everything grows with the
-	 * screen past 1920 px, so text stays readable from the sofa.
-	 */
-	html {
-		font-size: 100%;
-	}
-
 	/* Administration tabs keep their edges in place, whether the tab scrolls or not. */
 	html:has([data-admin]) {
 		scrollbar-gutter: stable;
-	}
-
-	/*
-	 * Large monitors at high scaling (a 4K screen at 200 % reports about 1700 px): a step up, so
-	 * text keeps its size relative to everything else on such a big surface.
-	 */
-	@media (width >= 1600px) {
-		html {
-			font-size: 106.25%;
-		}
-	}
-
-	@media (width >= 2400px) {
-		html {
-			font-size: 125%;
-		}
-	}
-
-	@media (width >= 3200px) {
-		html {
-			font-size: 160%;
-		}
 	}
 
 	body {
@@ -107,10 +77,9 @@
 	}
 }
 
-/* What the accent fills: a button, a switch that is on, a bar. */
+/* What the accent fills: a bar, a share of a total. The logo's gradient is for the primary button alone. */
 @utility bg-accent-fill {
-	background-color: var(--x-fill-2);
-	background-image: var(--x-fill);
+	background-color: var(--x-fill-solid);
 }
 
 /* Things that open (menus, lists, tooltips) grow out of what opened them. */
@@ -183,8 +152,7 @@
 }
 
 /*
- * Without motion, what moves only fades. Hover lifts and zooms use Tailwind's motion-safe variant, and the design
- * system's x-enter and x-stagger already only fade.
+ * Without motion, what moves only fades. Hover lifts and zooms use Tailwind's motion-safe variant.
  */
 @media (prefers-reduced-motion: reduce) {
 	.studio {
