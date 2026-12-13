@@ -213,13 +213,13 @@ VIXION_TWITCH_TOKEN=... cargo run -- serve
 
 ```bash
 cargo fmt --check && cargo clippy --all-targets && cargo test --profile ci
-cd web && bun run fmt:check && bun run typecheck && bun run lint
+cd web && bun run fmt:check && bun run typecheck && bun run lint && bun run test
 ```
 
 ## Built with
 
-Rust (axum, tokio, rusqlite, rustls), React, TypeScript, Tailwind CSS, Vite, TanStack Router and Query, Zustand,
-Mediabunny.
+Rust (axum, tokio, rusqlite, rustls), React, TypeScript, Tailwind CSS, Vite, TanStack Router and Query, Zustand, and
+the [Xantoom design system](https://github.com/Xantoom/xantoom-design).
 
 ## License
 

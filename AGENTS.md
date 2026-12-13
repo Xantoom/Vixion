@@ -50,12 +50,6 @@ cargo test --profile ci --locked
 
 - Code, comments, commits and the changelog are in English. Commits: one short sentence saying what changed.
 - No plans, roadmaps or working notes in tracked files; `docs/` is git-ignored for that.
-- Design follows the Xantoom design system (see below): quiet flat chrome, colour only for meaning, icons with short
-  tooltips over text, no marketing copy, `cursor: pointer` on everything clickable, in-app dialogs only, both themes
-  and both languages checked.
+- UI: the Xantoom design system. Load its skill (`xantoom-design`, installed on the machine) and the `frontend-design`
+  skill before any UI work, and follow them. Its local parts live in `web/src/ui/` (e.g. `ListSection`).
 - AGPL-3.0: new dependencies must have a compatible licence.
-
-## Design system
-
-This project uses the Xantoom design system. Before any UI work (pages, components, styles, motion, icons,
-layout), load the `xantoom-design` skill (installed on the machine, not in this repository) and follow it.
