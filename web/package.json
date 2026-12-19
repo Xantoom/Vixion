@@ -7,10 +7,10 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "vite build && bun scripts/compress.ts",
-		"typecheck": "tsrs --noEmit",
-		"lint": "oxlint src --type-aware --type-check && xantoom-design lint",
-		"fmt": "oxfmt src --write",
-		"fmt:check": "oxfmt src --check",
+		"typecheck": "bun check --no-script",
+		"lint": "bun lint --no-script src --type-aware --type-check && xantoom-design lint",
+		"fmt": "bun fmt --no-script src --write",
+		"fmt:check": "bun fmt --no-script src --check",
 		"test": "bun test src"
 	},
 	"dependencies": {
@@ -31,10 +31,7 @@
 		"@types/react-dom": "19.3.0",
 		"@vitejs/plugin-react": "6.3.1",
 		"oxc-transform-react": "0.163.0",
-		"oxfmt": "0.83.0",
-		"oxlint": "1.98.0",
 		"tailwindcss": "4.3.5",
-		"tsrs": "7.1.0",
 		"vite": "8.4.4"
 	}
 }
