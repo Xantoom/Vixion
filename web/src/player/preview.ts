@@ -25,7 +25,8 @@ type Picture = HTMLCanvasElement;
  */
 export function createPreview(getContext: () => Promise<PreviewContext | null>) {
 	const kept = new Map<number, Picture>();
-	let wanted: { seconds: number; done: (picture: Picture | null) => void } | null = null;
+	let seq = 0;
+	let wanted: { id: number; seconds: number; done: (picture: Picture | null) => void } | null = null;
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	let running = false;
 	let closed = false;
@@ -181,7 +182,7 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 		void picture(next.seconds)
 			.catch(() => null)
 			.then((found) => {
-				if (!closed) next.done(found);
+				if (!closed && next.id === seq) next.done(found);
 				run();
 			});
 	};
@@ -197,7 +198,8 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 		/** Asks for the picture at a time; `done` gets it, unless a later ask or `cancel` came first. */
 		request(seconds: number, done: (picture: Picture | null) => void) {
 			if (closed) return;
-			wanted = { seconds, done };
+			const id = ++seq;
+			wanted = { id, seconds, done };
 			if (running) return;
 			clearTimer();
 			timer = setTimeout(() => {
@@ -207,6 +209,7 @@ export function createPreview(getContext: () => Promise<PreviewContext | null>) 
 		},
 		/** Drops any pending hover request before it hits the network. */
 		cancel() {
+			seq += 1;
 			clearTimer();
 			wanted = null;
 			activeAbort?.abort();
