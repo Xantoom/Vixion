@@ -327,6 +327,9 @@ class NativeEngine implements Engine {
 			}
 		} finally {
 			this.pumping = false;
+			if (!this.disposed && gen !== this.generation && this.pumpTimer === 0) {
+				this.schedulePump(0);
+			}
 		}
 	}
 
@@ -469,6 +472,7 @@ class NativeEngine implements Engine {
 				this.context = new AudioContext({ latencyHint: 'playback' });
 				const source = this.context.createMediaElementSource(this.video);
 				const output = await AudioOutput.create(this.context);
+				if (this.disposed) return;
 				source.connect(output.inlet);
 				this.output = output;
 				output.setCompressor(this.compressor);
