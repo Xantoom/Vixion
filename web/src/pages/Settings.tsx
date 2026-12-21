@@ -704,7 +704,7 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 function FolderFact({ folder }: { folder: Folder }) {
 	const t = useT();
 	return (
-		<span className="min-w-0 max-w-[min(100%,18rem)] flex flex-col items-end gap-1 text-end [overflow-wrap:anywhere]">
+		<span className="min-w-0 max-w-full flex flex-col gap-1 sm:max-w-72 sm:items-end sm:text-end [overflow-wrap:anywhere]">
 			<code className="font-mono">{folder.path}</code>
 			{folder.source ? (
 				<span className="text-sm text-fg-faint">
