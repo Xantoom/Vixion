@@ -91,6 +91,10 @@ jobs:
           pid=$!
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends musl-tools
           wait "$pid"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release-${{ matrix.arch }}
+          cache-targets: true
       - run: cargo build --release --locked --target ${{ matrix.arch }}-unknown-linux-musl
       - run: |
           mkdir -p out/${{ matrix.docker }}

@@ -127,7 +127,7 @@ jobs:
           load: true
           tags: vixion:ci
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,mode=min' || '' }}
       - name: The source image starts, hardened, and reports healthy
         run: .github/smoke-test.sh vixion:ci
       - name: Build the release image around that binary
