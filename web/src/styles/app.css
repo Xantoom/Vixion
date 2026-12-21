@@ -123,9 +123,6 @@
 	background-color: var(--x-fill-solid);
 }
 
-/* Transient surfaces respond to a gesture. Lists and pages paint in their final position. */
-.menu-in,
-.tooltip-in,
 /* A line's own action shows with the line, and out of it can't be reached by Tab. */
 .chat-line-action {
 	visibility: hidden;
@@ -141,6 +138,9 @@
 	animation: x-fade var(--x-duration-base) var(--x-ease-out);
 }
 
+/* Transient surfaces respond to a gesture. Lists and pages paint in their final position. */
+.menu-in,
+.tooltip-in,
 .reveal {
 	animation: x-fade var(--x-duration-fast) var(--x-ease-out);
 }
