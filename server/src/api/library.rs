@@ -31,8 +31,26 @@ enum View {
 pub struct Filter {
     view: View,
     q: String,
+    sort: Sort,
+    /// A category, exactly.
+    game: String,
+    /// Started at most this many days ago; zero is any time.
+    days: u16,
+    /// Expiring within two days.
+    expiring: bool,
     offset: u32,
     limit: Option<u8>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Sort {
+    /// The view's own order: latest first, or last watched first.
+    #[default]
+    Latest,
+    Oldest,
+    Largest,
+    Longest,
 }
 
 #[derive(Serialize)]
@@ -48,6 +66,9 @@ pub struct Page {
     items: Vec<Item>,
     more: bool,
 }
+
+/// How long before it goes a recording counts as expiring soon.
+const EXPIRING_MS: i64 = 48 * 3_600_000;
 
 fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     let condition = match filter.view {
@@ -65,10 +86,17 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
         _ => "library l JOIN shown_streams s ON s.id = l.stream_id AND l.user_id = ?2",
     };
     let order = match filter.view {
-        View::Resume | View::History => "l.watched_at DESC, s.started_at",
-        View::Trash => "s.trashed_at",
-        _ => "s.started_at",
+        _ if !matches!(filter.sort, Sort::Latest) => match filter.sort {
+            Sort::Largest => "s.size_bytes DESC, s.started_at DESC",
+            Sort::Longest => "s.duration_ms DESC, s.started_at DESC",
+            _ => "s.started_at ASC",
+        },
+        View::Resume | View::History => "l.watched_at DESC, s.started_at DESC",
+        View::Trash => "s.trashed_at DESC",
+        _ => "s.started_at DESC",
     };
+    let now = now_ms();
+    let since = if filter.days == 0 { 0 } else { now - i64::from(filter.days) * 86_400_000 };
     let limit = filter.limit.unwrap_or(24).clamp(1, 48);
     let mut statement = conn.prepare_cached(&format!(
         "SELECT {SUMMARY_COLUMNS}, st.login, st.display_name
@@ -76,9 +104,23 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
          WHERE s.status != 'recording' AND {condition}
            AND (?1 = '' OR instr(fold(s.title), ?1) OR instr(fold(s.game), ?1)
                 OR instr(fold(st.login), ?1) OR instr(fold(st.display_name), ?1))
-         ORDER BY {order} DESC, s.part DESC, s.id DESC LIMIT ?3 OFFSET ?4"
+           AND (?5 = '' OR s.game = ?5) AND s.started_at >= ?6
+           AND (NOT ?7 OR (s.keep_forever = 0 AND COALESCE(st.retention_days, ?8) > 0
+                AND s.started_at + COALESCE(st.retention_days, ?8) * 86400000 <= ?9))
+         ORDER BY {order}, s.part DESC, s.id DESC LIMIT ?3 OFFSET ?4"
     ))?;
-    let rows = statement.query_map(params![filter.q.trim().to_lowercase(), user, limit + 1, filter.offset], |row| {
+    let values = params![
+        filter.q.trim().to_lowercase(),
+        user,
+        limit + 1,
+        filter.offset,
+        filter.game,
+        since,
+        filter.expiring,
+        crate::settings::retention_days(),
+        now + EXPIRING_MS,
+    ];
+    let rows = statement.query_map(values, |row| {
         Ok(Item { stream: summary_from_row(row)?, login: row.get(23)?, name: row.get(24)? })
     })?;
     let mut items = rows.collect::<Result<Vec<_>, _>>()?;
@@ -96,7 +138,7 @@ pub async fn list(
     if matches!(filter.view, View::Trash) {
         user.require("streams.delete")?;
     }
-    if filter.q.chars().count() > 128 {
+    if filter.q.chars().count() > 128 || filter.game.chars().count() > 128 {
         return Err(AppError::bad_request("invalid_search", "Search is too long"));
     }
     app.db.read(move |conn| page(conn, user.id, &filter)).await.map(Json)
@@ -219,6 +261,21 @@ mod tests {
         conn.execute("UPDATE streams SET title='UN ÉTÉ À PARIS' WHERE id=3", []).unwrap();
         let found = page(&conn, 1, &Filter { q: "Été à".into(), ..Filter::default() }).unwrap();
         assert_eq!(found.items.len(), 1);
+        conn.execute("UPDATE streams SET game='Chess', size_bytes=9 WHERE id=1", []).unwrap();
+        let ids = |filter: &Filter| -> Vec<String> {
+            page(&conn, 1, filter).unwrap().items.into_iter().map(|item| item.stream.title().to_owned()).collect()
+        };
+        conn.execute("UPDATE streams SET title='first' WHERE id=1", []).unwrap();
+        assert_eq!(ids(&Filter::default()), ["UN ÉTÉ À PARIS", "first"]);
+        for sort in [Sort::Oldest, Sort::Largest] {
+            assert_eq!(ids(&Filter { sort, ..Filter::default() }), ["first", "UN ÉTÉ À PARIS"]);
+        }
+        assert_eq!(ids(&Filter { game: "Chess".into(), ..Filter::default() }), ["first"]);
+        assert!(ids(&Filter { days: 7, ..Filter::default() }).is_empty());
+        conn.execute("UPDATE streams SET started_at=?1 WHERE id=3", [now_ms()]).unwrap();
+        assert_eq!(ids(&Filter { days: 7, ..Filter::default() }), ["UN ÉTÉ À PARIS"]);
+        conn.execute("UPDATE streamers SET retention_days=30", []).unwrap();
+        assert_eq!(ids(&Filter { expiring: true, ..Filter::default() }), ["first"]);
         conn.execute("DELETE FROM streams WHERE id=1", []).unwrap();
         assert_eq!(count(1, View::Favorites), 0);
     }

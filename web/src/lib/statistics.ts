@@ -55,6 +55,14 @@ export function daily<T extends { day: number }>(
 	return result;
 }
 
+/** Days of recording the free space holds at the pace of the days shown, or null before there are three to go by. */
+export function daysOfSpace(free: number, server: Pick<ServerDay, 'day' | 'received'>[], today: number) {
+	const first = server.reduce((earliest, row) => Math.min(earliest, row.day), today);
+	const received = sum(server, (row) => row.received);
+	const measured = today - first + 1;
+	return measured < 3 || received <= 0 ? null : Math.floor(free / (received / measured));
+}
+
 export function sum<T>(rows: T[], value: (row: T) => number) {
 	return rows.reduce((total, row) => total + value(row), 0);
 }

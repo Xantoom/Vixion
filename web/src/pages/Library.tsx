@@ -1,16 +1,29 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Film, Heart, History, Clock, Bookmark, Play, ChevronRight, ClockAlert, Trash2 } from 'lucide-react';
+import {
+	Film,
+	Heart,
+	History,
+	Clock,
+	Bookmark,
+	Play,
+	ChevronRight,
+	ClockAlert,
+	ListChecks,
+	Trash2,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { SearchField, Button, Options } from 'xantoom-design/react';
+import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
-import { formatClock, formatDate, formatDateTime } from '@/lib/format';
+import { formatBytes, formatClock, formatDate, formatDateTime } from '@/lib/format';
 import { resumeAt, watched } from '@/lib/progress';
 import { useCan, useMe } from '@/lib/session';
 import { LibraryActions } from '@/ui/LibraryActions';
+import { ActiveFilters, type Filters, LibraryFilters, parseFilters } from '@/ui/LibraryFilters';
 import { ArchiveBadges, WatchProgress } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
+import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
 import { TrashActions } from '@/ui/TrashActions';
@@ -23,10 +36,18 @@ interface Page {
 const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history', 'trash'] as const;
 type View = (typeof views)[number];
 
-/** Keep the view when returning from playback. Free text stays out of the address. */
-export function librarySearch(search: Record<string, unknown>): { view?: View } {
+type Search = { view?: View } & Filters;
+
+/** Keep the view and its filters when returning from playback. Free text stays out of the address. */
+export function librarySearch(search: Record<string, unknown>): Search {
 	const view = views.find((item) => item === search.view);
-	return view && view !== 'all' ? { view } : {};
+	return { ...(view && view !== 'all' ? { view } : {}), ...parseFilters(search) };
+}
+
+/** Choosing several recordings: whether this one is, and changing that. */
+interface Choice {
+	chosen: boolean;
+	toggle: () => void;
 }
 
 function Row({
@@ -35,85 +56,118 @@ function Row({
 	compact = false,
 	moments = false,
 	trashed = false,
+	choice,
+	onGame,
 }: {
 	now: number;
 	item: Item;
 	compact?: boolean;
 	moments?: boolean;
 	trashed?: boolean;
+	choice?: Choice | null;
+	onGame?: (game: string) => void;
 }) {
 	const t = useT();
 	const progress = watched(item);
 	const resume = resumeAt(item);
-	const className = `group flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm ${compact ? '' : 'max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2'}`;
-	const content = (
-		<>
+	const title = item.title || t.stream.untitled;
+	// The title holds the only link (or the checkbox), stretched over the row: the category can be pressed beside it.
+	const stretched = 'after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none';
+	return (
+		<li
+			className={`flex items-center gap-x-4 gap-y-2 ${choice ? '' : 'max-sm:flex-wrap'} ${compact ? 'py-3' : '@container py-4'}`}
+		>
+			{choice ? (
+				<input
+					type="checkbox"
+					className="flex-none"
+					id={`choose-${item.id}`}
+					aria-label={t.selection.item(title)}
+					checked={choice.chosen}
+					onChange={choice.toggle}
+				/>
+			) : null}
 			<div
-				className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted ${compact ? 'w-28' : 'w-28 sm:w-36 @min-[41rem]:w-44'}`}
+				className={`group relative flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-accent ${compact ? '' : 'max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2'}`}
 			>
-				{item.has_thumbnail ? (
-					<img
-						className="absolute size-full object-cover"
-						src={`/api/streams/${item.id}/thumbnail`}
-						loading="lazy"
-						alt=""
-					/>
-				) : (
-					<Film size={20} />
-				)}
-				<WatchProgress value={progress} />
-			</div>
-			<div className={`min-w-0 flex-1 flex flex-col gap-1 ${compact ? '' : 'max-[28rem]:contents'}`}>
-				<p
-					className={`col-span-full row-start-1 recording-title line-clamp-2 ${trashed ? '' : 'group-hover:text-accent'}`}
+				<div
+					className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted ${compact ? 'w-28' : 'w-28 sm:w-36 @min-[41rem]:w-44'}`}
 				>
-					{item.title || t.stream.untitled}
-				</p>
-				<div className="min-w-0 flex gap-x-3 gap-y-1 flex-wrap items-baseline text-sm text-fg-muted">
-					<span className="truncate">{item.name}</span>
-					<span className="x-tabular whitespace-nowrap">
-						{resume > 0 ? `${formatClock(resume)} / ` : ''}
-						{formatClock(item.duration_ms / 1000)}
-					</span>
-					{compact ? null : (
-						<>
-							<span>{formatDate(item.started_at, false)}</span>
-							<span className="truncate">{item.game}</span>
-						</>
+					{item.has_thumbnail ? (
+						<img
+							className="absolute size-full object-cover"
+							src={`/api/streams/${item.id}/thumbnail`}
+							loading="lazy"
+							alt=""
+						/>
+					) : (
+						<Film size={20} />
 					)}
+					<WatchProgress value={progress} />
 				</div>
-				{compact ? null : (
-					<div className="col-span-full empty:hidden">
-						{trashed ? (
-							<span className="x-badge" data-tone="warning">
-								<ClockAlert aria-hidden />
-								{t.trash.until(formatDateTime(item.expires_at ?? now))}
-							</span>
+				<div className={`min-w-0 flex-1 flex flex-col gap-1 ${compact ? '' : 'max-[28rem]:contents'}`}>
+					<p className="col-span-full row-start-1 recording-title line-clamp-2">
+						{choice ? (
+							<label htmlFor={`choose-${item.id}`} className={`cursor-pointer ${stretched}`}>
+								{title}
+							</label>
+						) : trashed ? (
+							title
 						) : (
-							<ArchiveBadges now={now} stream={item} finished={progress === 1} />
+							<Link
+								to="/$login/$id"
+								params={{ login: item.login, id: String(item.id) }}
+								data-tip={title}
+								data-tip-sub={item.name + ' · ' + formatClock(item.duration_ms / 1000)}
+								hash={moments ? 'moments' : ''}
+								className={`group-hover:text-accent ${stretched}`}
+							>
+								{title}
+							</Link>
+						)}
+					</p>
+					<div className="min-w-0 flex gap-x-3 gap-y-1 flex-wrap items-baseline text-sm text-fg-muted">
+						<span className="truncate">{item.name}</span>
+						<span className="x-tabular whitespace-nowrap">
+							{resume > 0 ? `${formatClock(resume)} / ` : ''}
+							{formatClock(item.duration_ms / 1000)}
+						</span>
+						{compact ? null : (
+							<>
+								<span>{formatDate(item.started_at, false)}</span>
+								<span className="x-tabular whitespace-nowrap">{formatBytes(item.size_bytes)}</span>
+								{item.game && onGame && !choice ? (
+									<button
+										type="button"
+										className="relative z-1 min-w-0 truncate rounded-xs hover:text-accent hover:underline"
+										data-tip={t.filters.game(item.game)}
+										onClick={() => {
+											onGame(item.game ?? '');
+										}}
+									>
+										{item.game}
+									</button>
+								) : (
+									<span className="truncate">{item.game}</span>
+								)}
+							</>
 						)}
 					</div>
-				)}
+					{compact ? null : (
+						<div className="col-span-full empty:hidden">
+							{trashed ? (
+								<span className="x-badge" data-tone="warning">
+									<ClockAlert aria-hidden />
+									{t.trash.until(formatDateTime(item.expires_at ?? now))}
+								</span>
+							) : (
+								<ArchiveBadges now={now} stream={item} finished={progress === 1} />
+							)}
+						</div>
+					)}
+				</div>
 			</div>
-		</>
-	);
-	return (
-		<li className={`flex items-center gap-x-4 gap-y-2 max-sm:flex-wrap ${compact ? 'py-3' : '@container py-4'}`}>
-			{trashed ? (
-				<div className={className}>{content}</div>
-			) : (
-				<Link
-					to="/$login/$id"
-					params={{ login: item.login, id: String(item.id) }}
-					data-tip={item.title || t.stream.untitled}
-					data-tip-sub={item.name + ' · ' + formatClock(item.duration_ms / 1000)}
-					hash={moments ? 'moments' : ''}
-					className={className}
-				>
-					{content}
-				</Link>
-			)}
-			{compact ? null : (
+			{compact || choice ? null : (
 				<div className="ms-auto">
 					{trashed ? <TrashActions stream={item} /> : <LibraryActions stream={item} showWatched />}
 				</div>
@@ -156,11 +210,18 @@ export function LibraryPage() {
 	const t = useT();
 	usePageTitle(t.library.title);
 	const me = useMe();
-	const view = useSearch({ from: '/-/library', select: (search: { view?: View }) => search.view ?? 'all' });
+	const { view = 'all', ...filters } = useSearch({ from: '/-/library' }) as Search;
 	const navigate = useNavigate({ from: '/-/library' });
 	const setView = (value: View) => {
-		void navigate({ search: value === 'all' ? {} : { view: value }, replace: true });
+		setChosen(null);
+		void navigate({ search: librarySearch({ ...filters, view: value }), replace: true });
 	};
+	const change = (patch: { [K in keyof Filters]: Filters[K] | undefined }) => {
+		void navigate({ search: librarySearch({ view, ...filters, ...patch }), replace: true });
+	};
+	/** The recordings picked so far, or null when not choosing any. They stay picked while the list is filtered. */
+	const [chosen, setChosen] = useState<StreamSummary[] | null>(null);
+	const canKeep = useCan('streams.keep');
 	const canDelete = useCan('streams.delete');
 	const options = views
 		.filter((value) => value !== 'trash' || canDelete)
@@ -178,11 +239,14 @@ export function LibraryPage() {
 			clearTimeout(timer);
 		};
 	}, [search]);
+	const query = Object.entries(filters)
+		.map(([key, value]) => `&${key}=${encodeURIComponent(value)}`)
+		.join('');
 	const list = useInfiniteQuery({
-		queryKey: ['library', me.id, 'list', view, q],
+		queryKey: ['library', me.id, 'list', view, q, query],
 		initialPageParam: 0,
 		queryFn: async ({ pageParam }) =>
-			api.get<Page>(`/library?view=${view}&q=${encodeURIComponent(q)}&offset=${pageParam}`),
+			api.get<Page>(`/library?view=${view}&q=${encodeURIComponent(q)}${query}&offset=${pageParam}`),
 		getNextPageParam: (last, _pages, offset) => (last.more ? offset + last.items.length : undefined),
 		staleTime: 0,
 	});
@@ -199,7 +263,18 @@ export function LibraryPage() {
 	return (
 		<div className="mx-auto max-w-[120rem] px-4 pt-6 pb-16 sm:px-6 sm:pt-10 x-stack" data-gap="6">
 			<h1 className="page-title">{t.library.title}</h1>
-			<div className="library-toolbar x-cluster">
+			{chosen ? (
+				<SelectionBar
+					chosen={chosen}
+					shown={items}
+					trashed={view === 'trash'}
+					choose={setChosen}
+					close={() => {
+						setChosen(null);
+					}}
+				/>
+			) : null}
+			<div className={chosen ? 'hidden' : 'library-toolbar x-cluster'}>
 				<Options
 					className="max-xl:hidden"
 					name="library-view"
@@ -225,13 +300,26 @@ export function LibraryPage() {
 				<SearchField
 					clearLabel={t.common.clearSearch}
 					maxLength={128}
-					className="flex-[1_1_16rem] min-w-0 xl:max-w-md xl:ms-auto"
+					className="flex-[1_1_14rem] min-w-0 xl:max-w-md xl:ms-auto"
 					placeholder={t.library.search}
 					label={t.library.search}
 					value={search}
 					onChange={setSearch}
 				/>
+				<LibraryFilters value={filters} trashed={view === 'trash'} change={change} />
+				{(canKeep || canDelete) && items.length > 0 ? (
+					<IconButton
+						label={t.selection.start}
+						variant={undefined}
+						onClick={() => {
+							setChosen([]);
+						}}
+					>
+						<ListChecks />
+					</IconButton>
+				) : null}
 			</div>
+			<ActiveFilters value={filters} change={change} />
 			<p role="status" className="x-visually-hidden">
 				{items.length > 0 && !list.isFetching && !list.error && q === search.trim()
 					? t.library.shown(items.length)
@@ -248,15 +336,31 @@ export function LibraryPage() {
 							now={list.dataUpdatedAt}
 							moments={view === 'moments'}
 							trashed={view === 'trash'}
+							onGame={(game) => {
+								change({ game });
+							}}
+							choice={
+								chosen && {
+									chosen: chosen.some(({ id }) => id === item.id),
+									toggle: () => {
+										setChosen(
+											chosen.some(({ id }) => id === item.id)
+												? chosen.filter(({ id }) => id !== item.id)
+												: [...chosen, item],
+										);
+									},
+								}
+							}
 						/>
 					))}
 				</ul>
-			) : list.error ? null : q ? (
+			) : list.error ? null : q || filters.game || filters.days || filters.expiring ? (
 				<NoMatches
 					title={t.channel.noMatches}
 					reset={() => {
 						setSearch('');
 						setQ('');
+						change({ game: undefined, days: undefined, expiring: undefined });
 					}}
 				/>
 			) : (

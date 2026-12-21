@@ -28,7 +28,8 @@
   out quiet talk and loud moments. Change speed, copy a timestamped link or use picture-in-picture where supported.
   Reopens each recording where you left it. Downloads the video, the chat (JSON),
   or the chat as subtitles (ASS).
-- **Personal library** with search across channels, favorites, watch later and viewing history. Playback positions
+- **Personal library** with search across channels, filters by period, category and upcoming expiry, sorting by size or
+  length, actions on several recordings at once, favorites, watch later and viewing history. Playback positions
   sync to the server every 30 seconds, on pause and when leaving. Existing browser positions remain a fallback until
   you play those recordings again. Adding a favorite does not prevent automatic deletion.
 - **Keeps the context**: the 7TV, BetterTTV and FrankerFaceZ emotes and the badges of a chat are saved as they were

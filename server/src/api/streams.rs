@@ -49,6 +49,13 @@ pub struct StreamSummary {
     position_ms: Option<i64>,
 }
 
+#[cfg(test)]
+impl StreamSummary {
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+}
+
 pub const SUMMARY_COLUMNS: &str = "s.id, s.streamer_id, s.part, s.title, s.game, s.status, s.started_at, s.ended_at,
     s.duration_ms, s.size_bytes, s.video_codec, s.width, s.height, s.fps, s.chat_messages, s.ads_skipped_ms,
     s.keep_forever, s.has_thumbnail,

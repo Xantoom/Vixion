@@ -105,6 +105,41 @@ export const fr: Messages = {
 		emptyHistory: 'Votre historique est vide',
 		local: 'Position de lecture enregistrée sur cet appareil uniquement.',
 	},
+	filters: {
+		title: 'Filtrer et trier',
+		sort: 'Trier par',
+		latest: 'Ordre par défaut',
+		oldest: 'Plus anciens',
+		largest: 'Plus lourds',
+		longest: 'Plus longs',
+		period: 'Période',
+		any: 'Toutes les dates',
+		days: (n) => (n === 1 ? 'Dernières 24 heures' : `${n} derniers jours`),
+		expiring: 'Expire bientôt',
+		game: (name) => `Afficher seulement ${name}`,
+		clear: 'Effacer les filtres',
+		without: (name) => `Retirer le filtre : ${name}`,
+	},
+	selection: {
+		start: 'Sélectionner',
+		done: 'Terminer',
+		item: (title) => `Sélectionner « ${title} »`,
+		all: 'Tout sélectionner',
+		count: (n) => (n <= 1 ? `${n} sélectionné` : `${n} sélectionnés`),
+		keep: 'Conserver',
+		unkeep: 'Ne plus conserver',
+		kept: (n) => (n === 1 ? '1 stream conservé' : `${n} streams conservés`),
+		unkept: (n) => (n === 1 ? '1 stream peut de nouveau expirer' : `${n} streams peuvent de nouveau expirer`),
+		deleteTitle: (n) => (n === 1 ? 'Supprimer 1 stream ?' : `Supprimer ${n} streams ?`),
+		deleteLead: (size) =>
+			`${size} au total. Ils restent 24 heures dans la corbeille, puis sont effacés définitivement.`,
+		deleted: (n) => (n === 1 ? '1 stream mis à la corbeille' : `${n} streams mis à la corbeille`),
+		eraseTitle: (n) =>
+			n === 1 ? 'Supprimer définitivement 1 stream ?' : `Supprimer définitivement ${n} streams ?`,
+		eraseLead: (size) => `${size} au total. Les vidéos et les chats ne pourront pas être récupérés.`,
+		erased: (n) => (n === 1 ? '1 stream supprimé' : `${n} streams supprimés`),
+		restored: (n) => (n === 1 ? '1 stream restauré' : `${n} streams restaurés`),
+	},
 	trash: {
 		title: 'Corbeille',
 		empty: 'La corbeille est vide',
@@ -413,6 +448,10 @@ export const fr: Messages = {
 		recordings: 'Streams',
 		watchTime: 'Durée enregistrée',
 		diskFree: (free, total) => `${free} libres sur ${total}`,
+		pace: (days) =>
+			days < 1
+				? 'Moins d’un jour d’enregistrement au rythme de cette période.'
+				: `Place pour environ ${days === 1 ? '1 jour' : `${days} jours`} d’enregistrement au rythme de cette période.`,
 		usedByVixion: 'Streams',
 		otherFiles: 'Autres fichiers',
 		free: 'Libre',

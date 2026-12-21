@@ -23,6 +23,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
   to expire.
 - Deleted recordings stay in a trash for 24 hours, where they can be restored or deleted for good. The trash is emptied
   first when space runs out. Automatic expiry still deletes directly.
+- The library can be filtered by period, upcoming expiry or category (press one in the list) and sorted by age, size or
+  length. Select several recordings to keep, delete or restore them together.
+- Statistics tell how many days of recording the free space holds, at the pace of the period shown.
 - Optional notifications when a recorded channel goes live, when a broadcast is over (with its length, size, chat
   participants and peak viewers) and before recordings nobody watched expire. They use the webhook set for alerts.
 - Moments sum up a recording: chat participants, file size, time missing from the video and time spent in each category.
@@ -139,6 +142,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Fixed
 
+- Long folder paths no longer cover their label in the settings.
 - A click outside a dialog no longer throws away what was typed or changed in it.
 - A password typed in “Change password” is forgotten when the dialog closes, and a wrong current password is reported on
   its own field.

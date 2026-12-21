@@ -7,7 +7,7 @@ import { useLocale, useT } from '@/i18n';
 import { type Stats, api } from '@/lib/api';
 import { compareNames, formatBytes, formatDuration, formatNumber } from '@/lib/format';
 import { useCan, useMe } from '@/lib/session';
-import { DAY, daily, rank, sum, type HistoryStats, type ChannelDay } from '@/lib/statistics';
+import { DAY, daily, daysOfSpace, rank, sum, type HistoryStats, type ChannelDay } from '@/lib/statistics';
 import { Avatar } from '@/ui/Avatar';
 import { DailyChart } from '@/ui/DailyChart';
 import { ListSection } from '@/ui/ListSection';
@@ -488,12 +488,12 @@ function Server({ history: h, days, data, selection }: Report) {
 						[t.outgoing, rate('serve_rate')],
 					]}
 				/>
-				<Storage data={data} />
+				<Storage data={data} pace={daysOfSpace(data.disk.free, h.server, h.today)} />
 			</div>
 		</>
 	);
 }
-function Storage({ data }: { data: Stats }) {
+function Storage({ data, pace }: { data: Stats; pace: number | null }) {
 	const t = useT();
 	const { disk } = data;
 	const used = disk.total - disk.free;
@@ -548,6 +548,7 @@ function Storage({ data }: { data: Stats }) {
 								<span className="text-fg-faint x-tabular">{formatBytes(disk.free)}</span>
 							</li>
 						</ul>
+						{pace === null ? null : <p className="text-sm text-fg-muted">{t.stats.pace(pace)}</p>}
 					</div>
 				) : null}
 			</section>

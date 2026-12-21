@@ -678,6 +678,19 @@ header .x-badge {
 	}
 }
 
+/* What is chosen, and what to do with it, stays in reach at every size while scrolling the list. */
+.selection-bar {
+	position: sticky;
+	inset-block-start: calc(3.5rem + 1px + env(safe-area-inset-top));
+	z-index: 2;
+	background-color: var(--x-bg);
+	padding-block: var(--x-space-2);
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+	@starting-style {
+		opacity: 0;
+	}
+}
+
 @media (width >= 80rem) and (height >= 40rem) {
 	html:has(.library-toolbar) {
 		scroll-padding-block-start: calc(10rem + env(safe-area-inset-top));
