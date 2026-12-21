@@ -55,6 +55,8 @@ pub struct Settings {
     pub notify_start: bool,
     pub notify_end: bool,
     pub notify_expiring: bool,
+    /// Asks GitHub once a day whether a new version of Vixion is out.
+    pub check_updates: bool,
     /// Where the Twitch token comes from: `config` (environment or argument), `stored` (saved from
     /// the interface by an earlier version), or none. The token itself is only sent on request.
     #[serde(skip_deserializing)]
@@ -81,6 +83,7 @@ impl Default for Settings {
             notify_start: false,
             notify_end: false,
             notify_expiring: false,
+            check_updates: true,
             twitch_token_source: None,
         }
     }

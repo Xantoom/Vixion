@@ -27,6 +27,13 @@ describe('alertText', () => {
 		);
 	});
 
+	test('names a new version', () => {
+		expect(alertText(alert('update:0.7.0', 'Vixion 0.7.0 is available'), en)).toEqual({
+			title: 'Vixion 0.7.0 is available',
+			detail: null,
+		});
+	});
+
 	test('keeps the error itself as a detail', () => {
 		expect(alertText(alert('crash:gotaga', 'Recording gotaga crashed: broken pipe'), en)).toEqual({
 			title: 'Recording of gotaga crashed',

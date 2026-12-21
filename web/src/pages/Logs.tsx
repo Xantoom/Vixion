@@ -71,10 +71,21 @@ function time(at: number): string {
 function AlertText({ alert }: { alert: Alert }) {
 	const t = useT();
 	const { title, detail: more } = alertText(alert, t);
+	const version = /^update:([\d.]+)$/.exec(alert.kind)?.[1];
 	return (
 		<>
 			<p className="text-sm font-medium [overflow-wrap:anywhere]">{title}</p>
 			{more ? <p className="text-sm text-fg-muted mt-1 font-mono [overflow-wrap:anywhere]">{more}</p> : null}
+			{version ? (
+				<a
+					href={`https://github.com/Xantoom/Vixion/releases/tag/v${version}`}
+					target="_blank"
+					rel="noreferrer"
+					className="text-sm text-accent hover:underline"
+				>
+					{t.logs.whatsNew}
+				</a>
+			) : null}
 		</>
 	);
 }

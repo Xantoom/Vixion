@@ -35,6 +35,7 @@ cargo test --profile ci --locked
 - `server/src/api`, `auth.rs`, `crypto.rs`, `audit.rs`: the JSON API, sessions, permissions and audit log.
 - `server/src/notices.rs`: optional messages about broadcasts and coming expiry, through the alerts' webhook.
 - `server/src/alerts.rs`, `logs.rs`, `system.rs`, `settings.rs`: alerts and webhooks, logs, disk and system state.
+- `server/src/updates.rs`: tells administrators about new releases (GitHub, once a day, can be turned off).
 - `web/src`: the UI, in English and French.
 
 ## Rules of the product

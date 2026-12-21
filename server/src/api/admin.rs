@@ -80,7 +80,11 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
     })))
 }
 
-pub async fn get_settings(State(app): State<AppState>, user: CurrentUser) -> AppResult<Json<serde_json::Value>> {
+pub async fn get_settings(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    headers: axum::http::HeaderMap,
+) -> AppResult<Json<serde_json::Value>> {
     user.require("settings.manage")?;
     let settings = app.settings.get().await;
     let config = &app.config;
@@ -98,7 +102,7 @@ pub async fn get_settings(State(app): State<AppState>, user: CurrentUser) -> App
     Ok(Json(json!({ "settings": settings, "server":{
         "recording":app.recorder.live().len(),
         "http":config.http_addr.to_string(),"video":config.media_addr.to_string(),"public_port":config.video_public_port(),
-        "media_host":config.media_domain,"origin":origin,"tls":tls,"ddns":config.ddns,"upnp":config.upnp,
+        "media_host":config.media_domain,"origin":origin,"playback":crate::web::media_origin(&app, &headers),"tls":tls,"ddns":config.ddns,"upnp":config.upnp,
         "trust_proxy":config.trust_proxy,"log_json":config.log_json,
         "config":system::folder(&config.data_dir),"recordings":system::folder(&config.streams_dir())
     }})))

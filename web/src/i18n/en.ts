@@ -471,7 +471,22 @@ export const en = {
 		perStreamer: 'By streamer',
 		unmapped: 'Not mounted: lost if the container is recreated',
 	},
+	check: {
+		title: 'Playback',
+		lead: 'Playback check',
+		hint: 'Tests the video port and the video formats from this browser.',
+		run: 'Run the check',
+		reached: 'The video port answers',
+		unreached: (origin: string) => `The video port doesn’t answer at ${origin}`,
+		mixed: 'This page uses HTTPS, but the videos don’t: browsers block them. Set up a certificate for the video port.',
+		blocked: 'Check that this port is open, forwarded to this server and not behind a proxy that hides it.',
+		plays: (format: string) => `This browser plays ${format}`,
+		cannot: (format: string) => `This browser can’t play ${format}`,
+		avoid: 'Turn on H.264 only in the recording settings for new recordings to play here.',
+	},
 	settings: {
+		updates: 'Tell about new versions',
+		updatesHint: 'Asks GitHub once a day. Nothing is installed.',
 		name: 'Server name',
 		nameHint: 'Shown in the browser tab and account menu.',
 		captures: 'New recordings',
@@ -722,6 +737,7 @@ export const en = {
 
 		title: 'Logs',
 		alerts: 'Alerts',
+		whatsNew: 'What’s new',
 		noAlerts: 'No open alerts',
 		pausedWaiting: (n: number) => (n === 1 ? 'Paused · 1 new line' : `Paused · ${n} new lines`),
 		dismiss: 'Close alert',
@@ -772,6 +788,7 @@ export const en = {
 	} as Record<string, string>,
 	/** The server's alerts, by kind; its own (English) words show for any other. */
 	alerts: {
+		update: (version: string) => `Vixion ${version} is available`,
 		diskLow: (free: string) => `Only ${free} free for recordings`,
 		diskFull: (login: string) => `Disk full: recording of ${login} stopped`,
 		twitchToken: 'Twitch token refused: recording without it, ads included. Update VIXION_TWITCH_TOKEN',

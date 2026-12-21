@@ -475,7 +475,22 @@ export const fr: Messages = {
 		perStreamer: 'Par streamer',
 		unmapped: 'Non monté : perdu si le conteneur est recréé',
 	},
+	check: {
+		title: 'Lecture',
+		lead: 'Diagnostic de lecture',
+		hint: 'Teste le port vidéo et les formats vidéo depuis ce navigateur.',
+		run: 'Lancer le test',
+		reached: 'Le port vidéo répond',
+		unreached: (origin) => `Le port vidéo ne répond pas à l’adresse ${origin}`,
+		mixed: 'Cette page est en HTTPS, mais pas les vidéos : les navigateurs les bloquent. Configurez un certificat pour le port vidéo.',
+		blocked: 'Vérifiez que ce port est ouvert, redirigé vers ce serveur et qu’aucun proxy ne le masque.',
+		plays: (format) => `${format} : lisible dans ce navigateur`,
+		cannot: (format) => `${format} : non lisible dans ce navigateur`,
+		avoid: 'Activez « H.264 uniquement » dans les réglages d’enregistrement pour que les prochains streams soient lisibles ici.',
+	},
 	settings: {
+		updates: 'Signaler les nouvelles versions',
+		updatesHint: 'Interroge GitHub une fois par jour. Rien n’est installé.',
 		name: 'Nom du serveur',
 		nameHint: 'Visible dans l’onglet du navigateur et le menu du compte.',
 		captures: 'Nouveaux enregistrements',
@@ -728,6 +743,7 @@ export const fr: Messages = {
 
 		title: 'Journaux',
 		alerts: 'Alertes',
+		whatsNew: 'Voir les nouveautés',
 		noAlerts: 'Aucune alerte en cours',
 		pausedWaiting: (n) => (n <= 1 ? 'En pause · 1 nouvelle ligne' : `En pause · ${n} nouvelles lignes`),
 		dismiss: 'Clôturer',
@@ -773,6 +789,7 @@ export const fr: Messages = {
 		weak_password: 'Au moins 8 caractères',
 	},
 	alerts: {
+		update: (version) => `Vixion ${version} est disponible`,
 		diskLow: (free) => `Plus que ${free} libres pour les enregistrements`,
 		diskFull: (login) => `Disque plein : enregistrement de ${login} arrêté`,
 		twitchToken: 'Jeton Twitch refusé : enregistrement sans, pubs comprises. Mettez à jour VIXION_TWITCH_TOKEN',

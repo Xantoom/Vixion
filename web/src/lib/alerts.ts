@@ -26,6 +26,7 @@ export function alertText(alert: Alert, t: Messages): { title: string; detail: s
 		const who = / of (\S+) stopped/.exec(alert.message)?.[1];
 		return { title: who ? a.diskFull(who) : alert.message, detail: null };
 	}
+	if (kind.startsWith('update:')) return { title: a.update(login), detail: null };
 	if (kind === 'twitch_token') return { title: a.twitchToken, detail: null };
 	if (kind === 'twitch_integrity') return { title: a.twitchIntegrity, detail: null };
 	if (kind.startsWith('write:')) return { title: a.recordingFailed(login), detail: detail(alert.message) };

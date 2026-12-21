@@ -23,6 +23,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
   to expire.
 - Deleted recordings stay in a trash for 24 hours, where they can be restored or deleted for good. The trash is emptied
   first when space runs out. Automatic expiry still deletes directly.
+- A playback check in the server settings tells whether the browser reaches the video port and which formats it plays.
+- Administrators are told once about each new version of Vixion. This asks GitHub once a day and can be turned off.
 - Press a name in the chat to find everything that person said, and bookmark a moment from a message, which becomes its
   note.
 - Chat options: text size, and hiding known bots, !commands or chosen accounts.

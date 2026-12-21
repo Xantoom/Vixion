@@ -147,7 +147,9 @@ automatically, every 30 seconds with a few channels and less often with hundreds
   even before they expire. With cleanup disabled, insufficient space blocks new starts. The preview never deletes files.
 - **Server** lets you name the instance and set the lifetime of new sign-ins (30 days by default).
   Current sessions keep their expiration dates. Network listeners, certificates and folders reflect startup
-  configuration. Change those in the deployment and restart Vixion.
+  configuration. Change those in the deployment and restart Vixion. *Playback check* tests, from the browser you use,
+  whether the video port answers and which formats play. Vixion asks GitHub once a day whether a new version is out and
+  tells administrators once; it installs nothing, and a switch here turns that off.
 - **Alerts** sets the webhook destination and severity threshold.
 
 ## Video from the internet
@@ -226,6 +228,7 @@ Recordings in progress close cleanly and continue as a new part once the contain
 
 ## Troubleshooting
 
+- **A video doesn’t start**: run *Administration → Settings → Server → Playback check* from the device concerned.
 - **Logs**: `docker logs -f vixion`, or *Administration → Logs* in the interface. Search the latest 2,000 lines in
   memory, open alerts and the last 200 closed alerts. The log icon beside an alert shows available lines within
   five minutes of it. Closing an alert affects everyone. Clearing the console only affects the current tab.

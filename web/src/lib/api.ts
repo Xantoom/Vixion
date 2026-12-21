@@ -313,6 +313,7 @@ export interface Settings {
 	notify_start: boolean;
 	notify_end: boolean;
 	notify_expiring: boolean;
+	check_updates: boolean;
 	/** Where the Twitch token comes from; it is set in the configuration, never from the interface. */
 	twitch_token_source: 'config' | 'stored' | null;
 }
@@ -335,6 +336,8 @@ export interface SettingsResponse {
 		http: string;
 		video: string;
 		public_port: number;
+		/** Where this browser is sent for the videos. */
+		playback: string;
 		media_host: string;
 		origin: string | null;
 		tls: 'acme' | 'files' | 'off';

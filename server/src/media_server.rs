@@ -156,7 +156,16 @@ pub fn router() -> Router<AppState> {
         .compress_when(DefaultPredicate::new().and(NotForContentType::new("video/mp4")));
     Router::new()
         .route("/media/{id}/{user}/{expires}/{signature}/{name}", get(serve).head(serve).options(preflight))
+        .route("/media/check", get(check))
         .layer(compress)
+}
+
+/// Answers whoever asks whether this port can be reached: the interface's playback check.
+async fn check() -> Response {
+    let mut response = "vixion".into_response();
+    cors(response.headers_mut());
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 fn cors(headers: &mut HeaderMap) {

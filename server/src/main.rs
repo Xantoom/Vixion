@@ -20,6 +20,7 @@ mod statistics;
 mod system;
 mod tls;
 mod twitch;
+mod updates;
 mod upnp;
 mod web;
 
@@ -306,7 +307,7 @@ async fn start(config: Config, logs: logs::LogBuffer) -> Result<(), Box<dyn std:
         .connect_timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
-    let alerts = alerts::Alerts::new(db.clone(), settings.clone(), webhooks);
+    let alerts = alerts::Alerts::new(db.clone(), settings.clone(), webhooks.clone());
     let app: AppState = Arc::new(App {
         twitch: twitch::api::TwitchApi::new(http.clone()),
         chat_assets: twitch::emotes::ChatAssetCache::default(),
@@ -334,6 +335,7 @@ async fn start(config: Config, logs: logs::LogBuffer) -> Result<(), Box<dyn std:
 
     // Retention starts from there, once the recordings are in order.
     tokio::spawn(recorder::run(app.clone()));
+    tokio::spawn(updates::run(app.clone(), webhooks));
 
     let main_router = Router::new()
         .nest("/api", api::router())

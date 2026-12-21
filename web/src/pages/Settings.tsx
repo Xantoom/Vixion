@@ -18,6 +18,7 @@ import { type Folder, type Settings, type SettingsResponse, type StoragePreview,
 import { formatBytes, formatNumber } from '@/lib/format';
 import { useCan, useMe } from '@/lib/session';
 import { GIB, needsReview, storageImpact, storageQuery } from '@/lib/storagePolicy';
+import { PlaybackCheck } from '@/ui/PlaybackCheck';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { LoadFailure } from '@/ui/States';
@@ -666,7 +667,19 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 						</span>
 					)}
 				</SettingRow>
+				<SettingRow label={s.updates} description={s.updatesHint}>
+					{(control) => (
+						<Switch
+							{...control}
+							checked={draft.check_updates}
+							onChange={(check_updates) => {
+								set({ check_updates });
+							}}
+						/>
+					)}
+				</SettingRow>
 			</SettingsList>
+			<PlaybackCheck origin={server.playback} />
 
 			<section className="flex flex-col gap-3">
 				<h2 className="text-md">{s.network}</h2>
