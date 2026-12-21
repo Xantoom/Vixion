@@ -70,8 +70,10 @@ fn summary(conn: &Connection, dir: &str) -> AppResult<Option<String>> {
         .optional()?;
     let Some((title, duration, bytes, parts, chatters, viewers)) = row else { return Ok(None) };
     let minutes = duration / 60_000;
-    let mut facts =
-        vec![format!("{} h {:02} min", minutes / 60, minutes % 60), format!("{:.1} GB", bytes as f64 / 1e9)];
+    // A short broadcast would read "0.0 GB".
+    let size =
+        if bytes < 100_000_000 { format!("{} MB", bytes / 1_000_000) } else { format!("{:.1} GB", bytes as f64 / 1e9) };
+    let mut facts = vec![format!("{} h {:02} min", minutes / 60, minutes % 60), size];
     // Each part counts its own: people in two of them would count twice in a sum.
     if let Some(chatters) = chatters.filter(|&count| count > 0 && parts == 1) {
         facts.push(format!("{chatters} people in chat"));
@@ -166,6 +168,8 @@ mod tests {
             summary(&conn, "new").unwrap().unwrap(),
             "New\n3 h 12 min, 8.2 GB, 12 people in chat, 90 viewers at the peak"
         );
+        conn.execute("UPDATE streams SET size_bytes = 8240000, chatters = NULL WHERE id = 2", []).unwrap();
+        assert_eq!(summary(&conn, "new").unwrap().unwrap(), "New\n3 h 12 min, 8 MB, 90 viewers at the peak");
         assert_eq!(summary(&conn, "gone").unwrap(), None);
     }
 }
