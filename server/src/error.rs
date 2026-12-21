@@ -84,7 +84,7 @@ impl From<rusqlite::Error> for AppError {
         match error {
             rusqlite::Error::QueryReturnedNoRows => Self::not_found().with_source(error),
             rusqlite::Error::SqliteFailure(ref inner, _)
-                if inner.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
+                if inner.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
             {
                 Self::conflict("exists", "already exists").with_source(error)
             }

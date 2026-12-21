@@ -54,7 +54,7 @@ fn certified_key(chain_pem: &[u8], key_pem: &[u8]) -> Result<CertifiedKey, Strin
     use rustls::pki_types::{CertificateDer, PrivateKeyDer};
     let chain = CertificateDer::pem_slice_iter(chain_pem).collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     let key = PrivateKeyDer::from_pem_slice(key_pem).map_err(|e| e.to_string())?;
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
     CertifiedKey::from_der(chain, key, &provider).map_err(|e| e.to_string())
 }
 
@@ -86,7 +86,12 @@ impl axum::serve::Listener for TlsListener {
 pub async fn listen(addr: SocketAddr, slot: Arc<CertSlot>) -> std::io::Result<TlsListener> {
     let listener = TcpListener::bind(addr).await?;
     let local = listener.local_addr()?;
-    let mut config = rustls::ServerConfig::builder().with_no_client_auth().with_cert_resolver(slot);
+    let mut config =
+        rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(std::io::Error::other)?
+            .with_no_client_auth()
+            .with_cert_resolver(slot);
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     let acceptor = TlsAcceptor::from(Arc::new(config));
     let (sender, connections) = mpsc::channel(64);

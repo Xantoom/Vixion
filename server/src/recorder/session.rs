@@ -873,7 +873,8 @@ impl Session<'_> {
                     );
                     match inserted {
                         Err(rusqlite::Error::SqliteFailure(error, _))
-                            if error.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY && tries < 5 =>
+                            if error.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+                                && tries < 5 =>
                         {
                             tries += 1;
                         }

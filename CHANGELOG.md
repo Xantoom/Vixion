@@ -102,6 +102,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
+- The built-in HTTPS port accepts post-quantum key exchange (X25519MLKEM768), and TLS now relies on AWS-LC instead of
+  ring.
+
 - Desktop library filters stay in reach while scrolling, and links preserve the selected view.
   Wide screens show recordings, rankings, settings and the alert and log panels side by side.
   Playback controls stay near the picture on ultrawide screens, with a choice of chat widths
