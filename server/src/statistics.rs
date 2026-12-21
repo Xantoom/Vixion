@@ -45,7 +45,6 @@ pub fn watch(conn: &Connection, user: i64, stream: i64, ms: i64, now: i64) -> Ap
 struct Sample {
     now: i64,
     free: Option<u64>,
-    memory: u64,
     recordings: usize,
     received: u64,
     served: u64,
@@ -59,12 +58,11 @@ fn sql_size(value: u64) -> i64 {
 fn store(conn: &Connection, s: &Sample) -> AppResult<()> {
     let day = s.now / DAY;
     conn.execute(
-        "INSERT INTO server_days(day,sampled_at,free_bytes,peak_memory,peak_recordings,peak_viewers,
+        "INSERT INTO server_days(day,sampled_at,free_bytes,peak_recordings,peak_viewers,
              received,served,receive_rate,serve_rate)
-         VALUES(?1,?2,?3,?4,?5,(SELECT COUNT(DISTINCT user_id) FROM viewing_days WHERE last_at > ?2-60000),
-             ?6,?7,?6/NULLIF(?8,0),?7/NULLIF(?8,0))
+         VALUES(?1,?2,?3,?4,(SELECT COUNT(DISTINCT user_id) FROM viewing_days WHERE last_at > ?2-60000),
+             ?5,?6,?5/NULLIF(?7,0),?6/NULLIF(?7,0))
          ON CONFLICT(day) DO UPDATE SET sampled_at=excluded.sampled_at, free_bytes=excluded.free_bytes,
-            peak_memory=MAX(peak_memory,excluded.peak_memory),
             peak_recordings=MAX(peak_recordings,excluded.peak_recordings),
             peak_viewers=MAX(peak_viewers,excluded.peak_viewers),
             received=received+excluded.received, served=served+excluded.served,
@@ -73,7 +71,6 @@ fn store(conn: &Connection, s: &Sample) -> AppResult<()> {
             day,
             s.now,
             s.free.map(sql_size),
-            sql_size(s.memory),
             i64::try_from(s.recordings).unwrap_or(i64::MAX),
             sql_size(s.received),
             sql_size(s.served),
@@ -90,7 +87,6 @@ pub async fn sample(app: &AppState, elapsed: Duration) -> AppResult<()> {
     let sample = Sample {
         now: now_ms(),
         free: system::disk_space(&app.config.streams_dir()).map(|disk| disk.free),
-        memory: system::memory().process,
         recordings: app.recorder.live().len(),
         received: RECEIVED.swap(0, Ordering::Relaxed),
         served: SERVED.swap(0, Ordering::Relaxed),
@@ -175,15 +171,16 @@ fn report(conn: &Connection, viewer: i64, admin: bool, days: i64, now: i64) -> A
         |r| Ok(json!({"opened":r.get::<_,i64>(0)?,"finished":r.get::<_,i64>(1)?})),
     )?;
     let mut statement = conn.prepare_cached(
-        "SELECT day,sampled_at,free_bytes,peak_memory,peak_recordings,peak_viewers,received,served,receive_rate,serve_rate
-         FROM server_days WHERE day BETWEEN ?1 AND ?2 ORDER BY day")?;
+        "SELECT day,sampled_at,free_bytes,peak_recordings,peak_viewers,received,served,receive_rate,serve_rate
+         FROM server_days WHERE day BETWEEN ?1 AND ?2 ORDER BY day",
+    )?;
     let server = statement
         .query_map([first, today], |r| {
             Ok(json!({
                 "day":r.get::<_,i64>(0)?, "at":r.get::<_,i64>(1)?, "free":r.get::<_,Option<i64>>(2)?,
-                "memory":r.get::<_,i64>(3)?, "recordings":r.get::<_,i64>(4)?, "viewers":r.get::<_,i64>(5)?,
-                "received":r.get::<_,i64>(6)?, "served":r.get::<_,i64>(7)?,
-                "receive_rate":r.get::<_,Option<i64>>(8)?, "serve_rate":r.get::<_,Option<i64>>(9)?
+                "recordings":r.get::<_,i64>(3)?, "viewers":r.get::<_,i64>(4)?,
+                "received":r.get::<_,i64>(5)?, "served":r.get::<_,i64>(6)?,
+                "receive_rate":r.get::<_,Option<i64>>(7)?, "serve_rate":r.get::<_,Option<i64>>(8)?
             }))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -242,10 +239,8 @@ mod tests {
         watch(&conn, 1, 1, 30000, 31000).unwrap();
         watch(&conn, 1, 1, 10000, 41000).unwrap();
         watch(&conn, 2, 1, 5000, 41000).unwrap();
-        let mut sample =
-            Sample { now: 50000, free: Some(800), memory: 120, recordings: 2, received: 600, served: 300, seconds: 60 };
+        let mut sample = Sample { now: 50000, free: Some(800), recordings: 2, received: 600, served: 300, seconds: 60 };
         store(&conn, &sample).unwrap();
-        sample.memory = 80;
         sample.free = Some(500);
         sample.now += 60000;
         store(&conn, &sample).unwrap();
@@ -255,7 +250,6 @@ mod tests {
         assert_eq!(data["channels"][0]["hour"], 0);
         assert_eq!(data["channels"][0]["failed"], 1);
         assert_eq!(data["channels"][0]["done"], 1);
-        assert_eq!(data["server"][0]["memory"], 120);
         assert_eq!(data["server"][0]["free"], 500);
         assert_eq!(data["server"][0]["viewers"], 2);
         assert_eq!(data["server"][0]["served"], 600);

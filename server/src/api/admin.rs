@@ -72,14 +72,11 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
         "duration_ms": totals.2,
         "recording": app.recorder.live().len(),
         "disk": disk,
-        "uptime_ms": now_ms() - app.started_at,
-        "memory": system::memory(),
         // Host paths are for those who manage the server.
         "folders": user.can("settings.manage").then(|| json!({
             "config": system::folder(&app.config.data_dir),
             "recordings": system::folder(&app.config.streams_dir()),
         })),
-        "version": env!("CARGO_PKG_VERSION"),
     })))
 }
 
@@ -99,7 +96,7 @@ pub async fn get_settings(State(app): State<AppState>, user: CurrentUser) -> App
         .and_then(|url| reqwest::Url::parse(url).ok())
         .map(|url| url.origin().ascii_serialization());
     Ok(Json(json!({ "settings": settings, "server":{
-        "version":env!("CARGO_PKG_VERSION"),"uptime_ms":now_ms()-app.started_at,"recording":app.recorder.live().len(),
+        "recording":app.recorder.live().len(),
         "http":config.http_addr.to_string(),"video":config.media_addr.to_string(),"public_port":config.video_public_port(),
         "media_host":config.media_domain,"origin":origin,"tls":tls,"ddns":config.ddns,"upnp":config.upnp,
         "trust_proxy":config.trust_proxy,"log_json":config.log_json,

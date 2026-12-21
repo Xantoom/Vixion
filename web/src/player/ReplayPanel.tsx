@@ -114,7 +114,7 @@ export function ReplayPanel({ id, duration, clock, data, hasChat, onSeek, onClip
 		setDraft({ id: 0, title: '', note: '', start_ms: at, end_ms: clip ? Math.min(duration, at + 30000) : null });
 	};
 	const counts = data.activity.data ?? [];
-	const highlights = peaks(counts);
+	const highlights = peaks(counts, duration);
 	return (
 		<>
 			<div className="@container border-b border-line">

@@ -6,7 +6,10 @@ test('clip times round trip across hours and preserve fractional seconds', () =>
 	expect(parseTime('1:02,5')).toBe(62500);
 	for (const invalid of ['', '-1', '1:60', '1:2:3:4', '1.5:2', '12:', '1e4']) expect(parseTime(invalid)).toBeNaN();
 });
-test('activity peaks are separated, ranked and limited', () => {
-	expect(peaks([0, 5, 4, 6, 0, 0, 4, 4, 0, 2, 0, 0, 3])).toEqual([3, 6, 12]);
-	expect(peaks([0, 0])).toEqual([]);
+test('activity peaks are separated, in order, and more numerous in long recordings', () => {
+	expect(peaks([0, 5, 4, 6, 0, 0, 4, 4, 0, 2, 0, 0, 3], 3_600_000)).toEqual([3, 6, 12]);
+	const busy = Array.from({ length: 90 }, (_, i) => (i % 3 === 1 ? i : 0));
+	expect(peaks(busy, 4 * 3_600_000)).toHaveLength(8);
+	expect(peaks(busy, 20 * 3_600_000)).toHaveLength(12);
+	expect(peaks([0, 0], 1000)).toEqual([]);
 });

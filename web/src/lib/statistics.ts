@@ -17,7 +17,6 @@ export interface ServerDay {
 	day: number;
 	at: number;
 	free: number | null;
-	memory: number;
 	recordings: number;
 	viewers: number;
 	received: number;

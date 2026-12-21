@@ -340,7 +340,6 @@ export const en = {
 		serverHint:
 			'One sample per minute. Traffic covers incoming Twitch segments and outgoing video files, including downloads.',
 		freeDisk: 'Free disk space',
-		peakMemory: 'Peak process memory',
 		peakRecordings: 'Peak simultaneous recordings',
 		peakViewers: 'Peak active viewers',
 		received: 'Video received',
@@ -373,8 +372,6 @@ export const en = {
 		free: 'Free',
 		perStreamer: 'By streamer',
 		unmapped: 'Not mounted: lost if the container is recreated',
-		memory: 'Server memory',
-		memoryContainer: (container: string, cache: string) => `Container: ${container}, ${cache} of it disk cache`,
 	},
 	settings: {
 		name: 'Server name',
@@ -438,8 +435,6 @@ export const en = {
 		endpoint: 'Notification delivery',
 
 		server: 'Server',
-		version: 'Version',
-		uptime: 'Running for',
 		configFolder: 'Configuration folder',
 		recordingsFolder: 'Recordings folder',
 		onHost: 'on the host',

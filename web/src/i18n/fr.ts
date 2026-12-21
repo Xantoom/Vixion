@@ -342,7 +342,6 @@ export const fr: Messages = {
 		serverHint:
 			'Un relevé par minute. Le trafic comprend les segments reçus de Twitch et les vidéos servies, téléchargements inclus.',
 		freeDisk: 'Espace libre',
-		peakMemory: 'Pic de mémoire du processus',
 		peakRecordings: 'Pic de captures simultanées',
 		peakViewers: 'Pic de spectateurs actifs',
 		received: 'Vidéo reçue',
@@ -376,8 +375,6 @@ export const fr: Messages = {
 		free: 'Libre',
 		perStreamer: 'Par streamer',
 		unmapped: 'Non monté : perdu si le conteneur est recréé',
-		memory: 'Mémoire du serveur',
-		memoryContainer: (container, cache) => `Conteneur : ${container}, dont ${cache} de cache disque`,
 	},
 	settings: {
 		name: 'Nom du serveur',
@@ -443,8 +440,6 @@ export const fr: Messages = {
 		endpoint: 'Envoi des notifications',
 
 		server: 'Serveur',
-		version: 'Version',
-		uptime: 'En marche depuis',
 		configFolder: 'Dossier de configuration',
 		recordingsFolder: 'Dossier des streams',
 		onHost: 'sur l’hôte',

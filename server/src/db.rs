@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/007_moments.sql"),
     include_str!("../migrations/008_statistics.sql"),
     include_str!("../migrations/009_access.sql"),
+    include_str!("../migrations/010_no_memory_samples.sql"),
 ];
 
 const READERS: usize = 3;
@@ -44,7 +45,18 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
          PRAGMA busy_timeout = 5000;
          PRAGMA temp_store = MEMORY;
          PRAGMA cache_size = -2000;",
-    )
+    )?;
+    add_functions(conn)
+}
+
+/// `fold(text)`: lower case for every script. SQLite's own `lower` only knows ASCII, so a search
+/// for "été" would miss "ÉTÉ". NULL stays NULL.
+pub(crate) fn add_functions(conn: &Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC | FunctionFlags::SQLITE_INNOCUOUS;
+    conn.create_scalar_function("fold", 1, flags, |context| {
+        Ok(context.get::<Option<String>>(0)?.map(|text| text.to_lowercase()))
+    })
 }
 
 impl Db {

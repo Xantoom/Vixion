@@ -58,7 +58,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Choose which alerts appear in Vixion, enable in-app messages or mute them for an hour on this browser.
   Server notifications can send only errors or pause delivery while keeping the webhook URL.
 - Explore 7, 30 or 90 days of daily charts for each channel, account and server. Compare recording quality, chat
-  activity, active playback time, disk space, process memory and video traffic. Only administrators can view
+  activity, active playback time, disk space and video traffic. Only administrators can view
   another account’s playback statistics.
 
 - Search a recording’s chat by text, emote name or @username and jump to a result. The timeline shows chat activity,

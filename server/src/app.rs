@@ -29,7 +29,6 @@ pub struct App {
     /// Asked for when creating the first account, so that only whoever reads the server's log
     /// can claim a new install. None once an account exists.
     pub setup_code: std::sync::Mutex<Option<String>>,
-    pub started_at: i64,
 }
 
 pub type AppState = Arc<App>;

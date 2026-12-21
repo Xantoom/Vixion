@@ -15,7 +15,7 @@ import {
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Folder, type Settings, type SettingsResponse, type StoragePreview, api } from '@/lib/api';
-import { formatDuration, formatBytes, formatNumber } from '@/lib/format';
+import { formatBytes, formatNumber } from '@/lib/format';
 import { useCan, useMe } from '@/lib/session';
 import { GIB, needsReview, storageImpact, storageQuery } from '@/lib/storagePolicy';
 import { RetentionMenu } from '@/ui/Retention';
@@ -633,8 +633,6 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 				</SettingRow>
 			</SettingsList>
 			<SettingsList title={s.server} level={2}>
-				<SettingRow label={s.version}>{() => <span>{server.version}</span>}</SettingRow>
-				<SettingRow label={s.uptime}>{() => <span>{formatDuration(server.uptime_ms)}</span>}</SettingRow>
 				<SettingRow
 					label={t.settings.token}
 					description={

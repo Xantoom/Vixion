@@ -70,14 +70,13 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
         "SELECT {SUMMARY_COLUMNS}, st.login, st.display_name
          FROM {from} JOIN streamers st ON s.streamer_id = st.id
          WHERE s.status != 'recording' AND {condition}
-           AND (?1 = '' OR instr(lower(s.title), ?1) OR instr(lower(s.game), ?1)
-                OR instr(lower(st.login), ?1) OR instr(lower(st.display_name), ?1))
+           AND (?1 = '' OR instr(fold(s.title), ?1) OR instr(fold(s.game), ?1)
+                OR instr(fold(st.login), ?1) OR instr(fold(st.display_name), ?1))
          ORDER BY {order} DESC, s.part DESC, s.id DESC LIMIT ?3 OFFSET ?4"
     ))?;
-    let rows = statement
-        .query_map(params![filter.q.trim().to_ascii_lowercase(), user, limit + 1, filter.offset], |row| {
-            Ok(Item { stream: summary_from_row(row)?, login: row.get(22)?, name: row.get(23)? })
-        })?;
+    let rows = statement.query_map(params![filter.q.trim().to_lowercase(), user, limit + 1, filter.offset], |row| {
+        Ok(Item { stream: summary_from_row(row)?, login: row.get(22)?, name: row.get(23)? })
+    })?;
     let mut items = rows.collect::<Result<Vec<_>, _>>()?;
     let more = items.len() > usize::from(limit);
     items.truncate(usize::from(limit));
@@ -175,6 +174,7 @@ mod tests {
     fn lists_are_private_and_follow_the_recording() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        crate::db::add_functions(&conn).unwrap();
         crate::db::migrate(&conn).unwrap();
         conn.execute_batch(
             "INSERT INTO roles(id,name,created_at) VALUES(1,'user',0);
@@ -209,6 +209,9 @@ mod tests {
         let filter = Filter { q: "ALICE".into(), limit: Some(1), ..Filter::default() };
         assert!(page(&conn, 1, &filter).unwrap().more);
         assert!(!page(&conn, 1, &Filter { offset: 1, ..filter }).unwrap().more);
+        conn.execute("UPDATE streams SET title='UN ÉTÉ À PARIS' WHERE id=3", []).unwrap();
+        let found = page(&conn, 1, &Filter { q: "Été à".into(), ..Filter::default() }).unwrap();
+        assert_eq!(found.items.len(), 1);
         conn.execute("DELETE FROM streams WHERE id=1", []).unwrap();
         assert_eq!(count(1, View::Favorites), 0);
     }

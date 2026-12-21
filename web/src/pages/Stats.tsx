@@ -441,7 +441,7 @@ function Server({ history: h, days, data, selection }: Report) {
 	const latest = h.server.at(-1);
 	const metric = (
 		label: string,
-		key: 'free' | 'memory' | 'recordings' | 'viewers' | 'received' | 'served',
+		key: 'free' | 'recordings' | 'viewers' | 'received' | 'served',
 		format: Formatter = formatBytes,
 	) => {
 		const values = daily(h.server, days, h.today, (r) => r[key], Infinity);
@@ -459,7 +459,6 @@ function Server({ history: h, days, data, selection }: Report) {
 		metric(t.served, 'served'),
 		metric(t.received, 'received'),
 		metric(t.freeDisk, 'free'),
-		metric(t.peakMemory, 'memory'),
 		metric(t.peakRecordings, 'recordings', formatNumber),
 		metric(t.peakViewers, 'viewers', formatNumber),
 		{
@@ -487,8 +486,6 @@ function Server({ history: h, days, data, selection }: Report) {
 						[t.recording, formatNumber(data.recording)],
 						[t.incoming, rate('receive_rate')],
 						[t.outgoing, rate('serve_rate')],
-						[tr.settings.uptime, duration(data.uptime_ms)],
-						[tr.settings.version, data.version],
 					]}
 				/>
 				<Storage data={data} />
@@ -498,9 +495,7 @@ function Server({ history: h, days, data, selection }: Report) {
 }
 function Storage({ data }: { data: Stats }) {
 	const t = useT();
-	const { disk, memory } = data;
-	// What `docker stats` shows: the container, its recently used disk cache included.
-	const container = memory.cgroup === null ? null : Math.max(0, memory.cgroup - (memory.cache_inactive ?? 0));
+	const { disk } = data;
 	const used = disk.total - disk.free;
 	const other = Math.max(0, used - data.bytes);
 	const share = (value: number) => (disk.total > 0 ? (value / disk.total) * 100 : 0);
@@ -556,12 +551,6 @@ function Storage({ data }: { data: Stats }) {
 					</div>
 				) : null}
 			</section>
-			<p className="text-sm text-fg-muted">
-				{t.stats.memory} · {formatBytes(memory.process)}{' '}
-				{container === null
-					? null
-					: t.stats.memoryContainer(formatBytes(container), formatBytes(memory.cache_active ?? 0))}
-			</p>
 			{/* Only when it matters: a folder outside any volume is lost with the container. */}
 			{unmapped.length > 0 ? (
 				<p className="bg-warn-soft text-warning text-sm flex items-start gap-3 rounded-md px-6 py-4">

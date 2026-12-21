@@ -26,15 +26,16 @@ export function parseTime(text: string) {
 	return Math.round(total * 1000);
 }
 
-/** Pick separated local peaks, not three adjacent buckets from a single reaction. */
-export function peaks(counts: number[]) {
+/** Separated local peaks in time order, not adjacent buckets from a single reaction: two an hour, from 3 to 12. */
+export function peaks(counts: number[], durationMs: number) {
+	const wanted = Math.min(12, Math.max(3, Math.round((durationMs / 3_600_000) * 2)));
 	const candidates = counts
 		.map((count, i) => ({ count, i }))
 		.filter(({ count, i }) => count > 0 && count > (counts[i - 1] ?? 0) && count >= (counts[i + 1] ?? 0));
 	const chosen: number[] = [];
 	for (const { i } of candidates.sort((a, b) => b.count - a.count)) {
 		if (chosen.every((index) => Math.abs(index - i) > 2)) chosen.push(i);
-		if (chosen.length === 3) break;
+		if (chosen.length === wanted) break;
 	}
-	return chosen;
+	return chosen.sort((a, b) => a - b);
 }

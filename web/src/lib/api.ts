@@ -255,16 +255,6 @@ export interface Stats {
 	disk: { total: number; free: number };
 	/** Only for those who manage the server. */
 	folders: { config: Folder; recordings: Folder } | null;
-	uptime_ms: number;
-	/** Bytes, as the kernel counts them; the cgroup's figures are null outside one. */
-	memory: {
-		process: number;
-		mapped: number;
-		cgroup: number | null;
-		cache_active: number | null;
-		cache_inactive: number | null;
-	};
-	version: string;
 }
 
 /** One of the server's folders, and where it comes from when Vixion runs in a container. */
@@ -308,8 +298,6 @@ export interface StoragePreview {
 
 export interface SettingsResponse {
 	server: {
-		version: string;
-		uptime_ms: number;
 		recording: number;
 		http: string;
 		video: string;

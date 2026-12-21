@@ -318,7 +318,6 @@ async fn start(config: Config, logs: logs::LogBuffer) -> Result<(), Box<dyn std:
         recorder: Recorder::new(),
         limiter: auth::LoginLimiter::new(),
         setup_code: std::sync::Mutex::new(None),
-        started_at: db::now_ms(),
         config,
     });
     tracing::info!(
