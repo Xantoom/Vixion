@@ -590,26 +590,9 @@ body:has(.studio) .x-toaster {
 	}
 	.tile {
 		position: relative;
-		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		gap: var(--x-space-2);
-		/* Under the pointer, the channel's colour spreads behind the whole tile. */
-		&::before {
-			content: '';
-			position: absolute;
-			inset: calc(-1 * var(--x-space-2));
-			z-index: -1;
-			border-radius: calc(var(--x-radius-md) + var(--x-space-2));
-			background: var(--channel-wash);
-			opacity: 0;
-			transition: opacity var(--x-duration-base) var(--x-ease-out);
-		}
-		@media (width < 40rem) {
-			&::before {
-				inset: calc(-1 * var(--x-space-1));
-			}
-		}
 	}
 	.tile-picture {
 		position: relative;
@@ -618,9 +601,13 @@ body:has(.studio) .x-toaster {
 		place-items: center;
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
-		border-radius: var(--x-radius-md);
-		background: var(--channel-wash);
-		color: var(--channel-ink);
+		border-radius: var(--x-radius-sm);
+		background: var(--x-surface);
+		color: var(--x-fg-muted);
+		&:focus-visible {
+			outline: var(--x-ring);
+			outline-offset: 3px;
+		}
 		& > img {
 			position: absolute;
 			inline-size: 100%;
@@ -628,18 +615,12 @@ body:has(.studio) .x-toaster {
 			object-fit: cover;
 		}
 	}
-	@media (hover: hover) {
-		.tile:hover::before {
-			opacity: 1;
-		}
-		@media (prefers-reduced-motion: no-preference) {
-			.tile-picture > img {
-				transition: scale var(--x-duration-slow) var(--x-ease-out);
-			}
-			.tile:hover .tile-picture > img {
-				scale: 1.03;
-			}
-		}
+	/* Under the pointer the title takes the accent, like every link. */
+	.tile-title {
+		transition: color var(--x-duration-base) var(--x-ease-out);
+	}
+	.tile:has(.tile-picture:hover, .tile-link:hover) .tile-title {
+		color: var(--x-accent);
 	}
 	.tile-mark {
 		position: absolute;
@@ -675,9 +656,9 @@ body:has(.studio) .x-toaster {
 		border-radius: 50%;
 		background: var(--on-dark-live);
 	}
-	/* Said in words on the leading picture only: repeated on each one, they hide what it shows. */
+	/* The green mark and its running time say it alone where there is no room. */
 	.tile-mark-words {
-		@container (width < 36rem) {
+		@container (width < 20rem) {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -686,6 +667,7 @@ body:has(.studio) .x-toaster {
 		}
 	}
 	.tile-words {
+		position: relative;
 		display: flex;
 		align-items: start;
 		gap: var(--x-space-3);
@@ -693,8 +675,6 @@ body:has(.studio) .x-toaster {
 		line-height: 1.4;
 	}
 	.tile-face {
-		box-shadow: 0 0 0 2px var(--channel-ink);
-		margin: 2px;
 		/* Two to a row, the words need the whole width. */
 		@media (width < 40rem) {
 			.tile:not([data-lead]) & {
@@ -733,7 +713,6 @@ body:has(.studio) .x-toaster {
 		white-space: nowrap;
 	}
 	.tile-name {
-		color: var(--channel-ink);
 		font-weight: var(--x-weight-medium);
 	}
 	.tile-note {
@@ -763,20 +742,15 @@ body:has(.studio) .x-toaster {
 			}
 		}
 	}
-	/* The whole tile opens the stream; the links in its words stay above. */
+	/* All the words open the stream; the links among them stay above. */
 	.tile-link {
 		position: absolute;
 		inset: 0;
-		z-index: 2;
-		border-radius: var(--x-radius-md);
-		&:focus-visible {
-			outline: var(--x-ring);
-			outline-offset: 3px;
-		}
+		z-index: 1;
 	}
 	.tile-inner {
 		position: relative;
-		z-index: 3;
+		z-index: 2;
 		border-radius: var(--x-radius-xs);
 		&:hover {
 			text-decoration: underline;
@@ -801,13 +775,15 @@ body:has(.studio) .x-toaster {
 		border-radius: var(--x-radius-md);
 		font-size: var(--x-text-sm);
 		line-height: 1.4;
-		transition: background-color var(--x-duration-base) var(--x-ease-out);
+		& .tile-name {
+			transition: color var(--x-duration-base) var(--x-ease-out);
+		}
 		&[data-off] > :first-child {
 			opacity: 0.7;
 			filter: grayscale(1);
 		}
-		&:hover {
-			background: var(--channel-wash);
+		&:hover .tile-name {
+			color: var(--x-accent);
 		}
 	}
 }
@@ -816,7 +792,7 @@ body:has(.studio) .x-toaster {
 .x-tooltip {
 	padding: var(--x-space-2) var(--x-space-3);
 	border: 1px solid var(--x-line);
-	border-radius: var(--x-radius-md);
+	border-radius: var(--x-radius-sm);
 	background: var(--x-raised);
 	color: var(--x-fg);
 	font-weight: var(--x-weight-medium);
@@ -843,7 +819,7 @@ body:has(.studio) .x-toaster {
 		inline-size: 100%;
 		block-size: auto;
 		margin-block-end: var(--x-space-2);
-		border-radius: var(--x-radius-sm);
+		border-radius: var(--x-radius-xs);
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		translate: 0 var(--x-space-1);

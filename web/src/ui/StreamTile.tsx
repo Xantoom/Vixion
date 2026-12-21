@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { type CSSProperties, type ReactNode, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useT } from '@/i18n';
 import { shortTitle, titleParts } from '@/lib/streamTitle';
 import { boxArt } from '@/lib/twitch';
@@ -10,19 +10,6 @@ export interface TileChannel {
 	login: string;
 	name: string;
 	avatar: string | null;
-	/** Chosen on Twitch, `#RRGGBB`. */
-	color: string | null;
-}
-
-/**
- * A channel's own colour for the `tinted` class (theme.css), which keeps it readable in both themes. A channel
- * that chose none always gets the same hue, drawn from its login.
- */
-export function channelTint({ login, color }: Pick<TileChannel, 'login' | 'color'>): CSSProperties {
-	if (color) return { '--channel': color } as CSSProperties;
-	let hue = 0;
-	for (const letter of login) hue = (hue * 31 + letter.charCodeAt(0)) % 360;
-	return { '--channel-hue': hue } as CSSProperties;
 }
 
 /**
@@ -62,37 +49,47 @@ export function StreamTile({
 	const [failed, setFailed] = useState<string | null>(null);
 	const label = title || (recording ? t.stream.untitled : channel.name);
 	const cover = game ? (gameArt ?? boxArt(game, 144)) : undefined;
-	const open = { className: 'tile-link', 'aria-label': label };
+	const open = (props: { className: string; 'aria-hidden'?: true; tabIndex?: number }, children?: ReactNode) =>
+		recording ? (
+			<Link to="/$login/$id" params={{ login: channel.login, id: String(recording) }} {...props}>
+				{children}
+			</Link>
+		) : (
+			<Link to="/$login" params={{ login: channel.login }} {...props}>
+				{children}
+			</Link>
+		);
 	return (
-		<article className="tile tinted" data-lead={lead ? '' : undefined} style={channelTint(channel)}>
-			<div className="tile-picture">
-				{src && failed !== src ? (
-					<img
-						src={src}
-						alt=""
-						width={640}
-						height={360}
-						loading={eager ? 'eager' : 'lazy'}
-						fetchPriority={lead ? 'high' : 'auto'}
-						referrerPolicy="no-referrer"
-						onError={() => {
-							setFailed(src);
-						}}
-					/>
-				) : (
-					fallback
-				)}
-				{marks}
-			</div>
+		<article className="tile" data-lead={lead ? '' : undefined}>
+			{open(
+				{ className: 'tile-picture' },
+				<>
+					<span className="sr-only">{label} </span>
+					{src && failed !== src ? (
+						<img
+							src={src}
+							alt=""
+							width={640}
+							height={360}
+							loading={eager ? 'eager' : 'lazy'}
+							fetchPriority={lead ? 'high' : 'auto'}
+							referrerPolicy="no-referrer"
+							onError={() => {
+								setFailed(src);
+							}}
+						/>
+					) : (
+						fallback
+					)}
+					{marks}
+				</>,
+			)}
 			<div className="tile-words">
 				<Avatar src={channel.avatar} name={channel.name} size={lead ? 48 : 36} className="tile-face" />
 				<div className="tile-text">
 					<h3 className="tile-title">
-						{recording ? (
-							<Link to="/$login/$id" params={{ login: channel.login, id: String(recording) }} {...open} />
-						) : (
-							<Link to="/$login" params={{ login: channel.login }} {...open} />
-						)}
+						{/* The words open the same page, for the mouse only: the picture is the link one tabs to. */}
+						{open({ className: 'tile-link', 'aria-hidden': true, tabIndex: -1 })}
 						{titleParts(shortTitle(label)).map((part) =>
 							part.login ? (
 								<Link
@@ -134,10 +131,20 @@ export function StreamTile({
 	);
 }
 
-/** A mark on a picture's lower corner: white on black, readable over any frame. */
-export function TileMark({ end = false, children }: { end?: boolean; children: ReactNode }) {
+/** A mark on a picture's lower corner: white on black, readable over any frame. Its tooltip says what it means. */
+export function TileMark({
+	end = false,
+	tip,
+	detail,
+	children,
+}: {
+	end?: boolean;
+	tip: string;
+	detail?: string | undefined;
+	children: ReactNode;
+}) {
 	return (
-		<span className="tile-mark" data-end={end ? '' : undefined}>
+		<span className="tile-mark" data-end={end ? '' : undefined} data-tip={tip} data-tip-sub={detail}>
 			{children}
 		</span>
 	);

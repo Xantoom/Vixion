@@ -113,8 +113,6 @@ export interface Streamer {
 	display_name: string;
 	avatar_url: string | null;
 	banner_url: string | null;
-	/** Its own colour on Twitch, `#RRGGBB`. */
-	color: string | null;
 	/** The newest recording with a picture, for the cover. */
 	cover_stream_id: number | null;
 	monitored: boolean;

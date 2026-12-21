@@ -13,7 +13,7 @@ import { CaptureMark } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, LoadFailure } from '@/ui/States';
-import { channelTint, StreamTile, TileMark } from '@/ui/StreamTile';
+import { StreamTile, TileMark } from '@/ui/StreamTile';
 import { focusChannelSearch } from './ChannelSearch';
 import { HomeRecordings } from './Library';
 
@@ -117,12 +117,7 @@ const LiveTile = memo(function LiveTile({
 		<StreamTile
 			lead={lead}
 			eager={eager}
-			channel={{
-				login: streamer.login,
-				name: streamer.display_name,
-				avatar: streamer.avatar_url,
-				color: streamer.color,
-			}}
+			channel={{ login: streamer.login, name: streamer.display_name, avatar: streamer.avatar_url }}
 			title={live?.title ?? ''}
 			game={live?.game ?? null}
 			gameArt={live?.game_art_url ?? null}
@@ -135,7 +130,10 @@ const LiveTile = memo(function LiveTile({
 			marks={
 				<>
 					{live ? (
-						<TileMark>
+						<TileMark
+							tip={t.streamers.liveSince(formatRelative(live.since))}
+							detail={live.viewers == null ? undefined : t.channel.viewers(formatNumber(live.viewers))}
+						>
 							<span className="tile-live" aria-hidden />
 							<span className="sr-only">{t.streamers.live} </span>
 							{live.viewers != null ? (
@@ -160,18 +158,24 @@ function OfflineFace({ streamer }: { streamer: Streamer }) {
 		<Link
 			to="/$login"
 			params={{ login: streamer.login }}
-			className="face tinted"
-			style={channelTint(streamer)}
+			className="face"
 			data-off={streamer.monitored ? undefined : ''}
+			data-tip={streamer.monitored ? t.streamers.monitoredTip : t.streamers.offTip}
+			data-tip-sub={
+				streamer.last_stream_at ? t.channel.lastLive(formatRelative(streamer.last_stream_at)) : undefined
+			}
 		>
 			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={64} />
 			<span className="flex max-w-full flex-col text-center">
 				<span className="tile-name">{streamer.display_name}</span>
-				{streamer.last_stream_at ? (
-					<span className="tile-note">{formatRelative(streamer.last_stream_at)}</span>
-				) : null}
+				<span className="tile-note">
+					{streamer.monitored
+						? streamer.last_stream_at
+							? formatRelative(streamer.last_stream_at)
+							: t.channel.notWatched
+						: t.streamers.off}
+				</span>
 			</span>
-			{streamer.monitored ? null : <span className="sr-only">{t.streamers.disabled}</span>}
 		</Link>
 	);
 }

@@ -1,4 +1,6 @@
 :root {
+	/* Tighter corners than the design system's: 4 px on what is pressed, 6 on blocks, 8 on windows. */
+	--x-radius: 0.5;
 	/* Keep the shared Catppuccin page grounds. Lift cards and menus a step above panels. */
 	--x-surface: light-dark(#f5f6fa, #202235);
 	--x-raised: light-dark(#ffffff, #292c40);
@@ -58,14 +60,4 @@
 		--x-chosen-edge: var(--x-accent);
 		--x-ring: 3px solid var(--x-accent);
 	}
-}
-
-/* A channel's own colour, brought to a lightness that reads as text in either theme. */
-.tinted {
-	--channel: oklch(0.7 0.15 var(--channel-hue, 340));
-	--channel-ink: light-dark(
-		oklch(from var(--channel) 0.44 min(c, 0.17) h),
-		oklch(from var(--channel) 0.82 min(c, 0.15) h)
-	);
-	--channel-wash: color-mix(in oklab, var(--channel-ink) 16%, transparent);
 }

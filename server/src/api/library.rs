@@ -60,7 +60,6 @@ struct Item {
     login: String,
     name: String,
     avatar_url: Option<String>,
-    color: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -101,7 +100,7 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     let since = if filter.days == 0 { 0 } else { now - i64::from(filter.days) * 86_400_000 };
     let limit = filter.limit.unwrap_or(24).clamp(1, 48);
     let mut statement = conn.prepare_cached(&format!(
-        "SELECT {SUMMARY_COLUMNS}, st.login, st.display_name, st.avatar_url, st.color
+        "SELECT {SUMMARY_COLUMNS}, st.login, st.display_name, st.avatar_url
          FROM {from} JOIN streamers st ON s.streamer_id = st.id
          WHERE s.status != 'recording' AND {condition}
            AND (?1 = '' OR instr(fold(s.title), ?1) OR instr(fold(s.game), ?1)
@@ -123,13 +122,7 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
         now + EXPIRING_MS,
     ];
     let rows = statement.query_map(values, |row| {
-        Ok(Item {
-            stream: summary_from_row(row)?,
-            login: row.get(24)?,
-            name: row.get(25)?,
-            avatar_url: row.get(26)?,
-            color: row.get(27)?,
-        })
+        Ok(Item { stream: summary_from_row(row)?, login: row.get(24)?, name: row.get(25)?, avatar_url: row.get(26)? })
     })?;
     let mut items = rows.collect::<Result<Vec<_>, _>>()?;
     let more = items.len() > usize::from(limit);

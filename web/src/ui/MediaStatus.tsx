@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
-import { formatClock, formatDateTime } from '@/lib/format';
+import { formatBytes, formatClock, formatDateTime, formatQuality } from '@/lib/format';
 import { TileMark } from './StreamTile';
 
 export function LiveBadge() {
@@ -44,21 +44,28 @@ type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
 const captureState = ({ recording, stopped, monitored }: Captured) =>
 	recording?.state ?? (stopped ? 'stopped' : monitored ? 'paused' : 'disabled');
 
-/** On a live picture: how long it has been recorded, or a crossed-out camera when it isn't. */
+/** On a live picture: how long it has been recorded, or in words why it isn't. The tooltip explains it. */
 export function CaptureMark({ streamer }: { streamer: Captured }) {
 	const t = useT();
 	const state = captureState(streamer);
 	const { recording } = streamer;
-	const Icon = recording ? capture[state][0] : VideoOff;
-	const running = state === 'recording' && recording;
+	if (recording && state === 'recording') {
+		const quality = formatQuality(recording.height, recording.fps, recording.codec);
+		return (
+			<TileMark
+				end
+				tip={t.streamers.explain.recording}
+				detail={[quality, formatBytes(recording.bytes)].filter(Boolean).join(', ')}
+			>
+				<CircleDot aria-hidden data-tone="success" />
+				<span className="tile-mark-words">{t.streamers.recording} </span>
+				{formatClock(recording.duration_ms / 1000)}
+			</TileMark>
+		);
+	}
 	return (
-		<TileMark end>
-			<Icon aria-hidden data-tone={running ? 'success' : undefined} />
-			{/* In words where the picture is wide enough for them. */}
-			<span className={running ? 'sr-only' : 'tile-mark-words'}>
-				{recording ? t.streamers[state] : t.streamers.paused}{' '}
-			</span>
-			{running ? formatClock(recording.duration_ms / 1000) : null}
+		<TileMark end tip={t.streamers.explain[state]}>
+			{recording ? t.streamers[state] : t.streamers.paused}
 		</TileMark>
 	);
 }

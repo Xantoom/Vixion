@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDate, formatDateTime, formatRelative } from '@/lib/format';
+import { formatBytes, formatClock, formatDate, formatDateTime, formatDuration, formatRelative } from '@/lib/format';
 import { resumeAt, watched } from '@/lib/progress';
 import { useCan, useMe } from '@/lib/session';
 import { LibraryActions } from '@/ui/LibraryActions';
@@ -29,7 +29,7 @@ import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
 import { StreamTile, TileMark } from '@/ui/StreamTile';
 import { TrashActions } from '@/ui/TrashActions';
 
-type Item = StreamSummary & { login: string; name: string; avatar_url: string | null; color: string | null };
+type Item = StreamSummary & { login: string; name: string; avatar_url: string | null };
 interface Page {
 	items: Item[];
 	more: boolean;
@@ -200,7 +200,7 @@ export function HomeRecordings() {
 					<li key={item.id}>
 						<StreamTile
 							recording={item.id}
-							channel={{ login: item.login, name: item.name, avatar: item.avatar_url, color: item.color }}
+							channel={{ login: item.login, name: item.name, avatar: item.avatar_url }}
 							title={item.title}
 							game={item.game}
 							gameArt={item.game_art_url}
@@ -209,7 +209,17 @@ export function HomeRecordings() {
 							fallback={<Film size={24} />}
 							marks={
 								<>
-									<TileMark end>{formatClock(item.duration_ms / 1000)}</TileMark>
+									<TileMark
+										end
+										tip={t.library.length(formatDuration(item.duration_ms))}
+										detail={
+											resumeAt(item) > 0
+												? t.library.seenUntil(formatClock(resumeAt(item)))
+												: undefined
+										}
+									>
+										{formatClock(item.duration_ms / 1000)}
+									</TileMark>
 									<WatchProgress value={watched(item)} />
 								</>
 							}

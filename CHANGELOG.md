@@ -103,11 +103,12 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 ### Changed
 
 - The home page is built around pictures: one broadcast leads (recorded and most watched first), the others stand beside
-  it, then come the recordings to watch, begun ones first, and the offline channels. Each channel keeps its own Twitch
-  colour, categories show their cover, and a tile lights up in the channel's colour under the pointer.
+  it, then come the recordings to watch, begun ones first, and the offline channels. Categories show
+  their cover, and every mark on a picture says in its tooltip what it means.
 - Titles in lists lose chat commands, hashtags and emoji, and long ones keep their first sections. A `@name` in a title
   opens that channel.
 - Tooltips follow the theme and fade in and out.
+- Corners are tighter everywhere.
 
 - The built-in HTTPS port accepts post-quantum key exchange (X25519MLKEM768), and TLS now relies on AWS-LC instead of
   ring.

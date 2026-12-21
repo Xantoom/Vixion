@@ -25,8 +25,6 @@ pub struct Streamer {
     display_name: String,
     avatar_url: Option<String>,
     banner_url: Option<String>,
-    /// The channel's own colour, as `#RRGGBB`.
-    color: Option<String>,
     /// The newest recording with a picture, for the streamer's cover.
     cover_stream_id: Option<i64>,
     monitored: bool,
@@ -61,7 +59,7 @@ const STREAMER_QUERY: &str = "SELECT st.id, st.twitch_id, st.login, st.display_n
     COUNT(s.id), COALESCE(SUM(s.size_bytes), 0), COALESCE(SUM(s.duration_ms), 0), MAX(s.started_at),
     st.banner_url, st.live_viewers,
     (SELECT c.id FROM shown_streams c WHERE c.streamer_id = st.id AND c.has_thumbnail ORDER BY c.started_at DESC LIMIT 1),
-    st.stopped_stream_id IS NOT NULL, st.rules, st.color,
+    st.stopped_stream_id IS NOT NULL, st.rules,
     (SELECT art_url FROM categories WHERE name = st.live_game)
     FROM streamers st LEFT JOIN shown_streams s ON s.streamer_id = st.id";
 
@@ -74,7 +72,6 @@ fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
         display_name: row.get(3)?,
         avatar_url: row.get(4)?,
         banner_url: row.get(15)?,
-        color: row.get(20)?,
         cover_stream_id: row.get(17)?,
         monitored: row.get::<_, i64>(5)? != 0,
         retention_days: row.get(6)?,
@@ -82,7 +79,7 @@ fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
         live: live_since.map(|since| LiveInfo {
             title: row.get(7).ok().flatten(),
             game: row.get(8).ok().flatten(),
-            game_art_url: row.get(21).ok().flatten(),
+            game_art_url: row.get(20).ok().flatten(),
             viewers: row.get(16).ok().flatten(),
             since,
         }),
