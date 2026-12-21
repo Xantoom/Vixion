@@ -519,6 +519,8 @@ async fn update_streamer(app: &AppState, streamer_id: i64, channel: &Channel) {
         }),
         channel.banner_image_url.clone(),
         live.and_then(|stream| stream.viewers_count),
+        channel.color(),
+        live.and_then(|stream| stream.game.as_ref()?.art_url.clone()),
     );
     // Most rounds change nothing: the same values aren't written again.
     let fingerprint = {
@@ -535,7 +537,7 @@ async fn update_streamer(app: &AppState, streamer_id: i64, channel: &Channel) {
         .write(move |conn| {
             conn.execute(
                 "UPDATE streamers SET login = ?2, display_name = ?3, avatar_url = ?4, live_title = ?5, live_game = ?6,
-                 live_since = ?7, banner_url = ?8, live_viewers = ?9 WHERE id = ?1",
+                 live_since = ?7, banner_url = ?8, live_viewers = ?9, color = ?10 WHERE id = ?1",
                 rusqlite::params![
                     streamer_id,
                     values.0,
@@ -545,9 +547,17 @@ async fn update_streamer(app: &AppState, streamer_id: i64, channel: &Channel) {
                     values.4,
                     values.5,
                     values.6,
-                    values.7
+                    values.7,
+                    values.8
                 ],
             )?;
+            if let (Some(game), Some(art)) = (&values.4, &values.9) {
+                conn.execute(
+                    "INSERT INTO categories (name, art_url) VALUES (?1, ?2)
+                     ON CONFLICT (name) DO UPDATE SET art_url = excluded.art_url WHERE art_url != excluded.art_url",
+                    [game, art],
+                )?;
+            }
             Ok(())
         })
         .await;

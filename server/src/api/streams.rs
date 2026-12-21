@@ -30,6 +30,8 @@ pub struct StreamSummary {
     part: i64,
     title: String,
     game: Option<String>,
+    /// The category's cover, once seen on air.
+    game_art_url: Option<String>,
     status: String,
     started_at: i64,
     ended_at: Option<i64>,
@@ -61,7 +63,8 @@ pub const SUMMARY_COLUMNS: &str = "s.id, s.streamer_id, s.part, s.title, s.game,
     s.duration_ms, s.size_bytes, s.video_codec, s.width, s.height, s.fps, s.chat_messages, s.ads_skipped_ms,
     s.keep_forever, s.has_thumbnail,
     (SELECT COALESCE(st.retention_days, -1) FROM streamers st WHERE st.id = s.streamer_id),
-    COALESCE(l.favorite, 0), COALESCE(l.later, 0), l.position_ms, s.trashed_at";
+    COALESCE(l.favorite, 0), COALESCE(l.later, 0), l.position_ms, s.trashed_at,
+    (SELECT art_url FROM categories WHERE name = s.game)";
 
 pub const SUMMARY_FROM: &str = "shown_streams s LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2";
 pub const TRASH_FROM: &str = "(SELECT * FROM streams WHERE trashed_at IS NOT NULL) s
@@ -82,6 +85,7 @@ pub fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StreamSumma
         position_ms: row.get(21)?,
         title: row.get(3)?,
         game: row.get(4)?,
+        game_art_url: row.get(23)?,
         status: row.get(5)?,
         started_at,
         ended_at: row.get(7)?,

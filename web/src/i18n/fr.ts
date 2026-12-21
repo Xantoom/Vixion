@@ -89,6 +89,7 @@ export const fr: Messages = {
 		title: 'Bibliothèque',
 		all: 'Tous les streams',
 		resume: 'À reprendre',
+		toWatch: 'À regarder',
 		favorites: 'Favoris',
 		later: 'À voir plus tard',
 		history: 'Historique',

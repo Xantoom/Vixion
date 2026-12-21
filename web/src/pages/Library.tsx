@@ -16,7 +16,7 @@ import { useEffect, useState } from 'react';
 import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDate, formatDateTime } from '@/lib/format';
+import { formatBytes, formatClock, formatDate, formatDateTime, formatRelative } from '@/lib/format';
 import { resumeAt, watched } from '@/lib/progress';
 import { useCan, useMe } from '@/lib/session';
 import { LibraryActions } from '@/ui/LibraryActions';
@@ -26,10 +26,10 @@ import { usePageTitle } from '@/ui/pageNavigation';
 import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
-import { Tile, TileMark } from '@/ui/Tile';
+import { StreamTile, TileMark } from '@/ui/StreamTile';
 import { TrashActions } from '@/ui/TrashActions';
 
-type Item = StreamSummary & { login: string; name: string };
+type Item = StreamSummary & { login: string; name: string; avatar_url: string | null; color: string | null };
 interface Page {
 	items: Item[];
 	more: boolean;
@@ -167,31 +167,44 @@ function Row({
 	);
 }
 
-export function ContinueWatching() {
+/** The home page's recordings in one wall: those begun first, their progress on the picture, then the latest. */
+export function HomeRecordings() {
 	const t = useT();
 	const me = useMe();
-	const { data } = useQuery({
+	const resume = useQuery({
 		queryKey: ['library', me.id, 'home'],
-		queryFn: async () => api.get<Page>('/library?view=resume&limit=6'),
+		queryFn: async () => api.get<Page>('/library?view=resume&limit=4'),
 		staleTime: 0,
 	});
-	if (!data?.items.length) return null;
+	const latest = useQuery({
+		queryKey: ['library', me.id, 'home-latest'],
+		queryFn: async () => api.get<Page>('/library?limit=16'),
+		staleTime: 0,
+	});
+	// Both at once: a recording doesn't change places while they load.
+	if (resume.isPending || latest.isPending) return null;
+	const begun = resume.data?.items ?? [];
+	const others = (latest.data?.items ?? []).filter((item) => !begun.some(({ id }) => id === item.id));
+	const items = [...begun, ...others].slice(0, 12);
+	if (!items.length) return null;
 	return (
 		<section>
 			<h2 className="wall-title mb-3">
-				<Link
-					to="/-/library"
-					search={{ view: 'resume' }}
-					className="inline-flex items-center gap-1 rounded-sm hover:text-accent"
-				>
-					{t.library.resume}
+				<Link to="/-/library" className="inline-flex items-center gap-1 rounded-sm hover:text-accent">
+					{t.library.toWatch}
 					<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
 				</Link>
 			</h2>
 			<ul className="wall">
-				{data.items.map((item) => (
+				{items.map((item) => (
 					<li key={item.id}>
-						<Tile
+						<StreamTile
+							recording={item.id}
+							channel={{ login: item.login, name: item.name, avatar: item.avatar_url, color: item.color }}
+							title={item.title}
+							game={item.game}
+							gameArt={item.game_art_url}
+							note={formatRelative(item.started_at)}
 							src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
 							fallback={<Film size={24} />}
 							marks={
@@ -200,23 +213,7 @@ export function ContinueWatching() {
 									<WatchProgress value={watched(item)} />
 								</>
 							}
-						>
-							<div className="tile-words">
-								<div className="min-w-0">
-									<h3 className="tile-title font-medium">
-										<Link
-											className="tile-link"
-											to="/$login/$id"
-											params={{ login: item.login, id: String(item.id) }}
-											data-tip={item.title || t.stream.untitled}
-										>
-											{item.title || t.stream.untitled}
-										</Link>
-									</h3>
-									<p className="tile-note">{[item.name, item.game].filter(Boolean).join(' · ')}</p>
-								</div>
-							</div>
-						</Tile>
+						/>
 					</li>
 				))}
 			</ul>

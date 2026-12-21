@@ -93,6 +93,8 @@ pub struct LiveStream {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Game {
     pub name: String,
+    #[serde(default, rename = "boxArtURL")]
+    pub art_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -105,6 +107,9 @@ pub struct Channel {
     pub profile_image_url: Option<String>,
     #[serde(default, rename = "bannerImageURL")]
     pub banner_image_url: Option<String>,
+    /// `RRGGBB`, when the channel chose one.
+    #[serde(default)]
+    pub primary_color_hex: Option<String>,
     #[serde(default)]
     pub stream: Option<LiveStream>,
 }
@@ -114,10 +119,19 @@ impl Channel {
     pub fn live(&self) -> Option<&LiveStream> {
         self.stream.as_ref().filter(|stream| stream.kind.as_deref().is_none_or(|kind| kind == "live"))
     }
+
+    /// Its colour as `#RRGGBB`; anything else Twitch may send is left out, as pages put it in their styles.
+    pub fn color(&self) -> Option<String> {
+        self.primary_color_hex
+            .as_deref()
+            .filter(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .map(|hex| format!("#{hex}"))
+    }
 }
 
 const CHANNEL_FIELDS: &str = "id login displayName profileImageURL(width: 150) bannerImageURL \
-    stream { id title createdAt type viewersCount game { name } previewImageURL(width: 640, height: 360) }";
+    primaryColorHex stream { id title createdAt type viewersCount \
+    game { name boxArtURL(width: 144, height: 192) } previewImageURL(width: 640, height: 360) }";
 
 #[derive(Clone)]
 pub struct TwitchApi {

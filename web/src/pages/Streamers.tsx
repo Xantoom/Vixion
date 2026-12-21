@@ -9,13 +9,13 @@ import { compareNames, formatNumber, formatRelative, formatShort } from '@/lib/f
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
-import { CaptureMark, useCaptureSummary } from '@/ui/MediaStatus';
+import { CaptureMark } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, LoadFailure } from '@/ui/States';
-import { Tile, TileMark } from '@/ui/Tile';
+import { channelTint, StreamTile, TileMark } from '@/ui/StreamTile';
 import { focusChannelSearch } from './ChannelSearch';
-import { ContinueWatching } from './Library';
+import { HomeRecordings } from './Library';
 
 export function StreamersPage() {
 	const t = useT();
@@ -24,7 +24,10 @@ export function StreamersPage() {
 	const { data, dataUpdatedAt, isPending, error, refetch, isFetching } = useQuery(streamersQuery);
 	const [live, offline] = useMemo(() => {
 		const sorted = (data ?? []).toSorted((a, b) => compareNames(a.display_name, b.display_name));
-		return [sorted.filter((s) => s.live || s.recording), sorted.filter((s) => !s.live && !s.recording)] as const;
+		return [
+			sorted.filter((s) => s.live || s.recording).toSorted((a, b) => weight(b) - weight(a)),
+			sorted.filter((s) => !s.live && !s.recording),
+		] as const;
 	}, [data]);
 
 	return (
@@ -53,20 +56,21 @@ export function StreamersPage() {
 					{live.length > 0 ? (
 						<section className="x-stack">
 							<h2 className="wall-title">{t.streamers.live}</h2>
-							<ul className="wall">
+							<ul className="wall" data-lead={live.length > 2 ? '' : undefined}>
 								{live.map((streamer, index) => (
 									<li key={streamer.id}>
 										<LiveTile
 											streamer={streamer}
 											minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
-											priority={index === 0 ? 'high' : index < 6 ? 'auto' : 'lazy'}
+											lead={index === 0 && live.length > 2}
+											eager={index < 6}
 										/>
 									</li>
 								))}
 							</ul>
 						</section>
 					) : null}
-					<ContinueWatching />
+					<HomeRecordings />
 					{offline.length > 0 ? (
 						<section className="x-stack">
 							<h2 className="wall-title">{t.streamers.offline}</h2>
@@ -85,30 +89,46 @@ export function StreamersPage() {
 	);
 }
 
+/**
+ * What comes first: channels being recorded, then the most watched. Audiences count by steps, so that two close
+ * channels don't swap places at every refresh.
+ */
+const weight = ({ recording, live }: Streamer) =>
+	(recording ? 100 : 0) + Math.round(Math.log2((live?.viewers ?? 0) + 1));
+
 /** Twitch draws a new picture of a broadcast every five minutes. */
 const PICTURE_LASTS = 5 * 60_000;
-
-type Priority = 'high' | 'auto' | 'lazy';
 
 const LiveTile = memo(function LiveTile({
 	streamer,
 	minute,
-	priority,
+	lead,
+	eager,
 }: {
 	streamer: Streamer;
 	/** Changes when Twitch has a newer picture. */
 	minute: number;
-	priority: Priority;
+	lead: boolean;
+	eager: boolean;
 }) {
 	const t = useT();
-	const captureSummary = useCaptureSummary();
 	const { live } = streamer;
 	return (
-		<Tile
-			priority={priority}
+		<StreamTile
+			lead={lead}
+			eager={eager}
+			channel={{
+				login: streamer.login,
+				name: streamer.display_name,
+				avatar: streamer.avatar_url,
+				color: streamer.color,
+			}}
+			title={live?.title ?? ''}
+			game={live?.game ?? null}
+			gameArt={live?.game_art_url ?? null}
 			src={
 				live
-					? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${streamer.login}-640x360.jpg?t=${minute}`
+					? `https://static-cdn.jtvnw.net/previews-ttv/live_user_${streamer.login}-${lead ? '1280x720' : '640x360'}.jpg?t=${minute}`
 					: null
 			}
 			fallback={<Avatar src={streamer.avatar_url} name={streamer.display_name} size={72} />}
@@ -129,26 +149,7 @@ const LiveTile = memo(function LiveTile({
 					<CaptureMark streamer={streamer} />
 				</>
 			}
-		>
-			<div className="tile-words">
-				<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} className="max-sm:!size-7" />
-				<div className="min-w-0">
-					<h3 className="tile-name">
-						<Link
-							className="tile-link"
-							to="/$login"
-							params={{ login: streamer.login }}
-							data-tip={live?.title || streamer.display_name}
-							data-tip-sub={captureSummary(streamer)}
-						>
-							{streamer.display_name}
-						</Link>
-					</h3>
-					{live?.title ? <p className="tile-title">{live.title}</p> : null}
-					{live?.game ? <p className="tile-note">{live.game}</p> : null}
-				</div>
-			</div>
-		</Tile>
+		/>
 	);
 });
 
@@ -159,9 +160,9 @@ function OfflineFace({ streamer }: { streamer: Streamer }) {
 		<Link
 			to="/$login"
 			params={{ login: streamer.login }}
-			className="face"
+			className="face tinted"
+			style={channelTint(streamer)}
 			data-off={streamer.monitored ? undefined : ''}
-			data-tip={streamer.monitored ? t.streamers.streams(streamer.stream_count) : t.streamers.disabled}
 		>
 			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={64} />
 			<span className="flex max-w-full flex-col text-center">

@@ -113,6 +113,8 @@ export interface Streamer {
 	display_name: string;
 	avatar_url: string | null;
 	banner_url: string | null;
+	/** Its own colour on Twitch, `#RRGGBB`. */
+	color: string | null;
 	/** The newest recording with a picture, for the cover. */
 	cover_stream_id: number | null;
 	monitored: boolean;
@@ -122,7 +124,13 @@ export interface Streamer {
 	/** The general highest picture; 0 is the best available. */
 	default_max_height: number;
 	rules: ChannelRules;
-	live: { title: string | null; game: string | null; viewers: number | null; since: number } | null;
+	live: {
+		title: string | null;
+		game: string | null;
+		game_art_url: string | null;
+		viewers: number | null;
+		since: number;
+	} | null;
 	recording: LiveProgress | null;
 	/** The broadcast on air was stopped by hand and can be recorded again. */
 	stopped: boolean;
@@ -203,6 +211,8 @@ export interface StreamSummary {
 	part: number;
 	title: string;
 	game: string | null;
+	/** The category's cover, once seen on air. */
+	game_art_url: string | null;
 	status: StreamStatus;
 	started_at: number;
 	ended_at: number | null;

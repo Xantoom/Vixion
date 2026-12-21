@@ -87,6 +87,7 @@ export const en = {
 		title: 'Library',
 		all: 'All recordings',
 		resume: 'Continue watching',
+		toWatch: 'To watch',
 		favorites: 'Favorites',
 		later: 'Watch later',
 		history: 'History',

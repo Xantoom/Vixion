@@ -59,3 +59,13 @@
 		--x-ring: 3px solid var(--x-accent);
 	}
 }
+
+/* A channel's own colour, brought to a lightness that reads as text in either theme. */
+.tinted {
+	--channel: oklch(0.7 0.15 var(--channel-hue, 340));
+	--channel-ink: light-dark(
+		oklch(from var(--channel) 0.44 min(c, 0.17) h),
+		oklch(from var(--channel) 0.82 min(c, 0.15) h)
+	);
+	--channel-wash: color-mix(in oklab, var(--channel-ink) 16%, transparent);
+}

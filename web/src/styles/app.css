@@ -300,7 +300,7 @@
 }
 .playback-cue[data-kind='volume'] {
 	top: 30%;
-	@container (width < 28rem) {
+	@container (width < 36rem) {
 		top: 50%;
 	}
 }
@@ -570,16 +570,46 @@ body:has(.studio) .x-toaster {
 		& > li {
 			min-inline-size: 0;
 		}
+		/* The first one leads: the full width of two columns, and two rows once others fit beside it. */
+		&[data-lead] > li:first-child {
+			grid-column: span 2;
+			@media (width >= 66rem) {
+				grid-row: span 2;
+			}
+		}
+		/* Five fill four columns exactly, whatever the width. */
+		&[data-lead]:has(> li:last-child:nth-child(5)) {
+			@media (width >= 86rem) {
+				grid-template-columns: repeat(4, minmax(0, 1fr));
+			}
+		}
 	}
 	.wall-title {
-		font-size: var(--x-text-md);
+		font-size: var(--x-text-lg);
 		line-height: var(--x-leading-tight);
 	}
 	.tile {
 		position: relative;
+		isolation: isolate;
 		display: flex;
 		flex-direction: column;
 		gap: var(--x-space-2);
+		/* Under the pointer, the channel's colour spreads behind the whole tile. */
+		&::before {
+			content: '';
+			position: absolute;
+			inset: calc(-1 * var(--x-space-2));
+			z-index: -1;
+			border-radius: calc(var(--x-radius-md) + var(--x-space-2));
+			background: var(--channel-wash);
+			opacity: 0;
+			transition: opacity var(--x-duration-base) var(--x-ease-out);
+		}
+		@media (width < 40rem) {
+			&::before {
+				inset: calc(-1 * var(--x-space-1));
+			}
+		}
 	}
 	.tile-picture {
 		position: relative;
@@ -589,18 +619,27 @@ body:has(.studio) .x-toaster {
 		aspect-ratio: 16 / 9;
 		overflow: hidden;
 		border-radius: var(--x-radius-md);
-		background: var(--x-surface);
-		color: var(--x-fg-muted);
+		background: var(--channel-wash);
+		color: var(--channel-ink);
 		& > img {
 			position: absolute;
 			inline-size: 100%;
 			block-size: 100%;
 			object-fit: cover;
-			transition: opacity var(--x-duration-fast) var(--x-ease-out);
 		}
 	}
-	.tile:hover .tile-picture > img {
-		opacity: 0.85;
+	@media (hover: hover) {
+		.tile:hover::before {
+			opacity: 1;
+		}
+		@media (prefers-reduced-motion: no-preference) {
+			.tile-picture > img {
+				transition: scale var(--x-duration-slow) var(--x-ease-out);
+			}
+			.tile:hover .tile-picture > img {
+				scale: 1.03;
+			}
+		}
 	}
 	.tile-mark {
 		position: absolute;
@@ -636,8 +675,9 @@ body:has(.studio) .x-toaster {
 		border-radius: 50%;
 		background: var(--on-dark-live);
 	}
+	/* Said in words on the leading picture only: repeated on each one, they hide what it shows. */
 	.tile-mark-words {
-		@container (width < 16rem) {
+		@container (width < 36rem) {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -649,52 +689,103 @@ body:has(.studio) .x-toaster {
 		display: flex;
 		align-items: start;
 		gap: var(--x-space-3);
+		font-size: var(--x-text-sm);
+		line-height: 1.4;
+	}
+	.tile-face {
+		box-shadow: 0 0 0 2px var(--channel-ink);
+		margin: 2px;
+		/* Two to a row, the words need the whole width. */
 		@media (width < 40rem) {
-			gap: var(--x-space-2);
+			.tile:not([data-lead]) & {
+				display: none;
+			}
 		}
 	}
-	.tile-name {
-		overflow: hidden;
-		font-size: var(--x-text-sm);
-		font-weight: var(--x-weight-bold);
-		line-height: 1.35;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.tile-text {
+		display: grid;
+		flex: 1;
+		gap: 0.125rem;
+		min-inline-size: 0;
 	}
 	.tile-title {
 		display: -webkit-box;
 		overflow: hidden;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
-		font-size: var(--x-text-sm);
-		line-height: 1.35;
-		overflow-wrap: anywhere;
+		font-size: inherit;
+		font-weight: var(--x-weight-medium);
+		line-height: 1.4;
+		overflow-wrap: break-word;
+		text-wrap: pretty;
 	}
+	.tile-line {
+		display: flex;
+		align-items: baseline;
+		gap: var(--x-space-2);
+	}
+	.tile-name,
+	.tile-game,
 	.tile-note {
+		min-inline-size: 0;
 		overflow: hidden;
-		color: var(--x-fg-muted);
-		font-size: var(--x-text-sm);
-		line-height: 1.35;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* The whole tile opens the link in it. */
-	.tile-link::after {
-		content: '';
+	.tile-name {
+		color: var(--channel-ink);
+		font-weight: var(--x-weight-medium);
+	}
+	.tile-note {
+		flex: none;
+		color: var(--x-fg-muted);
+	}
+	.tile-game,
+	.tile-mention {
+		color: var(--x-accent);
+	}
+	.tile-cover {
+		flex: none;
+		inline-size: 3.75rem;
+		block-size: auto;
+		aspect-ratio: 3 / 4;
+		border-radius: var(--x-radius-xs);
+		object-fit: cover;
+	}
+	.tile[data-lead] {
+		& .tile-words {
+			font-size: var(--x-text-md);
+		}
+		& .tile-title {
+			@media (width >= 40rem) {
+				font-size: var(--x-text-lg);
+				line-height: 1.3;
+			}
+		}
+	}
+	/* The whole tile opens the stream; the links in its words stay above. */
+	.tile-link {
 		position: absolute;
 		inset: 0;
 		z-index: 2;
 		border-radius: var(--x-radius-md);
-	}
-	.tile-link:focus-visible {
-		outline: none;
-		&::after {
+		&:focus-visible {
 			outline: var(--x-ring);
 			outline-offset: 3px;
 		}
 	}
-	.tile:hover .tile-link {
-		color: var(--x-accent);
+	.tile-inner {
+		position: relative;
+		z-index: 3;
+		border-radius: var(--x-radius-xs);
+		&:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+		&:focus-visible {
+			outline: var(--x-ring);
+			outline-offset: -2px;
+		}
 	}
 	.faces {
 		display: grid;
@@ -706,13 +797,61 @@ body:has(.studio) .x-toaster {
 		flex-direction: column;
 		align-items: center;
 		gap: var(--x-space-2);
+		padding-block: var(--x-space-2);
 		border-radius: var(--x-radius-md);
+		font-size: var(--x-text-sm);
+		line-height: 1.4;
+		transition: background-color var(--x-duration-base) var(--x-ease-out);
 		&[data-off] > :first-child {
 			opacity: 0.7;
 			filter: grayscale(1);
 		}
 		&:hover {
-			color: var(--x-accent);
+			background: var(--channel-wash);
+		}
+	}
+}
+
+/* Tooltips belong to the theme: a raised surface that fades in and out, instead of an inverted label that pops. */
+.x-tooltip {
+	padding: var(--x-space-2) var(--x-space-3);
+	border: 1px solid var(--x-line);
+	border-radius: var(--x-radius-md);
+	background: var(--x-raised);
+	color: var(--x-fg);
+	font-weight: var(--x-weight-medium);
+	box-shadow: var(--x-shadow-lg);
+	opacity: 0;
+	transition:
+		opacity var(--x-duration-base) var(--x-ease-out),
+		translate var(--x-duration-base) var(--x-ease-out),
+		display var(--x-duration-base) allow-discrete,
+		overlay var(--x-duration-base) allow-discrete;
+	&:popover-open {
+		opacity: 1;
+		@starting-style {
+			opacity: 0;
+		}
+	}
+	/* A category's cover, edge to edge. */
+	&:has(> img[data-poster]) {
+		max-block-size: none;
+		inline-size: 9.5rem;
+		padding: var(--x-space-2);
+	}
+	& > img[data-poster] {
+		inline-size: 100%;
+		block-size: auto;
+		margin-block-end: var(--x-space-2);
+		border-radius: var(--x-radius-sm);
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		translate: 0 var(--x-space-1);
+		&:popover-open {
+			translate: none;
+			@starting-style {
+				translate: 0 var(--x-space-1);
+			}
 		}
 	}
 }

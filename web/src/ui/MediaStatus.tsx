@@ -13,8 +13,8 @@ import {
 } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDateTime, formatQuality } from '@/lib/format';
-import { TileMark } from './Tile';
+import { formatClock, formatDateTime } from '@/lib/format';
+import { TileMark } from './StreamTile';
 
 export function LiveBadge() {
 	const t = useT();
@@ -61,20 +61,6 @@ export function CaptureMark({ streamer }: { streamer: Captured }) {
 			{running ? formatClock(recording.duration_ms / 1000) : null}
 		</TileMark>
 	);
-}
-
-/** The same in words, for the picture's tooltip: « Enregistrement · 1080p60 H264 · 1,3 Go ». */
-export function useCaptureSummary() {
-	const t = useT();
-	return (streamer: Captured) => {
-		const { recording } = streamer;
-		const state = captureState(streamer);
-		const details =
-			recording && state === 'recording'
-				? [formatQuality(recording.height, recording.fps, recording.codec), formatBytes(recording.bytes)]
-				: [];
-		return [t.streamers[state], ...details].filter(Boolean).join(' · ');
-	};
 }
 
 export function RecordingBadge({ state }: { state: keyof typeof capture }) {
