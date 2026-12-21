@@ -127,6 +127,11 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Text follows the browser's zoom alone: large screens no longer scale it up on their own.
 - Pages no longer fade in, and titles and figures are bold, the rest of the text regular or medium.
 
+### Fixed
+
+- Moving through a recording from the browser's own controls, such as Firefox's floating window, no longer leaves the
+  video waiting forever.
+
 ## [0.6.1] - 2026-12-10
 
 ### Security

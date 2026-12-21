@@ -111,6 +111,8 @@ class NativeEngine implements Engine {
 	private generation = 0;
 	private fetchAbort: AbortController | null = null;
 	private pumpTimer = 0;
+	/** Where the engine itself is moving the video, until it gets there. */
+	private movingTo: number | null = null;
 	private disposed = false;
 
 	constructor(url: string, durationHint: number, startAt = 0) {
@@ -136,7 +138,13 @@ class NativeEngine implements Engine {
 		video.addEventListener('progress', () => {
 			this.reportBuffered();
 		});
+		// The browser's own controls (a floating window, an extension) move the video without `seek`.
+		video.addEventListener('seeking', () => {
+			const known = this.movingTo !== null && Math.abs(this.movingTo - video.currentTime) < 0.05;
+			if (!known) this.refill(video.currentTime);
+		});
 		video.addEventListener('seeked', () => {
+			this.movingTo = null;
 			this.onTime(video.currentTime);
 			this.reportBuffered();
 			this.schedulePump(0);
@@ -264,7 +272,10 @@ class NativeEngine implements Engine {
 		// Load the single fragment at `target` right away so the first picture appears fast.
 		this.nextFragment = Math.max(0, fragmentIndexAt(index.fragments, target));
 		this.fastStart = true;
-		if (target > 0) this.video.currentTime = target;
+		if (target > 0) {
+			this.movingTo = target;
+			this.video.currentTime = target;
+		}
 		await this.pumpOnce(this.generation);
 		if (this.disposed) return duration;
 
@@ -495,8 +506,14 @@ class NativeEngine implements Engine {
 
 	seek(time: number) {
 		const target = Math.max(0, this.duration > 0 ? Math.min(this.duration, time) : time);
+		this.movingTo = target;
 		this.video.currentTime = target;
 		this.onTime(target);
+		this.refill(target);
+	}
+
+	/** Feeds the buffer from a new position. */
+	private refill(target: number) {
 		if (!this.index || !this.sourceBuffer) return;
 
 		// Already buffered with margin ahead: instant seek with zero network traffic.
