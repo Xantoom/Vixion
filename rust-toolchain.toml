@@ -1,6 +1,5 @@
-# The one Rust version for development, CI, releases and the Docker build. Dependabot proposes the
-# next one.
+# Follow the latest stable Rust toolchain with rustfmt and clippy.
 [toolchain]
-channel = "1.100.1"
+channel = "stable"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
