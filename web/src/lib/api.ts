@@ -216,6 +216,7 @@ export interface StreamSummary {
 	ads_skipped_ms: number;
 	keep_forever: boolean;
 	has_thumbnail: boolean;
+	/** When retention removes it, or when it leaves the trash for good. */
 	expires_at: number | null;
 }
 

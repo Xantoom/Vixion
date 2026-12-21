@@ -734,7 +734,7 @@ impl Session<'_> {
                     .optional()?;
                 if status.is_some() {
                     tx.execute(
-                        "UPDATE streams SET status = 'recording', ended_at = NULL, error = NULL WHERE id = ?1",
+                        "UPDATE streams SET status = 'recording', ended_at = NULL, error = NULL, trashed_at = NULL WHERE id = ?1",
                         [row],
                     )?;
                 }

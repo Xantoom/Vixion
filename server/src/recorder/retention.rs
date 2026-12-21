@@ -15,6 +15,8 @@ use crate::media::fmp4;
 use crate::system;
 
 const GIB: u64 = 1 << 30;
+/// How long a recording someone deleted can be restored.
+pub const TRASH_MS: i64 = 86_400_000;
 
 /// Who asks for a deletion, which decides what stops it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,6 +25,8 @@ pub enum Deletion {
     Manual,
     /// Retention or a full disk: only what isn't kept forever, nor recording.
     Automatic,
+    /// Its day in the trash is over, or the disk is full: only if it is still in there.
+    Trash,
 }
 
 /// Deletes a recording part: its row, then its files, and its folder once no other part uses it.
@@ -41,19 +45,21 @@ pub async fn delete_stream(app: &AppState, id: i64, by: Deletion) -> AppResult<b
         .db
         .write(move |conn| {
             let tx = conn.transaction()?;
-            let row: Option<(String, i64, String, bool)> = tx
-                .query_row("SELECT dir, part, status, keep_forever FROM streams WHERE id = ?1", [id], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })
+            let row: Option<(String, i64, String, bool, bool)> = tx
+                .query_row(
+                    "SELECT dir, part, status, keep_forever, trashed_at IS NOT NULL FROM streams WHERE id = ?1",
+                    [id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                )
                 .optional()?;
-            let Some((dir, part, status, keep)) = row else { return Ok(None) };
+            let Some((dir, part, status, keep, trashed)) = row else { return Ok(None) };
             if status == "recording" {
                 return match by {
                     Deletion::Manual => Err(AppError::conflict("recording", "stop the recording first")),
-                    Deletion::Automatic => Ok(None),
+                    Deletion::Automatic | Deletion::Trash => Ok(None),
                 };
             }
-            if keep && by == Deletion::Automatic {
+            if (keep && by == Deletion::Automatic) || (!trashed && by == Deletion::Trash) {
                 return Ok(None);
             }
             tx.execute("DELETE FROM streams WHERE id = ?1", [id])?;
@@ -89,6 +95,41 @@ pub async fn delete_stream(app: &AppState, id: i64, by: Deletion) -> AppResult<b
         tracing::error!(%error, folder = %folder.display(), "a deleted recording left files behind");
     }
     Ok(true)
+}
+
+/// Puts a finished recording in the trash, or takes it back out. Returns false when it already is
+/// where it should go, or gone.
+pub async fn set_trashed(app: &AppState, id: i64, trashed: bool) -> AppResult<bool> {
+    if super::merge::running() {
+        return Err(AppError::conflict("merging", "recordings are being merged, try again in a moment"));
+    }
+    app.db
+        .write(move |conn| {
+            Ok(conn.execute(
+                "UPDATE streams SET trashed_at = ?2
+                 WHERE id = ?1 AND status != 'recording' AND (trashed_at IS NULL) = (?2 IS NOT NULL)",
+                rusqlite::params![id, trashed.then(now_ms)],
+            )? > 0)
+        })
+        .await
+}
+
+/// Deletes for good what has been in the trash long enough.
+async fn empty_trash(app: &AppState) -> AppResult<()> {
+    let due = app
+        .db
+        .read(|conn| {
+            let mut statement = conn.prepare_cached("SELECT id FROM streams WHERE trashed_at < ?1")?;
+            let rows = statement.query_map([now_ms() - TRASH_MS], |row| row.get::<_, i64>(0))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    for id in due {
+        if let Err(error) = delete_stream(app, id, Deletion::Trash).await {
+            tracing::warn!(%error, id, "can't delete a recording from the trash");
+        }
+    }
+    Ok(())
 }
 
 /// Deletes expired recordings every hour, and once at start. Free space is watched every minute,
@@ -143,7 +184,19 @@ pub async fn sweep(app: &AppState) -> AppResult<()> {
         tracing::info!(count = deleted, "expired recordings deleted");
     }
     keep_last(app, None).await?;
+    empty_trash(app).await?;
+    backup(app).await;
     check_disk(app, true).await
+}
+
+/// Saves the database once a day, next to it, keeping the last few copies.
+async fn backup(app: &AppState) {
+    let folder = app.config.data_dir.join("backups");
+    match app.db.read(move |conn| crate::db::back_up_daily(conn, &folder, now_ms())).await {
+        Ok(true) => tracing::info!("database saved"),
+        Ok(false) => {}
+        Err(error) => tracing::warn!(%error, "can't save the database"),
+    }
 }
 
 /// Parts of the broadcasts past the number their channel keeps, oldest first. Broadcasts marked to
@@ -155,8 +208,8 @@ fn past_last(conn: &rusqlite::Connection, streamer: Option<i64>) -> AppResult<Ve
         .query_map([streamer], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     let mut statement = conn.prepare_cached(
-        "SELECT id FROM streams WHERE dir IN (
-             SELECT dir FROM streams WHERE streamer_id = ?1 GROUP BY dir
+        "SELECT id FROM shown_streams WHERE dir IN (
+             SELECT dir FROM shown_streams WHERE streamer_id = ?1 GROUP BY dir
              HAVING MAX(keep_forever) = 0 AND SUM(status = 'recording') = 0
              ORDER BY MIN(started_at) DESC LIMIT -1 OFFSET ?2)
          ORDER BY started_at",
@@ -189,27 +242,33 @@ pub async fn check_disk(app: &AppState, free_space: bool) -> AppResult<()> {
     let root = app.config.streams_dir();
     let Some(mut space) = system::disk_space(&root) else { return Ok(()) };
     let reserve = u64::from(settings.disk_reserve_gb) * GIB;
-    if free_space && settings.trim_on_low_space && space.free < reserve {
+    if free_space && space.free < reserve {
+        // The trash first; then the oldest recordings, when the settings allow it.
+        let trim = settings.trim_on_low_space;
         let oldest = app
             .db
-            .read(|conn| {
+            .read(move |conn| {
                 let mut statement = conn.prepare_cached(
-                    "SELECT id, size_bytes FROM streams WHERE keep_forever = 0 AND status IN ('done', 'failed')
-                     ORDER BY started_at ASC LIMIT 200",
+                    "SELECT id, size_bytes, trashed_at IS NOT NULL FROM streams
+                     WHERE trashed_at IS NOT NULL OR (?1 AND keep_forever = 0 AND status IN ('done', 'failed'))
+                     ORDER BY trashed_at IS NULL, COALESCE(trashed_at, started_at) LIMIT 200",
                 )?;
-                let rows = statement.query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?;
+                let rows = statement.query_map([trim], |row| {
+                    Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, bool>(2)?))
+                })?;
                 Ok(rows.collect::<Result<Vec<_>, _>>()?)
             })
             .await?;
         let mut freed = 0u64;
         let mut deleted = 0;
-        for (id, size) in oldest {
+        for (id, size, trashed) in oldest {
             if space.free + freed >= reserve {
                 break;
             }
-            if delete_stream(app, id, Deletion::Automatic).await.unwrap_or(false) {
+            let by = if trashed { Deletion::Trash } else { Deletion::Automatic };
+            if delete_stream(app, id, by).await.unwrap_or(false) {
                 freed += u64::try_from(size).unwrap_or(0);
-                deleted += 1;
+                deleted += u32::from(!trashed);
             }
         }
         if deleted > 0 {

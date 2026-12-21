@@ -18,6 +18,12 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The chat replay shows which message a reply answers, bits, GIFs, and the channel a shared chat message came from.
   This applies to chats recorded from this version on.
 - Moments show how many people watched on Twitch along the recording, with the peak and average.
+- Clips can be exported as MP4 files, without re-encoding and without a copy on the server. A file starts and ends on
+  whole video segments, so it may run a few seconds past the clip. Moments warn when a recording with clips is about
+  to expire.
+- Deleted recordings stay in a trash for 24 hours, where they can be restored or deleted for good. The trash is emptied
+  first when space runs out. Automatic expiry still deletes directly.
+- The database is saved every day in `backups/`, in the data folder. The last three copies are kept.
 - Each recording folder has an `info.json` with the channel, titles, categories, dates and chapters. It is added to
   existing recordings at startup. Playback history is no longer erased after 90 days.
 

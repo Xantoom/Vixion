@@ -52,14 +52,19 @@ export function RecordingBadge({ state }: { state: keyof typeof capture }) {
 	);
 }
 
+/** When a recording goes, if that is within two days. */
+export function expiresSoon(stream: Pick<StreamSummary, 'keep_forever' | 'expires_at'>, now: number) {
+	const at = stream.keep_forever ? null : stream.expires_at;
+	return at !== null && at - now <= 48 * 3600_000 ? at : null;
+}
+
 type Archive = Pick<StreamSummary, 'keep_forever' | 'expires_at' | 'status'>;
 export function ArchiveBadges({ stream, finished, now }: { stream: Archive; finished: boolean; now: number }) {
 	const t = useT();
 	if (stream.status === 'recording') return null;
-	const expires = stream.keep_forever ? null : stream.expires_at;
-	const soon = expires != null && expires - now <= 48 * 3600_000;
+	const expires = expiresSoon(stream, now);
 	const failed = stream.status === 'failed';
-	if (!stream.keep_forever && !soon && !finished && !failed) return null;
+	if (!stream.keep_forever && expires === null && !finished && !failed) return null;
 	return (
 		<span className="archive-flags flex flex-wrap gap-1.5">
 			{failed ? (
@@ -74,7 +79,7 @@ export function ArchiveBadges({ stream, finished, now }: { stream: Archive; fini
 					{t.stream.kept}
 				</span>
 			) : null}
-			{soon ? (
+			{expires !== null ? (
 				<span className="x-badge" data-tone="warning">
 					<ClockAlert aria-hidden />
 					{expires <= now ? t.stream.expired : t.stream.expires(formatDateTime(expires))}

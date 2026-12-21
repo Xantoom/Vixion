@@ -612,6 +612,85 @@ fn walk(
     Ok(complete)
 }
 
+/// Part of a recording as a file of its own, made while it is sent: new ends around the fragments
+/// as they are in the source, but for their times, which start again from zero.
+///
+/// It starts and ends on whole fragments (a couple of seconds each), since cutting inside one
+/// would mean encoding it again.
+pub struct Excerpt {
+    /// The init segment, with the excerpt's duration.
+    pub head: Vec<u8>,
+    /// Where the fragments are in the source.
+    pub media: std::ops::Range<u64>,
+    /// The seek index.
+    pub tail: Vec<u8>,
+    /// Decode times to write over the source's, by offset in the source, in order.
+    times: Vec<(u64, [u8; 8])>,
+}
+
+impl Excerpt {
+    /// The excerpt of a finished recording that holds everything between two times.
+    pub fn new(file: &File, length: u64, start_ms: i64, end_ms: i64) -> std::io::Result<Self> {
+        let source = read_playback_index(file, length, None, None)?;
+        // The last fragment that starts by `start_ms`, then the others that start before `end_ms`.
+        let first = source.fragments.partition_point(|fragment| fragment.0 <= start_ms).saturating_sub(1);
+        let last = source.fragments.partition_point(|fragment| fragment.0 < end_ms);
+        let (Some(&(_, from, _)), Some(&(_, at, size))) =
+            (source.fragments.get(first), last.checked_sub(1).and_then(|last| source.fragments.get(last)))
+        else {
+            return Err(invalid("nothing to cut there"));
+        };
+        let (mut head, _) = read_head(file, length)?;
+        let init = super::mp4read::parse_init(&head).map_err(|error| invalid(&error.0))?;
+        let mut tracks: Vec<(u32, f64, Vec<IndexEntry>)> =
+            init.tracks.iter().map(|track| (track.id, f64::from(track.config.timescale.max(1)), Vec::new())).collect();
+        let head_length = head.len() as u64;
+        let mut origin = None;
+        let mut duration = 0.0f64;
+        let mut times = Vec::new();
+        let end = walk(file, from, at + size, |fragment| {
+            let infos = trafs(&fragment.moof);
+            let scale = |id: u32| tracks.iter().find(|track| track.0 == id).map(|track| track.1);
+            let starts = infos.iter().filter_map(|traf| Some(traf.base as f64 / scale(traf.id)?));
+            let origin = *origin.get_or_insert(starts.reduce(f64::min).unwrap_or(0.0));
+            for (number, traf) in infos.iter().enumerate() {
+                let Some((_, scale, index)) = tracks.iter_mut().find(|track| track.0 == traf.id) else { continue };
+                let base = (traf.base - (origin * *scale).round() as i64).max(0);
+                duration = duration.max((base + traf.duration) as f64 / *scale);
+                times.push((
+                    fragment.at + fragment.moof_header + traf.time_at as u64,
+                    u64::try_from(base).unwrap_or(0).to_be_bytes(),
+                ));
+                if traf.first_sync {
+                    let at = head_length + fragment.at - from;
+                    index.push((base, at, u8::try_from(number + 1).unwrap_or(1)));
+                }
+            }
+            Ok(())
+        })?;
+        let slot = mehd_duration_offset(&head).and_then(|at| usize::try_from(at).ok());
+        let slot = slot.and_then(|at| head.get_mut(at..at + 8)).ok_or_else(|| invalid("no mehd box"))?;
+        slot.copy_from_slice(&((duration * f64::from(MOVIE_TIMESCALE)) as u64).to_be_bytes());
+        let entries: Vec<_> = tracks.iter().map(|(id, _, index)| (*id, index.as_slice())).collect();
+        Ok(Self { head, media: from..end, tail: build_mfra(&entries), times })
+    }
+
+    /// Writes the excerpt's times over what was read from the source at `at`.
+    pub fn retime(&self, at: u64, bytes: &mut [u8]) {
+        let end = at + bytes.len() as u64;
+        let first = self.times.partition_point(|(offset, _)| offset + 8 <= at);
+        for (offset, time) in self.times[first..].iter().take_while(|(offset, _)| *offset < end) {
+            for (place, value) in (*offset..).zip(time) {
+                // A read may end in the middle of a time: the next one writes the rest.
+                if let Some(byte) = place.checked_sub(at).and_then(|place| bytes.get_mut(usize::try_from(place).ok()?))
+                {
+                    *byte = *value;
+                }
+            }
+        }
+    }
+}
+
 /// What a fragment holds of one track, read from its `traf`.
 struct TrafInfo {
     id: u32,
@@ -1408,6 +1487,53 @@ mod tests {
         index.extend(&std::fs::File::open(&one).expect("open"), mfra_at as u64).expect("index");
         assert_eq!(index.complete, mfra_at as u64);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// An excerpt is a whole file of its own, whatever the size of the reads it is made of.
+    #[test]
+    fn cuts_an_excerpt() {
+        let dir = std::env::temp_dir().join(format!("vixion-excerpt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let path = dir.join("source.mp4");
+        // Five segments of two seconds.
+        let segment = |n: i64| Segment {
+            video: Some(track(TrackKind::Video, 90_000, b"avc1", n * 180_000, 3000, 60)),
+            audio: Some(track(TrackKind::Audio, 48_000, b"mp4a", n * 96_000, 1000, 96)),
+        };
+        let first = segment(0);
+        let mut writer =
+            Writer::create(&path, first.video.as_ref().map(|t| &t.config), first.audio.as_ref().map(|t| &t.config))
+                .expect("create");
+        for n in 0..5 {
+            writer.push(segment(n), false).expect("push");
+        }
+        writer.finish().expect("finish");
+
+        let source = std::fs::read(&path).expect("source");
+        let file = File::open(&path).expect("open");
+        // From inside the second segment to inside the fourth.
+        let excerpt = Excerpt::new(&file, source.len() as u64, 3000, 6500).expect("excerpt");
+        let mut media = Vec::new();
+        for (piece, bytes) in source.chunks(7).enumerate() {
+            let mut bytes = bytes.to_vec();
+            excerpt.retime(piece as u64 * 7, &mut bytes);
+            media.extend(bytes);
+        }
+        let range = usize::try_from(excerpt.media.start).unwrap()..usize::try_from(excerpt.media.end).unwrap();
+        let cut = [&excerpt.head[..], &media[range], &excerpt.tail].concat();
+        std::fs::write(&path, &cut).expect("write");
+
+        let init = mp4read::parse_init(&cut).expect("init");
+        let demuxed = mp4read::demux(&bytes::Bytes::from(cut.clone()), &init).expect("demux");
+        let (video, audio) = (demuxed.video.expect("video"), demuxed.audio.expect("audio"));
+        assert_eq!((video.samples.len(), video.samples[0].dts), (180, 0));
+        assert_eq!((audio.samples.len(), audio.samples[0].dts), (288, 0));
+        let index =
+            read_playback_index(&File::open(&path).expect("open"), cut.len() as u64, None, None).expect("index");
+        assert_eq!(index.duration_ms, 6000);
+        assert_eq!(index.fragments.iter().map(|fragment| fragment.0).collect::<Vec<_>>(), [0, 2000, 4000]);
+        assert!(Excerpt::new(&file, source.len() as u64, 0, 0).is_err());
+        std::fs::remove_dir_all(&dir).expect("clean up");
     }
 
     #[test]

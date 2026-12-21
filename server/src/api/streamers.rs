@@ -57,9 +57,9 @@ const STREAMER_QUERY: &str = "SELECT st.id, st.twitch_id, st.login, st.display_n
     st.retention_days, st.live_title, st.live_game, st.live_since, st.created_at,
     COUNT(s.id), COALESCE(SUM(s.size_bytes), 0), COALESCE(SUM(s.duration_ms), 0), MAX(s.started_at),
     st.banner_url, st.live_viewers,
-    (SELECT c.id FROM streams c WHERE c.streamer_id = st.id AND c.has_thumbnail ORDER BY c.started_at DESC LIMIT 1),
+    (SELECT c.id FROM shown_streams c WHERE c.streamer_id = st.id AND c.has_thumbnail ORDER BY c.started_at DESC LIMIT 1),
     st.stopped_stream_id IS NOT NULL, st.rules
-    FROM streamers st LEFT JOIN streams s ON s.streamer_id = st.id";
+    FROM streamers st LEFT JOIN shown_streams s ON s.streamer_id = st.id";
 
 fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
     let live_since: Option<i64> = row.get(9)?;
@@ -393,19 +393,20 @@ pub async fn remove(
         restore().await;
         return Err(AppError::conflict("recording", "stop the recording first"));
     }
-    let streams: Vec<i64> = app
+    let streams: Vec<(i64, bool)> = app
         .db
         .read(move |conn| {
-            let mut statement = conn.prepare("SELECT id FROM streams WHERE streamer_id = ?1")?;
-            let rows = statement.query_map([id], |row| row.get(0))?;
+            let mut statement =
+                conn.prepare("SELECT id, trashed_at IS NOT NULL FROM streams WHERE streamer_id = ?1")?;
+            let rows = statement.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
         })
         .await?;
-    if !streams.is_empty() && !query.recordings {
+    if streams.iter().any(|(_, trashed)| !trashed) && !query.recordings {
         restore().await;
         return Err(AppError::conflict("has_recordings", "this streamer still has recordings"));
     }
-    for stream in streams {
+    for (stream, _) in streams {
         delete_stream(&app, stream, Deletion::Manual).await?;
     }
     app.db

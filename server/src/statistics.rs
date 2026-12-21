@@ -135,7 +135,7 @@ fn report(conn: &Connection, viewer: i64, admin: bool, days: i64, now: i64) -> A
     let mut statement = conn.prepare_cached(
         "SELECT started_at/86400000,streamer_id,game,COUNT(*),SUM(duration_ms),SUM(size_bytes),
             SUM(chat_messages),SUM(ads_skipped_ms),SUM(gaps),SUM(status='failed'),SUM(status='done'),(started_at/3600000)%24
-         FROM streams WHERE started_at BETWEEN ?1 AND ?2 GROUP BY 1,2,3,12 ORDER BY 1",
+         FROM shown_streams WHERE started_at BETWEEN ?1 AND ?2 GROUP BY 1,2,3,12 ORDER BY 1",
     )?;
     let channels = statement
         .query_map([first * DAY, now], |r| {

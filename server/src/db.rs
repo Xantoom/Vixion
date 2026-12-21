@@ -26,6 +26,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/010_no_memory_samples.sql"),
     include_str!("../migrations/011_viewers.sql"),
     include_str!("../migrations/012_rules.sql"),
+    include_str!("../migrations/013_trash.sql"),
 ];
 
 const READERS: usize = 3;
@@ -169,6 +170,43 @@ fn backup(conn: &Connection, version: usize) {
     }
 }
 
+/// How many daily copies of the database are kept.
+const DAILY_COPIES: usize = 3;
+
+/// Saves the database in `folder` when the last copy is a day old, and drops the copies past the
+/// last few. Returns whether it saved one. The copy is whole: it is written aside, then renamed.
+pub fn back_up_daily(conn: &Connection, folder: &Path, now: i64) -> Result<bool, AppError> {
+    // `vixion-2026-12-21.db`: names sort by age.
+    let mut days: Vec<String> = match std::fs::read_dir(folder) {
+        Ok(entries) => entries
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                Some(name.strip_prefix("vixion-")?.strip_suffix(".db")?.to_owned())
+            })
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    let mut today = crate::recorder::storage::folder_stamp(now);
+    today.truncate(10);
+    if days.contains(&today) {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(folder)?;
+    let partial = folder.join("partial");
+    match std::fs::remove_file(&partial) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error.into()),
+        _ => {}
+    }
+    conn.execute("VACUUM INTO ?1", [partial.to_string_lossy()])?;
+    std::fs::rename(&partial, folder.join(format!("vixion-{today}.db")))?;
+    days.push(today);
+    days.sort_unstable_by(|a, b| b.cmp(a));
+    for day in days.iter().skip(DAILY_COPIES) {
+        std::fs::remove_file(folder.join(format!("vixion-{day}.db")))?;
+    }
+    Ok(true)
+}
+
 /// A fresh id for a recording: random, so one never takes the id of a deleted one, and below
 /// 2^53 so that JavaScript reads it exactly.
 pub fn random_id() -> i64 {
@@ -195,6 +233,29 @@ mod tests {
         assert_eq!(version, i64::try_from(MIGRATIONS.len()).unwrap());
         // Starting again changes nothing.
         migrate(&conn).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_reader_saves_the_database_once_a_day() {
+        let dir = std::env::temp_dir().join(format!("vixion-backup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir.join("vixion.db")).unwrap();
+        let folder = dir.join("backups");
+        for (day, saved) in [(1, true), (1, false), (2, true), (3, true), (4, true)] {
+            let folder = folder.clone();
+            let done = db.read(move |conn| back_up_daily(conn, &folder, day * 86_400_000 + 5)).await.unwrap();
+            assert_eq!(done, saved, "day {day}");
+        }
+        let mut names: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["vixion-1970-01-03.db", "vixion-1970-01-04.db", "vixion-1970-01-05.db"]);
+        let copy = Connection::open(folder.join("vixion-1970-01-05.db")).unwrap();
+        let version: i64 = copy.query_row("PRAGMA user_version", [], |row| row.get(0)).unwrap();
+        assert_eq!(version, i64::try_from(MIGRATIONS.len()).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

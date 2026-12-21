@@ -42,7 +42,7 @@ fn load(conn: &Connection, user: i64, stream: i64) -> AppResult<Vec<Moment>> {
 
 fn save(conn: &Connection, user: i64, stream: i64, id: Option<i64>, draft: &Draft) -> AppResult<()> {
     let duration: i64 = conn
-        .query_row("SELECT duration_ms FROM streams WHERE id=?1 AND status!='recording'", [stream], |r| r.get(0))
+        .query_row("SELECT duration_ms FROM shown_streams WHERE id=?1 AND status!='recording'", [stream], |r| r.get(0))
         .optional()?
         .ok_or_else(AppError::not_found)?;
     let title = draft.title.trim();

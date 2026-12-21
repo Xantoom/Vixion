@@ -59,7 +59,7 @@ import { Timeline } from '@/player/Timeline';
 import { usePlaybackProgress } from '@/player/usePlaybackProgress';
 import { usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { RecordingBadge } from '@/ui/MediaStatus';
+import { expiresSoon, RecordingBadge } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading, Spinner } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -269,6 +269,7 @@ export function StudioPage() {
 		<Studio
 			key={id}
 			stream={detail.data}
+			seen={detail.dataUpdatedAt}
 			reload={async () => {
 				const fresh = await detail.refetch();
 				return fresh.data ?? null;
@@ -280,7 +281,16 @@ export function StudioPage() {
 /** The part that should start playing on its own: the next one, once the previous ended. */
 let playNext: number | null = null;
 
-function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () => Promise<StreamDetail | null> }) {
+function Studio({
+	stream: initial,
+	seen,
+	reload,
+}: {
+	stream: StreamDetail;
+	/** When the recording was read: what is soon is counted from there. */
+	seen: number;
+	reload: () => Promise<StreamDetail | null>;
+}) {
 	const t = useT();
 	const canDownload = useCan('streams.download');
 	// Only what the player uses: the theme or the language changing don't draw it again.
@@ -999,6 +1009,8 @@ function Studio({ stream: initial, reload }: { stream: StreamDetail; reload: () 
 						clock={clock}
 						onSeek={seekToMs}
 						onClip={playClip}
+						download={canDownload ? downloads.video : null}
+						expiresSoon={expiresSoon(stream, seen)}
 					>
 						<ChatAtPlayhead
 							clock={clock}

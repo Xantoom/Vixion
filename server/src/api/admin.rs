@@ -40,7 +40,7 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
             let mut statement = conn.prepare_cached(
                 "SELECT st.id, st.login, st.display_name, st.avatar_url, COUNT(s.id), COALESCE(SUM(s.size_bytes), 0),
                  COALESCE(SUM(s.duration_ms), 0), COALESCE(SUM(s.keep_forever), 0)
-                 FROM streamers st LEFT JOIN streams s ON s.streamer_id = st.id
+                 FROM streamers st LEFT JOIN shown_streams s ON s.streamer_id = st.id
                  GROUP BY st.id ORDER BY 6 DESC",
             )?;
             let rows = statement.query_map([], |row| {
@@ -57,7 +57,7 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
             })?;
             let streamers = rows.collect::<Result<Vec<_>, _>>()?;
             let totals: (i64, i64, i64) = conn.query_row(
-                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0), COALESCE(SUM(duration_ms), 0) FROM streams",
+                "SELECT COUNT(*), COALESCE(SUM(size_bytes), 0), COALESCE(SUM(duration_ms), 0) FROM shown_streams",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )?;

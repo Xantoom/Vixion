@@ -15,7 +15,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::recorder::retention::{Deletion, delete_stream};
+use crate::recorder::retention::{Deletion, TRASH_MS, delete_stream, set_trashed};
 use crate::recorder::storage::{self, Timeline};
 use crate::twitch::chat::ChatLine;
 
@@ -42,7 +42,7 @@ pub struct StreamSummary {
     ads_skipped_ms: i64,
     keep_forever: bool,
     has_thumbnail: bool,
-    /// When retention removes it, unless kept; null when it is kept or retention is off.
+    /// When retention removes it (or the trash is emptied of it); null when kept or retention is off.
     expires_at: Option<i64>,
     favorite: bool,
     later: bool,
@@ -53,14 +53,17 @@ pub const SUMMARY_COLUMNS: &str = "s.id, s.streamer_id, s.part, s.title, s.game,
     s.duration_ms, s.size_bytes, s.video_codec, s.width, s.height, s.fps, s.chat_messages, s.ads_skipped_ms,
     s.keep_forever, s.has_thumbnail,
     (SELECT COALESCE(st.retention_days, -1) FROM streamers st WHERE st.id = s.streamer_id),
-    COALESCE(l.favorite, 0), COALESCE(l.later, 0), l.position_ms";
+    COALESCE(l.favorite, 0), COALESCE(l.later, 0), l.position_ms, s.trashed_at";
 
-pub const SUMMARY_FROM: &str = "streams s LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2";
+pub const SUMMARY_FROM: &str = "shown_streams s LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2";
+pub const TRASH_FROM: &str = "(SELECT * FROM streams WHERE trashed_at IS NOT NULL) s
+    LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2";
 
 pub fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StreamSummary> {
     let keep_forever = row.get::<_, i64>(16)? != 0;
     let started_at: i64 = row.get(6)?;
     let own_retention: i64 = row.get(18)?;
+    let trashed_at: Option<i64> = row.get(22)?;
     let retention = if own_retention >= 0 { own_retention } else { i64::from(crate::settings::retention_days()) };
     Ok(StreamSummary {
         id: row.get(0)?,
@@ -84,7 +87,10 @@ pub fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StreamSumma
         ads_skipped_ms: row.get(15)?,
         keep_forever,
         has_thumbnail: row.get::<_, i64>(17)? != 0,
-        expires_at: (!keep_forever && retention > 0).then_some(started_at + retention * 86_400_000),
+        expires_at: match trashed_at {
+            Some(at) => Some(at + TRASH_MS),
+            None => (!keep_forever && retention > 0).then_some(started_at + retention * 86_400_000),
+        },
     })
 }
 
@@ -219,7 +225,7 @@ pub async fn detail(
                 String,
             ) = conn.query_row(
                 "SELECT st.login, st.display_name, st.avatar_url, s.audio_codec, s.gaps, s.error, s.dir
-                     FROM streams s JOIN streamers st ON st.id = s.streamer_id WHERE s.id = ?1",
+                     FROM shown_streams s JOIN streamers st ON st.id = s.streamer_id WHERE s.id = ?1",
                 [id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
             )?;
@@ -228,7 +234,8 @@ pub async fn detail(
             let chapters = statement
                 .query_map([id], |row| Ok(Chapter { at_ms: row.get(0)?, title: row.get(1)?, game: row.get(2)? }))?
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut statement = conn.prepare_cached("SELECT id, part FROM streams WHERE dir = ?1 ORDER BY part")?;
+            let mut statement =
+                conn.prepare_cached("SELECT id, part FROM shown_streams WHERE dir = ?1 ORDER BY part")?;
             let parts =
                 statement.query_map([&dir], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
             Ok((summary, login, name, avatar, audio_codec, gaps, error, chapters, parts, dir))
@@ -278,7 +285,7 @@ pub async fn update(
         .db
         .write(move |conn| {
             Ok(conn.execute(
-                "UPDATE streams SET keep_forever = ?2 WHERE id = ?1",
+                "UPDATE streams SET keep_forever = ?2 WHERE id = ?1 AND trashed_at IS NULL",
                 rusqlite::params![id, body.keep_forever],
             )?)
         })
@@ -292,17 +299,47 @@ pub async fn update(
     Ok(StatusCode::NO_CONTENT)
 }
 
-pub async fn remove(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<StatusCode> {
+#[derive(Deserialize)]
+pub struct Removal {
+    /// For good, without going through the trash.
+    #[serde(default)]
+    forever: bool,
+}
+
+pub async fn remove(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    Query(removal): Query<Removal>,
+) -> AppResult<StatusCode> {
     user.require("streams.delete")?;
     let located = locate(&app, id).await?;
     if located.status == "recording" {
         return Err(AppError::conflict("recording", "stop the recording first"));
     }
-    if !delete_stream(&app, id, Deletion::Manual).await? {
+    let done = if removal.forever {
+        delete_stream(&app, id, Deletion::Manual).await?
+    } else {
+        set_trashed(&app, id, true).await?
+    };
+    if !done {
         return Err(AppError::not_found());
     }
-    tracing::info!(id, by = %user.username, "recording deleted");
-    crate::audit::record(&app, &user, "stream.delete", format!("{id} {} {}", located.login, located.title)).await;
+    tracing::info!(id, by = %user.username, forever = removal.forever, "recording deleted");
+    let action = if removal.forever { "stream.delete" } else { "stream.trash" };
+    crate::audit::record(&app, &user, action, format!("{id} {} {}", located.login, located.title)).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Takes a recording back out of the trash.
+pub async fn restore(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<StatusCode> {
+    user.require("streams.delete")?;
+    let located = locate(&app, id).await?;
+    if !set_trashed(&app, id, false).await? {
+        return Err(AppError::not_found());
+    }
+    tracing::info!(id, by = %user.username, "recording restored");
+    crate::audit::record(&app, &user, "stream.restore", format!("{id} {} {}", located.login, located.title)).await;
     Ok(StatusCode::NO_CONTENT)
 }
 

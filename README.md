@@ -18,7 +18,8 @@
   chat activity. Open *Moments* to jump to a peak, save a bookmark or create a virtual clip with a title and notes.
   Set start and end times in seconds or `h:mm:ss`, or use the clock buttons to capture the playhead.
   These private notes and clips follow your account. They use the original recording and disappear when it expires
-  or is deleted. Saving a clip makes no video copy and does not change retention.
+  or is deleted. Saving a clip makes no video copy and does not change retention. Export a clip to keep it as an MP4
+  file: it is cut on whole video segments, without re-encoding, while you download it.
 - **Find channels** from the search bar; each has a page with its live broadcast, recordings and past broadcasts,
   and is added from there.
 - **Skips ads**: with a Turbo or subscriber token Twitch sends none; without one, Vixion switches players when an ad
@@ -35,7 +36,9 @@
   viewers on Twitch is drawn along the recording. Each folder has an `info.json` describing its videos (channel,
   title, dates, chapters) for people and other programs.
 - **Keeps the disk in check**: recordings expire after 14 days unless kept forever; when space runs low the oldest go
-  first.
+  first. A recording you delete can be restored from the library’s trash for 24 hours.
+- **Saves its database** every day in `backups/`, in the data folder, keeping the last three copies. To go back to one,
+  stop Vixion, replace `vixion.db` with it and delete `vixion.db-wal` and `vixion.db-shm`.
 - **Rules per channel**, in its settings: maximum resolution, categories to record or skip, title words to skip, minimum
   length, retention and number of recent recordings kept. Categories and titles only decide when a recording starts.
 - **Statistics** chart 7, 30, 90 or 365 UTC days. Channel figures use the start date of recordings still in the library.

@@ -1,18 +1,30 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Activity, Bookmark, Clock, Pencil, PanelRight, Play, Scissors, Search, Trash2 } from 'lucide-react';
+import {
+	Activity,
+	Bookmark,
+	Clock,
+	ClockAlert,
+	Download,
+	Pencil,
+	PanelRight,
+	Play,
+	Scissors,
+	Search,
+	Trash2,
+} from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
-import { Button, IconButton, Menu, MenuItem, useConfirm } from 'xantoom-design/react';
+import { Button, buttonProps, IconButton, Menu, MenuItem, useConfirm } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { api } from '@/lib/api';
-import { formatClock, formatNumber } from '@/lib/format';
+import { formatClock, formatDateTime, formatNumber } from '@/lib/format';
 import { useMe } from '@/lib/session';
 import { usePrefs } from '@/stores/prefs';
 import { PageLoading } from '@/ui/Spinner';
 import { LoadFailure } from '@/ui/States';
 import { ChatSearch } from './ChatSearch';
 import type { Clock as Playhead } from './clock';
-import { type Moment, parseTime, peaks, timeText } from './moments';
+import { clipUrl, type Moment, parseTime, peaks, timeText } from './moments';
 import { ViewerCurve } from './ViewerCurve';
 
 export function useMoments(id: number, hasChat: boolean) {
@@ -44,6 +56,10 @@ interface Props {
 	hasChat: boolean;
 	onSeek: (ms: number) => void;
 	onClip: (moment: Moment) => void;
+	/** Set for those who may download. */
+	download: string | null;
+	/** When the recording, and its clips with it, goes: only if it is soon. */
+	expiresSoon: number | null;
 	children: ReactNode;
 }
 
@@ -75,7 +91,18 @@ function ChatWidthMenu() {
 	);
 }
 
-export function ReplayPanel({ id, duration, clock, data, hasChat, onSeek, onClip, children }: Props) {
+export function ReplayPanel({
+	id,
+	duration,
+	clock,
+	data,
+	hasChat,
+	onSeek,
+	onClip,
+	download,
+	expiresSoon,
+	children,
+}: Props) {
 	const t = useT();
 	const chatButton = useRef<HTMLButtonElement>(null);
 	const [tab, setTab] = useState<'chat' | 'search' | 'moments'>(
@@ -248,6 +275,12 @@ export function ReplayPanel({ id, duration, clock, data, hasChat, onSeek, onClip
 						<ViewerCurve points={data.viewers.data ?? []} duration={duration} onSeek={onSeek} />
 						<section>
 							<h3 className="text-sm mb-2">{t.moments.saved}</h3>
+							{expiresSoon && data.saved.data?.some((item) => item.end_ms !== null) ? (
+								<p className="flex gap-2 mb-2 text-sm text-warning">
+									<ClockAlert className="flex-none mt-0.5" size={16} aria-hidden />
+									{t.moments.expires(formatDateTime(expiresSoon), !!download)}
+								</p>
+							) : null}
 							{data.saved.isPending ? (
 								<PageLoading />
 							) : data.saved.error ? (
@@ -286,6 +319,18 @@ export function ReplayPanel({ id, duration, clock, data, hasChat, onSeek, onClip
 													</span>
 												) : null}
 											</button>
+											{download && item.end_ms !== null ? (
+												<a
+													{...buttonProps({ variant: 'ghost' })}
+													data-icon=""
+													href={clipUrl(download, item)}
+													download
+													aria-label={t.moments.export}
+													data-tip={t.moments.export}
+												>
+													<Download />
+												</a>
+											) : null}
 											<IconButton
 												label={t.moments.edit}
 												onClick={() => {

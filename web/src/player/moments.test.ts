@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { curve, parseTime, peaks, timeText } from './moments';
+import { clipUrl, curve, parseTime, peaks, timeText } from './moments';
 
 test('clip times round trip across hours and preserve fractional seconds', () => {
 	for (const ms of [0, 874, 59999, 60000, 3601001, 90123045]) expect(parseTime(timeText(ms))).toBe(ms);
@@ -26,4 +26,12 @@ test('the viewers curve spans the recording and finds its peak', () => {
 	expect(path).toBe('M0 75L100 75L500 4L900 75L1000 75');
 	expect(peak).toEqual([500, 40]);
 	expect(average).toBe(20);
+});
+
+test('a clip downloads from the recording, cut to its times and named after it', () => {
+	const url = 'http://vixion.test/media/1/2/3/abc/zerator_2026-12-21_Live.mp4?dl=1';
+	const clip = { id: 1, title: 'Été : le 1/4 !', note: '', start_ms: 1000, end_ms: 9000 };
+	expect(clipUrl(url, clip)).toBe(
+		'http://vixion.test/media/1/2/3/abc/zerator_2026-12-21_Live_Ete_le_1_4.mp4?dl=1&from=1000&to=9000',
+	);
 });

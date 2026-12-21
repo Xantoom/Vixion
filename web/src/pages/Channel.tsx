@@ -608,12 +608,7 @@ const StreamCard = memo(function StreamCard({
 	const removeStream = async () => {
 		const ok = await ask({
 			title: t.stream.deleteTitle,
-			description: (
-				<>
-					{t.stream.deleteLead(title)}
-					{stream.keep_forever ? <strong className="text-fg"> {t.stream.deleteKept}</strong> : null}
-				</>
-			),
+			description: t.stream.deleteLead(title),
 			icon: <Trash2 />,
 			confirm: t.common.delete,
 			cancel: t.common.cancel,

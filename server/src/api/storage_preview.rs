@@ -36,10 +36,16 @@ pub async fn preview(
 
 fn estimate(conn: &Connection, policy: &Policy, disk: Option<system::DiskSpace>, now: i64) -> AppResult<Value> {
     let reserve = u64::from(policy.disk_reserve_gb) << 30;
-    let shortage = disk.map(|d| reserve.saturating_sub(d.free)).unwrap_or_default();
+    // The trash is emptied first.
+    let trash: i64 =
+        conn.query_row("SELECT COALESCE(SUM(size_bytes),0) FROM streams WHERE trashed_at IS NOT NULL", [], |r| {
+            r.get(0)
+        })?;
+    let trash = u64::try_from(trash).unwrap_or_default();
+    let shortage = disk.map(|d| reserve.saturating_sub(d.free + trash)).unwrap_or_default();
     let mut statement = conn.prepare_cached(
         "SELECT s.size_bytes,s.keep_forever,s.status,COALESCE(st.retention_days,?1),s.started_at
-         FROM streams s JOIN streamers st ON s.streamer_id=st.id ORDER BY s.started_at,s.id",
+         FROM shown_streams s JOIN streamers st ON s.streamer_id=st.id ORDER BY s.started_at,s.id",
     )?;
     let mut rows = statement.query([policy.retention_days])?;
     let (mut bytes, mut protected, mut expired_bytes, mut trim_bytes) = (0u64, 0u64, 0u64, 0u64);

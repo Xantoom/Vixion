@@ -33,6 +33,7 @@ pub fn router() -> Router<AppState> {
         .route("/streamers/{id}/stop", post(streamers::stop))
         .route("/streamers/{id}/resume", post(streamers::resume))
         .route("/streams/{id}", get(streams::detail).patch(streams::update).delete(streams::remove))
+        .route("/streams/{id}/restore", post(streams::restore))
         .route("/streams/{id}/chat", get(streams::chat_window))
         .route("/streams/{id}/chat/search", get(streams::search_chat))
         .route("/streams/{id}/chat/activity", get(streams::activity))

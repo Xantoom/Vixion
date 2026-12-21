@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::app::AppState;
 use crate::error::{AppError, AppResult};
-use crate::media::fmp4::FragmentIndex;
+use crate::media::fmp4::{Excerpt, FragmentIndex};
 use crate::recorder::storage;
 
 const CHUNK: usize = 256 * 1024;
@@ -41,25 +41,30 @@ fn file_stream(
     file: std::fs::File,
     start: u64,
     length: u64,
+    excerpt: Option<Excerpt>,
 ) -> impl futures_util::Stream<Item = std::io::Result<bytes::Bytes>> + Send {
     let drop = length > 64 * 1024;
-    let file = std::sync::Arc::new(file);
-    futures_util::stream::try_unfold((file, start, length), move |(file, at, left)| async move {
+    let source = std::sync::Arc::new((file, excerpt));
+    futures_util::stream::try_unfold((source, start, length), move |(source, at, left)| async move {
         if left == 0 {
             return Ok(None);
         }
         let size = usize::try_from(left.min(CHUNK as u64)).unwrap_or(CHUNK);
-        let reader = std::sync::Arc::clone(&file);
+        let reader = std::sync::Arc::clone(&source);
         let chunk = tokio::task::spawn_blocking(move || -> std::io::Result<bytes::Bytes> {
             use std::os::unix::fs::FileExt as _;
+            let (file, excerpt) = &*reader;
             let mut buffer = vec![0u8; size];
-            let read = reader.read_at(&mut buffer, at)?;
+            let read = file.read_at(&mut buffer, at)?;
             if read == 0 {
                 return Err(std::io::ErrorKind::UnexpectedEof.into());
             }
             buffer.truncate(read);
+            if let Some(excerpt) = excerpt {
+                excerpt.retime(at, &mut buffer);
+            }
             if drop {
-                crate::system::drop_cache(&reader, at, read as u64);
+                crate::system::drop_cache(file, at, read as u64);
             }
             Ok(bytes::Bytes::from(buffer))
         })
@@ -67,7 +72,7 @@ fn file_stream(
         .map_err(std::io::Error::other)??;
         let read = chunk.len() as u64;
         crate::statistics::served(chunk.len());
-        Ok(Some((chunk, (file, at + read, left - read))))
+        Ok(Some((chunk, (source, at + read, left - read))))
     })
 }
 
@@ -185,6 +190,11 @@ pub struct MediaQuery {
     hls: Option<u8>,
     #[serde(default)]
     frame: Option<u64>,
+    /// With `dl`, only what is between two times, in milliseconds.
+    #[serde(default)]
+    from: Option<i64>,
+    #[serde(default)]
+    to: Option<i64>,
 }
 
 /// Parses a single `bytes=a-b`, `bytes=a-` or `bytes=-n` range against a length.
@@ -270,7 +280,7 @@ async fn locate_media(app: &AppState, id: i64) -> AppResult<(String, i64, String
     let (dir, part, status): (String, i64, String) = app
         .db
         .read(move |conn| {
-            Ok(conn.query_row("SELECT dir, part, status FROM streams WHERE id = ?1", [id], |row| {
+            Ok(conn.query_row("SELECT dir, part, status FROM shown_streams WHERE id = ?1", [id], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })?)
         })
@@ -325,6 +335,44 @@ fn hls_playlist(name: &str, index: &crate::media::fmp4::PlaybackIndex, growing: 
         let _ = writeln!(out, "#EXT-X-ENDLIST");
     }
     out
+}
+
+/// Has the browser save the answer under a name.
+fn attach(headers: &mut HeaderMap, name: &str) {
+    let ascii: String =
+        name.chars().map(|c| if c.is_ascii_graphic() && c != '"' && c != '\\' { c } else { '_' }).collect();
+    if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{ascii}\"")) {
+        headers.insert(header::CONTENT_DISPOSITION, value);
+    }
+}
+
+/// Sends part of a recording as a file, made on the way: nothing is written on the server.
+async fn serve_excerpt(file: std::fs::File, length: u64, from: i64, to: i64, name: &str) -> AppResult<Response> {
+    let (file, excerpt) = tokio::task::spawn_blocking(move || {
+        let excerpt = Excerpt::new(&file, length, from, to)?;
+        Ok::<_, std::io::Error>((file, excerpt))
+    })
+    .await
+    .map_err(|error| AppError::internal(error.to_string()))?
+    .map_err(|error| match error.kind() {
+        std::io::ErrorKind::InvalidData => AppError::bad_request("invalid_clip", "nothing to export there"),
+        _ => error.into(),
+    })?;
+    let media = excerpt.media.end - excerpt.media.start;
+    let mut headers = HeaderMap::new();
+    cors(&mut headers);
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from(excerpt.head.len() as u64 + media + excerpt.tail.len() as u64),
+    );
+    attach(&mut headers, name);
+    let once = |bytes: Vec<u8>| futures_util::stream::iter([Ok::<_, std::io::Error>(bytes::Bytes::from(bytes))]);
+    let (head, tail, start) = (once(excerpt.head.clone()), once(excerpt.tail.clone()), excerpt.media.start);
+    let media = file_stream(file, start, media, Some(excerpt));
+    let body = futures_util::StreamExt::chain(futures_util::StreamExt::chain(head, media), tail);
+    Ok((StatusCode::OK, headers, Body::from_stream(body)).into_response())
 }
 
 async fn serve_file(
@@ -427,6 +475,13 @@ async fn serve_file(
         return Ok((StatusCode::OK, headers, bytes).into_response());
     }
 
+    if download && let (Some(from), Some(to)) = (query.from, query.to) {
+        if growing {
+            return Err(AppError::conflict("recording", "stop the recording first"));
+        }
+        return serve_excerpt(file.into_std().await, on_disk, from, to, name).await;
+    }
+
     let mut headers = HeaderMap::new();
     cors(&mut headers);
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
@@ -439,11 +494,7 @@ async fn serve_file(
         headers.insert(header::ETAG, value);
     }
     if download {
-        let ascii: String =
-            name.chars().map(|c| if c.is_ascii_graphic() && c != '"' && c != '\\' { c } else { '_' }).collect();
-        if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{ascii}\"")) {
-            headers.insert(header::CONTENT_DISPOSITION, value);
-        }
+        attach(&mut headers, name);
     }
     if !growing && request_headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
         return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
@@ -486,7 +537,7 @@ async fn serve_file(
     if from_disk == 0 {
         return Ok((status, headers, Body::from_stream(tail_stream)).into_response());
     }
-    let disk = file_stream(file.into_std().await, start, from_disk);
+    let disk = file_stream(file.into_std().await, start, from_disk, None);
     let body = Body::from_stream(futures_util::StreamExt::chain(disk, tail_stream));
     Ok((status, headers, body).into_response())
 }

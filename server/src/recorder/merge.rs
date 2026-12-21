@@ -66,7 +66,7 @@ async fn merge_all(app: &AppState) {
         .read(|conn| {
             let mut statement = conn.prepare(
                 "SELECT dir FROM streams GROUP BY dir
-                 HAVING COUNT(*) > 1 AND SUM(status = 'recording') = 0 ORDER BY MIN(started_at)",
+                 HAVING COUNT(*) > 1 AND SUM(status = 'recording') = 0 AND COUNT(trashed_at) = 0 ORDER BY MIN(started_at)",
             )?;
             let dirs = statement.query_map([], |row| row.get::<_, String>(0))?;
             Ok(dirs.collect::<Result<Vec<_>, _>>()?)

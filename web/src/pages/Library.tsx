@@ -1,25 +1,26 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Film, Heart, History, Clock, Bookmark, Play, ChevronRight } from 'lucide-react';
+import { Film, Heart, History, Clock, Bookmark, Play, ChevronRight, ClockAlert, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SearchField, Button, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
-import { formatClock, formatDate } from '@/lib/format';
+import { formatClock, formatDate, formatDateTime } from '@/lib/format';
 import { resumeAt, watched } from '@/lib/progress';
-import { useMe } from '@/lib/session';
+import { useCan, useMe } from '@/lib/session';
 import { LibraryActions } from '@/ui/LibraryActions';
 import { ArchiveBadges, WatchProgress } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
+import { TrashActions } from '@/ui/TrashActions';
 
 type Item = StreamSummary & { login: string; name: string };
 interface Page {
 	items: Item[];
 	more: boolean;
 }
-const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history'] as const;
+const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history', 'trash'] as const;
 type View = (typeof views)[number];
 
 /** Keep the view when returning from playback. Free text stays out of the address. */
@@ -33,67 +34,88 @@ function Row({
 	now,
 	compact = false,
 	moments = false,
+	trashed = false,
 }: {
 	now: number;
 	item: Item;
 	compact?: boolean;
 	moments?: boolean;
+	trashed?: boolean;
 }) {
 	const t = useT();
 	const progress = watched(item);
 	const resume = resumeAt(item);
-	return (
-		<li className={`flex items-center gap-x-4 gap-y-2 max-sm:flex-wrap ${compact ? 'py-3' : '@container py-4'}`}>
-			<Link
-				to="/$login/$id"
-				params={{ login: item.login, id: String(item.id) }}
-				data-tip={item.title || t.stream.untitled}
-				data-tip-sub={item.name + ' · ' + formatClock(item.duration_ms / 1000)}
-				hash={moments ? 'moments' : ''}
-				className={`group flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm ${compact ? '' : 'max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2'}`}
+	const className = `group flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm ${compact ? '' : 'max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2'}`;
+	const content = (
+		<>
+			<div
+				className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted ${compact ? 'w-28' : 'w-28 sm:w-36 @min-[41rem]:w-44'}`}
 			>
-				<div
-					className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted ${compact ? 'w-28' : 'w-28 sm:w-36 @min-[41rem]:w-44'}`}
+				{item.has_thumbnail ? (
+					<img
+						className="absolute size-full object-cover"
+						src={`/api/streams/${item.id}/thumbnail`}
+						loading="lazy"
+						alt=""
+					/>
+				) : (
+					<Film size={20} />
+				)}
+				<WatchProgress value={progress} />
+			</div>
+			<div className={`min-w-0 flex-1 flex flex-col gap-1 ${compact ? '' : 'max-[28rem]:contents'}`}>
+				<p
+					className={`col-span-full row-start-1 recording-title line-clamp-2 ${trashed ? '' : 'group-hover:text-accent'}`}
 				>
-					{item.has_thumbnail ? (
-						<img
-							className="absolute size-full object-cover"
-							src={`/api/streams/${item.id}/thumbnail`}
-							loading="lazy"
-							alt=""
-						/>
-					) : (
-						<Film size={20} />
+					{item.title || t.stream.untitled}
+				</p>
+				<div className="min-w-0 flex gap-x-3 gap-y-1 flex-wrap items-baseline text-sm text-fg-muted">
+					<span className="truncate">{item.name}</span>
+					<span className="x-tabular whitespace-nowrap">
+						{resume > 0 ? `${formatClock(resume)} / ` : ''}
+						{formatClock(item.duration_ms / 1000)}
+					</span>
+					{compact ? null : (
+						<>
+							<span>{formatDate(item.started_at, false)}</span>
+							<span className="truncate">{item.game}</span>
+						</>
 					)}
-					<WatchProgress value={progress} />
 				</div>
-				<div className={`min-w-0 flex-1 flex flex-col gap-1 ${compact ? '' : 'max-[28rem]:contents'}`}>
-					<p className="col-span-full row-start-1 recording-title line-clamp-2 group-hover:text-accent">
-						{item.title || t.stream.untitled}
-					</p>
-					<div className="min-w-0 flex gap-x-3 gap-y-1 flex-wrap items-baseline text-sm text-fg-muted">
-						<span className="truncate">{item.name}</span>
-						<span className="x-tabular whitespace-nowrap">
-							{resume > 0 ? `${formatClock(resume)} / ` : ''}
-							{formatClock(item.duration_ms / 1000)}
-						</span>
-						{compact ? null : (
-							<>
-								<span>{formatDate(item.started_at, false)}</span>
-								<span className="truncate">{item.game}</span>
-							</>
+				{compact ? null : (
+					<div className="col-span-full empty:hidden">
+						{trashed ? (
+							<span className="x-badge" data-tone="warning">
+								<ClockAlert aria-hidden />
+								{t.trash.until(formatDateTime(item.expires_at ?? now))}
+							</span>
+						) : (
+							<ArchiveBadges now={now} stream={item} finished={progress === 1} />
 						)}
 					</div>
-					{compact ? null : (
-						<div className="col-span-full empty:hidden">
-							<ArchiveBadges now={now} stream={item} finished={progress === 1} />
-						</div>
-					)}
-				</div>
-			</Link>
+				)}
+			</div>
+		</>
+	);
+	return (
+		<li className={`flex items-center gap-x-4 gap-y-2 max-sm:flex-wrap ${compact ? 'py-3' : '@container py-4'}`}>
+			{trashed ? (
+				<div className={className}>{content}</div>
+			) : (
+				<Link
+					to="/$login/$id"
+					params={{ login: item.login, id: String(item.id) }}
+					data-tip={item.title || t.stream.untitled}
+					data-tip-sub={item.name + ' · ' + formatClock(item.duration_ms / 1000)}
+					hash={moments ? 'moments' : ''}
+					className={className}
+				>
+					{content}
+				</Link>
+			)}
 			{compact ? null : (
 				<div className="ms-auto">
-					<LibraryActions stream={item} showWatched />
+					{trashed ? <TrashActions stream={item} /> : <LibraryActions stream={item} showWatched />}
 				</div>
 			)}
 		</li>
@@ -139,10 +161,13 @@ export function LibraryPage() {
 	const setView = (value: View) => {
 		void navigate({ search: value === 'all' ? {} : { view: value }, replace: true });
 	};
-	const options = views.map((value) => ({
-		value,
-		label: value === 'moments' ? t.moments.library : t.library[value],
-	}));
+	const canDelete = useCan('streams.delete');
+	const options = views
+		.filter((value) => value !== 'trash' || canDelete)
+		.map((value) => ({
+			value,
+			label: value === 'moments' ? t.moments.library : value === 'trash' ? t.trash.title : t.library[value],
+		}));
 	const [search, setSearch] = useState('');
 	const [q, setQ] = useState('');
 	useEffect(() => {
@@ -169,6 +194,7 @@ export function LibraryPage() {
 		favorites: { icon: Heart, title: t.library.favorites, hint: t.library.emptyFavorites },
 		later: { icon: Clock, title: t.library.later, hint: t.library.emptyLater },
 		history: { icon: History, title: t.library.emptyHistory },
+		trash: { icon: Trash2, title: t.trash.empty, hint: t.trash.hint },
 	}[view];
 	return (
 		<div className="mx-auto max-w-[120rem] px-4 pt-6 pb-16 sm:px-6 sm:pt-10 x-stack" data-gap="6">
@@ -216,7 +242,13 @@ export function LibraryPage() {
 			) : items.length ? (
 				<ul className="library-results grid gap-x-10">
 					{items.map((item) => (
-						<Row key={item.id} item={item} now={list.dataUpdatedAt} moments={view === 'moments'} />
+						<Row
+							key={item.id}
+							item={item}
+							now={list.dataUpdatedAt}
+							moments={view === 'moments'}
+							trashed={view === 'trash'}
+						/>
 					))}
 				</ul>
 			) : list.error ? null : q ? (

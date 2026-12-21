@@ -8,6 +8,17 @@ export interface Moment {
 	end_ms: number | null;
 }
 
+/** Where to download a clip as a file: the recording's own link, cut to the clip and named after it. */
+export function clipUrl(download: string, clip: Moment) {
+	const name = clip.title
+		.normalize('NFD')
+		.replace(/\p{M}/gu, '')
+		.replace(/[^\p{L}\p{N}-]+/gu, '_')
+		.replace(/^_+|_+$/g, '');
+	const file = `_${encodeURIComponent(name || 'clip')}.mp4?`;
+	return `${download.replace('.mp4?', () => file)}&from=${clip.start_ms}&to=${clip.end_ms ?? clip.start_ms}`;
+}
+
 export function timeText(ms: number) {
 	const value = Math.round(ms);
 	return formatClock(value / 1000) + (value % 1000 ? '.' + String(value % 1000).padStart(3, '0') : '');

@@ -6,7 +6,7 @@ use axum::http::StatusCode;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use super::streams::{SUMMARY_COLUMNS, SUMMARY_FROM, StreamSummary, summary_from_row};
+use super::streams::{SUMMARY_COLUMNS, SUMMARY_FROM, StreamSummary, TRASH_FROM, summary_from_row};
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::db::now_ms;
@@ -22,6 +22,8 @@ enum View {
     Favorites,
     Later,
     Moments,
+    /// Deleted less than a day ago, for those who may delete.
+    Trash,
 }
 
 #[derive(Default, Deserialize)]
@@ -49,7 +51,7 @@ pub struct Page {
 
 fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     let condition = match filter.view {
-        View::All => "1",
+        View::All | View::Trash => "1",
         View::Resume => "l.position_ms BETWEEN 10000 AND s.duration_ms - 20000",
         View::History => "l.watched_at IS NOT NULL",
         View::Favorites => "l.favorite = 1",
@@ -59,10 +61,12 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     // Start from the viewer's rows for personal lists, including the small home page query.
     let from = match filter.view {
         View::All | View::Moments => SUMMARY_FROM,
-        _ => "library l JOIN streams s ON s.id = l.stream_id AND l.user_id = ?2",
+        View::Trash => TRASH_FROM,
+        _ => "library l JOIN shown_streams s ON s.id = l.stream_id AND l.user_id = ?2",
     };
     let order = match filter.view {
         View::Resume | View::History => "l.watched_at DESC, s.started_at",
+        View::Trash => "s.trashed_at",
         _ => "s.started_at",
     };
     let limit = filter.limit.unwrap_or(24).clamp(1, 48);
@@ -75,7 +79,7 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
          ORDER BY {order} DESC, s.part DESC, s.id DESC LIMIT ?3 OFFSET ?4"
     ))?;
     let rows = statement.query_map(params![filter.q.trim().to_lowercase(), user, limit + 1, filter.offset], |row| {
-        Ok(Item { stream: summary_from_row(row)?, login: row.get(22)?, name: row.get(23)? })
+        Ok(Item { stream: summary_from_row(row)?, login: row.get(23)?, name: row.get(24)? })
     })?;
     let mut items = rows.collect::<Result<Vec<_>, _>>()?;
     let more = items.len() > usize::from(limit);
@@ -89,6 +93,9 @@ pub async fn list(
     Query(filter): Query<Filter>,
 ) -> AppResult<Json<Page>> {
     user.require("streams.view")?;
+    if matches!(filter.view, View::Trash) {
+        user.require("streams.delete")?;
+    }
     if filter.q.chars().count() > 128 {
         return Err(AppError::bad_request("invalid_search", "Search is too long"));
     }
@@ -116,7 +123,7 @@ fn save(conn: &Connection, user: i64, id: i64, change: &Change) -> AppResult<()>
     let changed = conn.execute(
         "INSERT INTO library(user_id, stream_id, favorite, later, position_ms, watched_at)
          SELECT ?1, id, COALESCE(?3,0), COALESCE(?4,0), min(?5,duration_ms), ?6
-         FROM streams WHERE id = ?2 AND status != 'recording'
+         FROM shown_streams WHERE id = ?2 AND status != 'recording'
          ON CONFLICT(user_id,stream_id) DO UPDATE SET
             favorite = COALESCE(?3, favorite), later = COALESCE(?4, later),
             position_ms = COALESCE(excluded.position_ms, position_ms),
