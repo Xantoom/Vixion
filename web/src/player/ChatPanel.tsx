@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, Gem, Megaphone, Star, Sword, Video } from 'lucide-react';
+import { ArrowDown, Gem, Megaphone, Reply, Share2, Star, Sword, Video } from 'lucide-react';
 import { type ReactNode, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { type ChatAssets, type ChatLine, api } from '@/lib/api';
@@ -98,13 +98,22 @@ function Emote({
 
 const TWITCH_EMOTES = 'https://static-cdn.jtvnw.net/emoticons/v2';
 
-/** Text with Twitch's emotes (from the message's tags) and the channel's 7TV, BTTV and FFZ ones (by word). */
-function Message({ text, emotes, assets }: { text: string; emotes: string | undefined; assets: Assets }) {
+/** Text with Twitch's emotes and GIFs (from the message's tags) and the channel's 7TV, BTTV and FFZ ones (by word). */
+function Message({ line, assets }: { line: ChatLine; assets: Assets }) {
 	const words = assets?.emotes;
 	return (
 		<>
-			{fragments(text, emotes).map((part, index) =>
-				'emote' in part ? (
+			{fragments(line.m ?? '', line.e, line.g).map((part, index) =>
+				'gif' in part ? (
+					<img
+						// oxlint-disable-next-line no-array-index-key
+						key={index}
+						src={part.gif}
+						alt={part.name}
+						referrerPolicy="no-referrer"
+						className="my-1 block h-24 max-w-full rounded-xs object-contain object-left"
+					/>
+				) : 'emote' in part ? (
 					<Emote
 						// oxlint-disable-next-line no-array-index-key
 						key={index}
@@ -142,6 +151,26 @@ function Message({ text, emotes, assets }: { text: string; emotes: string | unde
 				),
 			)}
 		</>
+	);
+}
+
+/** The channel a shared chat's message was sent in, when it isn't this one. */
+function Room({ line, assets }: { line: ChatLine; assets: Assets }) {
+	const t = useT();
+	if (!line.so) return null;
+	const [name, picture] = assets?.rooms?.[line.so] ?? [];
+	const label = t.player.sharedFrom(name);
+	return picture ? (
+		<img
+			src={picture}
+			alt={label}
+			data-tip={label}
+			loading="lazy"
+			referrerPolicy="no-referrer"
+			className="me-1 inline-block size-[1.125rem] -translate-y-px rounded-full align-middle"
+		/>
+	) : (
+		<Share2 role="img" aria-label={label} data-tip={label} size={14} className="me-1 inline text-fg-muted" />
 	);
 }
 
@@ -211,7 +240,7 @@ const Line = memo(function Line({
 					</span>
 					{line.m ? (
 						<div className="mt-0.5">
-							<Name line={line} />: <Message text={line.m} emotes={line.e} assets={assets} />
+							<Name line={line} />: <Message line={line} assets={assets} />
 						</div>
 					) : null}
 				</div>
@@ -222,10 +251,26 @@ const Line = memo(function Line({
 
 	return (
 		<li className="hover:bg-raised text-sm px-3 py-0.5 leading-relaxed">
+			{line.ri ? (
+				<p className="flex items-center gap-1 text-xs text-fg-muted">
+					<Reply size={12} aria-hidden className="flex-none" />
+					<span className="truncate" title={line.rm}>
+						<span className="x-visually-hidden">{t.player.replyTo} </span>
+						{line.rn}: {line.rm}
+					</span>
+				</p>
+			) : null}
 			{stamp}
 			<span id={messageId}>
+				<Room line={line} assets={assets} />
 				<Badges line={line} assets={assets} />
 				<Name line={line} />
+				{line.bt ? (
+					<span className="ms-1 text-accent x-tabular" data-tip={t.player.badges.bits(line.bt)}>
+						<Gem size={12} aria-hidden className="me-0.5 inline -translate-y-px" />
+						{line.bt}
+					</span>
+				) : null}
 				{action ? ' ' : <span className="text-fg-faint">: </span>}
 				{deleted ? (
 					// Kept by the recording: one click shows what was said, quietly.
@@ -239,14 +284,14 @@ const Line = memo(function Line({
 						className={`text-fg-faint inline rounded-xs text-start ${revealed ? '' : 'italic hover:text-fg'}`}
 					>
 						{revealed && line.m ? (
-							<Message text={line.m} emotes={line.e} assets={assets} />
+							<Message line={line} assets={assets} />
 						) : (
 							<>&lt;{t.player.deletedMessage}&gt;</>
 						)}
 					</button>
 				) : (
 					<span className={action ? 'italic' : ''} style={action ? { color: nameColor(line) } : undefined}>
-						<Message text={line.m ?? ''} emotes={line.e} assets={assets} />
+						<Message line={line} assets={assets} />
 					</span>
 				)}
 			</span>

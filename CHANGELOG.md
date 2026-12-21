@@ -11,6 +11,16 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Added
 
+- Each channel can have its own recording rules: a maximum resolution, allowed or excluded categories, excluded title
+  words, a minimum length and the number of recent recordings to keep. Recordings kept forever are never affected.
+- Recordings keep the third-party emotes and badges their chat was written with, so later changes to the channel no
+  longer alter old chats. Lists are refreshed during the broadcast. Older recordings still use the current lists.
+- The chat replay shows which message a reply answers, bits, GIFs, and the channel a shared chat message came from.
+  This applies to chats recorded from this version on.
+- Moments show how many people watched on Twitch along the recording, with the peak and average.
+- Each recording folder has an `info.json` with the channel, titles, categories, dates and chapters. It is added to
+  existing recordings at startup. Playback history is no longer erased after 90 days.
+
 - Consistent heading levels and spacing across the library, channels and administration. Recording titles
   lead each row, and statistics pair each total with its metric and separate it from the selected day.
 
@@ -57,7 +67,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
   incident and review recently closed alerts.
 - Choose which alerts appear in Vixion, enable in-app messages or mute them for an hour on this browser.
   Server notifications can send only errors or pause delivery while keeping the webhook URL.
-- Explore 7, 30 or 90 days of daily charts for each channel, account and server. Compare recording quality, chat
+- Explore 7, 30, 90 or 365 days of daily charts for each channel, account and server. Compare recording quality, chat
   activity, active playback time, disk space and video traffic. Only administrators can view
   another account’s playback statistics.
 

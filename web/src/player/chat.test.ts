@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatLine } from '@/lib/api';
-import { heldAtStart, trim } from './chat';
+import { fragments, heldAtStart, trim } from './chat';
 
 const line = (o: number): ChatLine => ({ o, t: 0, k: 'm' });
 const many = (count: number, o: (index: number) => number) => Array.from({ length: count }, (_, i) => line(o(i)));
@@ -36,4 +36,10 @@ describe('trim', () => {
 test('heldAtStart counts the lines sharing the first time', () => {
 	expect(heldAtStart([line(5), line(5), line(5), line(6)])).toBe(3);
 	expect(heldAtStart([])).toBe(0);
+});
+
+test('GIFs replace their text, from GIPHY only', () => {
+	const url = 'https://media4.giphy.com/media/x/giphy.gif?a=1&b=2';
+	expect(fragments('[YAY] ok', undefined, `0-4|x|${url}`)).toEqual([{ gif: url, name: '[YAY]' }, { text: ' ok' }]);
+	expect(fragments('[YAY]', undefined, '0-4|x|https://example.com/a.gif')).toEqual([{ text: '[YAY]' }]);
 });

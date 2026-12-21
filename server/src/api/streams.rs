@@ -608,6 +608,25 @@ pub async fn activity(
     Ok(Json(activity_counts(&lines, located.duration_ms)))
 }
 
+/// Viewers on Twitch during the broadcast: (video ms, viewers), about once a minute.
+pub async fn viewers(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> AppResult<Json<Vec<(i64, i64)>>> {
+    user.require("streams.view")?;
+    let points = app
+        .db
+        .read(move |conn| {
+            let mut statement =
+                conn.prepare_cached("SELECT at_ms, viewers FROM stream_viewers WHERE stream_id = ?1 ORDER BY at_ms")?;
+            let rows = statement.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await?;
+    Ok(Json(points))
+}
+
 #[derive(Deserialize)]
 pub struct Search {
     q: String,

@@ -9,6 +9,9 @@ use rusqlite::OptionalExtension as _;
 use tokio::sync::watch;
 
 use super::LiveProgress;
+use super::keepsake;
+use super::retention::{self, Deletion};
+use super::rules::Rules;
 use super::storage::{self, Timeline};
 use crate::alerts::Level;
 use crate::app::AppState;
@@ -22,12 +25,14 @@ use crate::twitch::hls::{self, Variant};
 
 pub struct Broadcast {
     pub streamer_id: i64,
+    pub channel_id: String,
     pub login: String,
     pub display_name: String,
     pub twitch_stream_id: String,
     pub title: String,
     pub game: Option<String>,
     pub preview_url: Option<String>,
+    pub rules: Rules,
 }
 
 /// How long a broadcast may stay unplayable before giving up.
@@ -298,7 +303,10 @@ pub async fn run(
 ) -> Ended {
     let login = broadcast.login.clone();
     let settings = app.settings.get().await;
-    let picture = Picture { h264_only: settings.h264_only, max_height: settings.max_height };
+    let picture = Picture {
+        h264_only: settings.h264_only,
+        max_height: broadcast.rules.max_height.unwrap_or(settings.max_height),
+    };
     let Some(mut source) = wait_for_source(app, &login, &mut stop, picture).await else {
         if *stop.borrow() {
             return Ended::Done;
@@ -363,8 +371,18 @@ pub async fn run(
     app.alerts.resolve("storage").await;
 
     let (chat_stop, chat_stop_rx) = watch::channel(false);
+    let rooms = keepsake::Rooms::default();
     let chat_task = settings.record_chat.then(|| {
-        tokio::spawn(chat::record(login.clone(), path.join(storage::CHAT_FILE), chat_stop_rx, Arc::clone(&chat_count)))
+        tokio::spawn(chat::record(
+            login.clone(),
+            path.join(storage::CHAT_FILE),
+            chat_stop_rx.clone(),
+            Arc::clone(&chat_count),
+            Arc::clone(&rooms),
+        ))
+    });
+    let assets_task = settings.record_chat.then(|| {
+        tokio::spawn(keepsake::follow(app.clone(), broadcast.channel_id.clone(), path.clone(), rooms, chat_stop_rx))
     });
     let thumbnail_task = broadcast.preview_url.clone().map(|url| {
         let (app, path) = (app.clone(), path.clone());
@@ -387,10 +405,11 @@ pub async fn run(
         ads_ms: 0,
     };
     let failure = session.follow(&mut source, &mut stop).await;
+    let complete = failure.is_none() && !*stop.borrow();
     session.finish_part(failure).await;
 
     let _ = chat_stop.send(true);
-    if let Some(task) = chat_task {
+    for task in [chat_task, assets_task].into_iter().flatten() {
         let _ = task.await;
     }
     if let Some(task) = thumbnail_task {
@@ -401,7 +420,35 @@ pub async fn run(
         let _ = tokio::fs::remove_dir_all(&session.path).await;
     }
     tracing::info!(%login, parts = session.parts_done.len(), "recording ended");
+    // Only a broadcast that ended by itself may be too short: not one stopped or cut by an error.
+    if complete && broadcast.rules.min_minutes > 0 {
+        drop_if_short(app, &session.folder, broadcast.rules.min_minutes).await;
+    }
     Ended::Done
+}
+
+/// Deletes a broadcast that lasted less than `minutes`, unless someone marked it to keep.
+async fn drop_if_short(app: &AppState, dir: &str, minutes: u32) {
+    let owned = dir.to_owned();
+    let parts = app
+        .db
+        .read(move |conn| {
+            let mut statement = conn.prepare("SELECT id, duration_ms FROM streams WHERE dir = ?1")?;
+            let rows = statement.query_map([owned], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?;
+            Ok(rows.collect::<Result<Vec<_>, _>>()?)
+        })
+        .await
+        .unwrap_or_default();
+    let lasted: i64 = parts.iter().map(|(_, duration)| duration).sum();
+    if lasted >= i64::from(minutes) * 60_000 {
+        return;
+    }
+    tracing::info!(dir, seconds = lasted / 1000, "broadcast too short for the channel's rules: deleted");
+    for (id, _) in parts {
+        if let Err(error) = retention::delete_stream(app, id, Deletion::Automatic).await {
+            tracing::warn!(%error, id, "can't delete a short recording");
+        }
+    }
 }
 
 impl Session<'_> {
@@ -899,6 +946,7 @@ impl Session<'_> {
         }
         crate::media_server::forget_live_index(row);
         self.parts_done.push(row);
+        keepsake::describe(self.app, &self.folder).await;
     }
 }
 

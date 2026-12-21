@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 
 pub const CHAT_FILE: &str = "chat.ndjson";
 pub const THUMBNAIL_FILE: &str = "thumbnail.jpg";
+/// The emotes and badges of the chat, as they were during the broadcast.
+pub const ASSETS_FILE: &str = "chat-assets.json";
+/// The broadcast described for people and other programs: Vixion itself never reads it.
+pub const INFO_FILE: &str = "info.json";
 
 pub fn video_file(part: i64) -> String {
     if part <= 1 { "video.mp4".to_owned() } else { format!("video-{part}.mp4") }

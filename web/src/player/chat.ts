@@ -258,15 +258,25 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 	return { lines, loading: loaded === null || frozen !== null, epoch, pin, showOlder };
 }
 
-/** Part of a message: text, or a Twitch emote. */
-export type Fragment = { text: string } | { emote: string; name: string };
+/** Part of a message: text, a Twitch emote or a GIF. */
+export type Fragment = { text: string } | { emote: string; name: string } | { gif: string; name: string };
 
-/** Splits a message on its emotes (`25:0-4,12-16/1902:6-10`, positions in code points). */
-export function fragments(message: string, emotes: string | undefined): Fragment[] {
-	if (!emotes) return [{ text: message }];
+/** Only GIPHY's pictures are let through, as in the page's security policy. */
+const GIPHY = /^https:\/\/[\w.-]+\.giphy\.com\//;
+
+/**
+ * Splits a message on its emotes (`25:0-4,12-16/1902:6-10`) and GIFs (`0-33|<id>|<url>`), whose
+ * positions are in code points.
+ */
+export function fragments(message: string, emotes: string | undefined, gifs?: string): Fragment[] {
+	if (!emotes && !gifs) return [{ text: message }];
 	const chars = Array.from(message);
-	const places: { start: number; end: number; id: string }[] = [];
-	for (const entry of emotes.split('/')) {
+	const places: { start: number; end: number; id: string; gif?: boolean }[] = [];
+	for (const entry of gifs?.split(/,(?=\d+-\d+\|)/) ?? []) {
+		const [, start, end, url] = /^(\d+)-(\d+)\|[^|]*\|(.+)$/.exec(entry) ?? [];
+		if (url && GIPHY.test(url)) places.push({ start: Number(start), end: Number(end), id: url, gif: true });
+	}
+	for (const entry of emotes?.split('/') ?? []) {
 		const [id, ranges] = entry.split(':');
 		if (!id || !ranges) continue;
 		for (const range of ranges.split(',')) {
@@ -281,7 +291,8 @@ export function fragments(message: string, emotes: string | undefined): Fragment
 	for (const place of places) {
 		if (place.start < at || place.end >= chars.length) continue;
 		if (place.start > at) out.push({ text: chars.slice(at, place.start).join('') });
-		out.push({ emote: place.id, name: chars.slice(place.start, place.end + 1).join('') });
+		const name = chars.slice(place.start, place.end + 1).join('');
+		out.push(place.gif ? { gif: place.id, name } : { emote: place.id, name });
 		at = place.end + 1;
 	}
 	if (at < chars.length) out.push({ text: chars.slice(at).join('') });

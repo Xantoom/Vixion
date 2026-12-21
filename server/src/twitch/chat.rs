@@ -14,6 +14,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, BufWriter};
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 
+use crate::recorder::keepsake::Rooms;
+
 const HOST: &str = "irc.chat.twitch.tv";
 const PORT: u16 = 6697;
 
@@ -49,6 +51,24 @@ pub struct ChatLine {
     /// The system text of a notice ("X subscribed for 12 months").
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub s: String,
+    /// Bits cheered.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub bt: String,
+    /// GIFs, as Twitch sends them: `0-33|<id>|<url>`, comma-separated.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub g: String,
+    /// The message replied to: its ID, author and text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ri: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rn: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub rm: String,
+    /// Sent in another channel of a shared chat: that channel's Twitch ID, and the badges there.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub so: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sb: String,
 }
 
 fn unescape_tag(value: &str) -> String {
@@ -88,6 +108,9 @@ pub fn parse_irc(line: &str) -> Option<ChatLine> {
     };
     let login = prefix.split('!').next().unwrap_or_default().to_owned();
     let t = tag("tmi-sent-ts").parse().unwrap_or_else(|_| crate::db::now_ms());
+    // In a shared chat every message names its channel; only those from another one are marked.
+    let source = Some(tag("source-room-id")).filter(|room| *room != tag("room-id")).unwrap_or_default();
+    let parent = tag("reply-parent-display-name");
     let base = ChatLine {
         t,
         k: String::new(),
@@ -100,6 +123,13 @@ pub fn parse_irc(line: &str) -> Option<ChatLine> {
         m: String::new(),
         i: tag("id"),
         s: String::new(),
+        bt: tag("bits"),
+        g: tag("gifs"),
+        ri: tag("reply-parent-msg-id"),
+        rn: if parent.is_empty() { tag("reply-parent-user-login") } else { parent },
+        rm: tag("reply-parent-msg-body"),
+        sb: if source.is_empty() { source.clone() } else { tag("source-badges") },
+        so: source,
     };
     match command {
         "PRIVMSG" => {
@@ -119,7 +149,14 @@ pub fn parse_irc(line: &str) -> Option<ChatLine> {
 }
 
 /// Records `login`'s chat into `path` until `stop` turns true. Reconnects on its own.
-pub async fn record(login: String, path: std::path::PathBuf, mut stop: watch::Receiver<bool>, count: Arc<AtomicU64>) {
+/// Channels its messages came from through a shared chat are added to `rooms`.
+pub async fn record(
+    login: String,
+    path: std::path::PathBuf,
+    mut stop: watch::Receiver<bool>,
+    count: Arc<AtomicU64>,
+    rooms: Rooms,
+) {
     let file = match tokio::fs::OpenOptions::new().create(true).append(true).open(&path).await {
         Ok(file) => file,
         Err(error) => {
@@ -130,7 +167,7 @@ pub async fn record(login: String, path: std::path::PathBuf, mut stop: watch::Re
     let mut out = BufWriter::new(file);
     let mut backoff = Duration::from_secs(1);
     while !*stop.borrow() {
-        match session(&login, &mut out, &mut stop, &count).await {
+        match session(&login, &mut out, &mut stop, &count, &rooms).await {
             Ok(()) => break,
             Err(error) => {
                 tracing::warn!(%login, %error, "chat disconnected, reconnecting");
@@ -162,6 +199,7 @@ async fn session(
     out: &mut BufWriter<tokio::fs::File>,
     stop: &mut watch::Receiver<bool>,
     count: &AtomicU64,
+    rooms: &Rooms,
 ) -> std::io::Result<()> {
     let config = rustls::ClientConfig::with_platform_verifier().map_err(std::io::Error::other)?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
@@ -212,6 +250,12 @@ async fn session(
                     return Err(std::io::Error::other("server asked to reconnect"));
                 }
                 if let Some(chat) = parse_irc(&line) {
+                    if !chat.so.is_empty()
+                        && let Ok(mut rooms) = rooms.lock()
+                        && !rooms.contains(&chat.so)
+                    {
+                        rooms.insert(chat.so.clone());
+                    }
                     serialized.clear();
                     if serde_json::to_writer(&mut serialized, &chat).is_ok() {
                         serialized.push(b'\n');
@@ -238,6 +282,17 @@ mod tests {
         assert_eq!((chat.k.as_str(), chat.u.as_str(), chat.n.as_str()), ("m", "someone", "Some One"));
         assert_eq!((chat.m.as_str(), chat.e.as_str(), chat.t), ("Kappa hello", "25:0-4", 1_700_000_000_000));
         assert_eq!((chat.b.as_str(), chat.bi.as_str()), ("subscriber/12", "subscriber/14"));
+        let shared = parse_irc(
+            "@room-id=1;source-room-id=2;source-badges=vip/1;bits=100;reply-parent-msg-id=p;reply-parent-user-login=bob;\
+             reply-parent-display-name=;reply-parent-msg-body=what\\s?;gifs=0-3|x|https://media4.giphy.com/x.gif?a=1&b=2 \
+             :a!a@a PRIVMSG #chan :[GIF",
+        )
+        .expect("shared message");
+        assert_eq!((shared.so.as_str(), shared.sb.as_str(), shared.bt.as_str()), ("2", "vip/1", "100"));
+        assert_eq!((shared.ri.as_str(), shared.rn.as_str(), shared.rm.as_str()), ("p", "bob", "what ?"));
+        assert_eq!(shared.g, "0-3|x|https://media4.giphy.com/x.gif?a=1&b=2");
+        let home = parse_irc("@room-id=1;source-room-id=1;source-badges=vip/1 :a!a@a PRIVMSG #chan :hi").expect("home");
+        assert_eq!((home.so.as_str(), home.sb.as_str()), ("", ""));
         let action = parse_irc(":a!a@a PRIVMSG #chan :\u{1}ACTION waves\u{1}").expect("action");
         assert_eq!((action.k.as_str(), action.m.as_str()), ("a", "waves"));
     }

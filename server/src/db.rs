@@ -24,6 +24,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/008_statistics.sql"),
     include_str!("../migrations/009_access.sql"),
     include_str!("../migrations/010_no_memory_samples.sql"),
+    include_str!("../migrations/011_viewers.sql"),
+    include_str!("../migrations/012_rules.sql"),
 ];
 
 const READERS: usize = 3;

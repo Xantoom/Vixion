@@ -4,8 +4,10 @@
 //! follows the number of channels and backs off when Twitch refuses. Each live channel gets a
 //! session task that follows its playlist until the broadcast ends.
 
+pub mod keepsake;
 mod merge;
 pub mod retention;
+pub mod rules;
 mod session;
 pub mod storage;
 
@@ -44,6 +46,8 @@ struct SessionHandle {
     title: String,
     game: Option<String>,
     progress: Arc<Mutex<LiveProgress>>,
+    /// When the number of viewers was last noted.
+    counted: Option<std::time::Instant>,
 }
 
 pub struct Recorder {
@@ -175,6 +179,11 @@ impl Recorder {
         }
     }
 
+    /// The process is ending.
+    pub fn is_closing(&self) -> bool {
+        self.closing.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     pub fn is_recording(&self, streamer_id: i64) -> bool {
         self.sessions.lock().is_ok_and(|sessions| sessions.contains_key(&streamer_id))
     }
@@ -197,6 +206,7 @@ struct Watched {
     id: i64,
     twitch_id: String,
     monitored: bool,
+    rules: rules::Rules,
 }
 
 /// How often channels are checked: often enough to catch a broadcast within seconds of its start,
@@ -285,6 +295,7 @@ pub async fn run(app: AppState) {
     // and before retention looks at them: deleting a part being appended would lose both.
     merge::run(&app).await;
     tokio::spawn(retention::run(app.clone()));
+    keepsake::describe_missing(&app).await;
     // A panic in a round would end the checks for good, silently: they start again instead.
     loop {
         match tokio::spawn(live_checks(app.clone())).await {
@@ -358,9 +369,14 @@ async fn check(app: &AppState) -> Round {
     let watched = app
         .db
         .read(|conn| {
-            let mut statement = conn.prepare_cached("SELECT id, twitch_id, monitored FROM streamers")?;
+            let mut statement = conn.prepare_cached("SELECT id, twitch_id, monitored, rules FROM streamers")?;
             let rows = statement.query_map([], |row| {
-                Ok(Watched { id: row.get(0)?, twitch_id: row.get(1)?, monitored: row.get::<_, i64>(2)? != 0 })
+                Ok(Watched {
+                    id: row.get(0)?,
+                    twitch_id: row.get(1)?,
+                    monitored: row.get::<_, i64>(2)? != 0,
+                    rules: rules::Rules::parse(row.get::<_, Option<String>>(3)?.as_deref()),
+                })
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
         })
@@ -430,7 +446,12 @@ async fn handle(app: &AppState, streamer: &Watched, channel: &Channel) {
     });
     match (live, running) {
         (Some(stream), None) if streamer.monitored && !stopped_by_hand && !waiting => {
-            start(app, streamer.id, channel, stream.id.clone(), &app.settings.get().await);
+            let category = stream.game.as_ref().map(|game| game.name.as_str());
+            if streamer.rules.allow(stream.title.as_deref().unwrap_or_default(), category)
+                || begun(app, streamer.id, &stream.id).await
+            {
+                start(app, streamer, channel, stream.id.clone(), &app.settings.get().await);
+            }
         }
         (Some(stream), Some((recording, title, game))) if recording == stream.id => {
             let new_title = stream.title.clone().unwrap_or_default();
@@ -438,9 +459,26 @@ async fn handle(app: &AppState, streamer: &Watched, channel: &Channel) {
             if new_title != title || new_game != game {
                 chapter(app, streamer.id, new_title, new_game).await;
             }
+            if let Some(viewers) = stream.viewers_count {
+                count_viewers(app, streamer.id, viewers).await;
+            }
         }
         _ => {}
     }
+}
+
+/// Whether part of this broadcast is recorded already (before a restart): it goes on, whatever
+/// the rules say of what it shows now.
+async fn begun(app: &AppState, streamer_id: i64, twitch_stream_id: &str) -> bool {
+    let twitch_stream_id = twitch_stream_id.to_owned();
+    app.db
+        .read(move |conn| {
+            Ok(conn
+                .prepare_cached("SELECT 1 FROM streams WHERE streamer_id = ?1 AND twitch_stream_id = ?2")?
+                .exists(rusqlite::params![streamer_id, twitch_stream_id])?)
+        })
+        .await
+        .unwrap_or(false)
 }
 
 /// Clears the live state of channels Twitch stopped answering for.
@@ -523,6 +561,40 @@ async fn update_streamer(app: &AppState, streamer_id: i64, channel: &Channel) {
     }
 }
 
+/// Between two points of the viewers' curve: every other check, whatever its jitter.
+const COUNT_EVERY: Duration = Duration::from_secs(50);
+
+/// Adds a point to the viewers' curve of a streamer's recording.
+async fn count_viewers(app: &AppState, streamer_id: i64, viewers: i64) {
+    let progress = {
+        let Ok(mut sessions) = app.recorder.sessions.lock() else { return };
+        let Some(handle) = sessions.get_mut(&streamer_id) else { return };
+        if handle.counted.is_some_and(|at| at.elapsed() < COUNT_EVERY) {
+            return;
+        }
+        let Ok(progress) = handle.progress.lock().map(|progress| progress.clone()) else { return };
+        // Nothing is on disk yet, or an ad holds the video still.
+        if progress.stream_id == 0 || progress.state != "recording" {
+            return;
+        }
+        handle.counted = Some(std::time::Instant::now());
+        progress
+    };
+    let result = app
+        .db
+        .write(move |conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO stream_viewers (stream_id, at_ms, viewers) VALUES (?1, ?2, ?3)",
+                [progress.stream_id, progress.duration_ms, viewers],
+            )?;
+            Ok(())
+        })
+        .await;
+    if let Err(error) = result {
+        tracing::warn!(%error, "can't note the number of viewers");
+    }
+}
+
 async fn chapter(app: &AppState, streamer_id: i64, title: String, game: Option<String>) {
     let progress = {
         let Ok(mut sessions) = app.recorder.sessions.lock() else { return };
@@ -552,13 +624,14 @@ async fn chapter(app: &AppState, streamer_id: i64, title: String, game: Option<S
 
 fn start(
     app: &AppState,
-    streamer_id: i64,
+    streamer: &Watched,
     channel: &Channel,
     twitch_stream_id: String,
     settings: &crate::settings::Settings,
 ) {
     let Some(stream) = channel.live() else { return };
-    if app.recorder.closing.load(std::sync::atomic::Ordering::SeqCst) {
+    let streamer_id = streamer.id;
+    if app.recorder.is_closing() {
         return;
     }
     let (stop, stop_rx) = watch::channel(false);
@@ -569,6 +642,7 @@ fn start(
         title: stream.title.clone().unwrap_or_default(),
         game: stream.game.as_ref().map(|game| game.name.clone()),
         progress: Arc::clone(&progress),
+        counted: None,
     };
     // Without the session in the list, nothing could stop it and the next round would start
     // another: a poisoned list starts nothing.
@@ -580,20 +654,16 @@ fn start(
     drop(sessions);
     let info = session::Broadcast {
         streamer_id,
+        channel_id: channel.id.clone(),
         login: channel.login.clone(),
         display_name: channel.display_name.clone(),
         twitch_stream_id,
         title: stream.title.clone().unwrap_or_default(),
         game: stream.game.as_ref().map(|game| game.name.clone()),
         preview_url: stream.preview_image_url.clone(),
+        rules: streamer.rules.clone(),
     };
     tracing::info!(channel = %info.login, "live, recording");
-    // Fetches the channel's emotes and badges now, so the first viewer doesn't wait for them.
-    let warm = (app.clone(), channel.id.clone());
-    tokio::spawn(async move {
-        let (app, channel_id) = warm;
-        app.chat_assets.get(&app.twitch, &app.http, &channel_id).await;
-    });
     let app = app.clone();
     tokio::spawn(async move {
         // Removed or no longer monitored since the round read it: leave it.
@@ -633,7 +703,11 @@ fn start(
                         unplayable.insert(streamer_id, (stream_id, attempts, std::time::Instant::now() + wait));
                     }
                 }
-                Ok(session::Ended::Done) => {}
+                Ok(session::Ended::Done) => {
+                    if let Err(error) = retention::keep_last(&app, Some(streamer_id)).await {
+                        tracing::warn!(%error, "can't delete the recordings past the number kept");
+                    }
+                }
                 Err(error) => {
                     app.alerts
                         .raise(Level::Error, format!("crash:{login}"), format!("Recording {login} crashed: {error}"))

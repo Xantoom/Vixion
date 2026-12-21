@@ -95,6 +95,17 @@ interface LiveProgress {
 	state: 'waiting' | 'recording' | 'ad';
 }
 
+/** What a channel records and keeps; empty lists and zeros mean no rule. */
+export interface ChannelRules {
+	/** Null follows the general setting, 0 is the best available. */
+	max_height: number | null;
+	only: string[];
+	except: string[];
+	except_title: string[];
+	min_minutes: number;
+	keep_last: number;
+}
+
 export interface Streamer {
 	id: number;
 	twitch_id: string;
@@ -108,6 +119,9 @@ export interface Streamer {
 	retention_days: number | null;
 	/** Days recordings stay when the streamer has no rule of its own; 0 keeps them. */
 	default_retention_days: number;
+	/** The general highest picture; 0 is the best available. */
+	default_max_height: number;
+	rules: ChannelRules;
 	live: { title: string | null; game: string | null; viewers: number | null; since: number } | null;
 	recording: LiveProgress | null;
 	/** The broadcast on air was stopped by hand and can be recorded again. */
@@ -174,6 +188,8 @@ export interface ChatAssets {
 	badges: Record<string, [string, string]>;
 	/** Word to picture at 1x and 2x, and where it comes from (7TV, BTTV, FFZ). */
 	emotes: Record<string, [string, string, string]>;
+	/** Channels of a shared chat: Twitch id to name and picture. */
+	rooms: Record<string, [string, string]>;
 }
 
 type StreamStatus = 'recording' | 'done' | 'failed';
@@ -235,6 +251,17 @@ export interface ChatLine {
 	m?: string;
 	i?: string;
 	s?: string;
+	/** Bits cheered. */
+	bt?: string;
+	/** GIFs: `0-33|<id>|<url>`, comma-separated. */
+	g?: string;
+	/** The message replied to: its id, author and text. */
+	ri?: string;
+	rn?: string;
+	rm?: string;
+	/** Sent in another channel of a shared chat: that channel's Twitch id, and the badges there. */
+	so?: string;
+	sb?: string;
 }
 
 export interface Stats {

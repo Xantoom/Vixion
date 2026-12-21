@@ -39,3 +39,20 @@ export function peaks(counts: number[], durationMs: number) {
 	}
 	return chosen.sort((a, b) => a - b);
 }
+
+/** The viewers' curve as an SVG path in a 1000 × 100 box, held flat at both ends, with its peak and mean. */
+export function curve(points: [number, number][], durationMs: number) {
+	const first = points[0];
+	const last = points.at(-1);
+	if (!first || !last || durationMs <= 0) return { path: '', peak: null, average: 0 };
+	let peak = first;
+	let sum = 0;
+	for (const point of points) {
+		if (point[1] > peak[1]) peak = point;
+		sum += point[1];
+	}
+	const y = (viewers: number) => Math.round(98 - (viewers / Math.max(1, peak[1])) * 94);
+	const x = (ms: number) => Math.min(1000, Math.round((ms / durationMs) * 1000));
+	const line = points.map(([ms, viewers]) => `L${x(ms)} ${y(viewers)}`).join('');
+	return { path: `M0 ${y(first[1])}${line}L1000 ${y(last[1])}`, peak, average: Math.round(sum / points.length) };
+}

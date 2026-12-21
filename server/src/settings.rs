@@ -78,6 +78,11 @@ impl Default for Settings {
     }
 }
 
+/// The resolutions one can ask for; zero is the best available.
+pub fn valid_height(height: u32) -> bool {
+    matches!(height, 0 | 360 | 480 | 720 | 1080 | 1440)
+}
+
 impl Settings {
     pub fn can_start(&self, running: usize) -> bool {
         !self.recording_paused && (self.max_recordings == 0 || running < self.max_recordings as usize)
@@ -89,7 +94,7 @@ impl Settings {
             || self.server_name.chars().any(char::is_control)
             || !(1..=90).contains(&self.session_days)
             || self.max_recordings > 100
-            || !matches!(self.max_height, 0 | 360 | 480 | 720 | 1080 | 1440)
+            || !valid_height(self.max_height)
             || self.retention_days > 3650
             || self.disk_warning_gb > 100_000
             || self.disk_reserve_gb > 100_000
@@ -173,9 +178,18 @@ pub fn retention_days() -> u32 {
     RETENTION_DAYS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-fn remember_retention(settings: &Settings) {
-    RETENTION_DAYS.store(settings.retention_days, std::sync::atomic::Ordering::Relaxed);
+/// The general highest picture, as saved last; kept like the retention.
+static MAX_HEIGHT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn max_height() -> u32 {
+    MAX_HEIGHT.load(std::sync::atomic::Ordering::Relaxed)
 }
+
+fn remember_defaults(settings: &Settings) {
+    RETENTION_DAYS.store(settings.retention_days, std::sync::atomic::Ordering::Relaxed);
+    MAX_HEIGHT.store(settings.max_height, std::sync::atomic::Ordering::Relaxed);
+}
+
 const TOKEN_KEY: &str = "twitch_token";
 
 impl SettingsStore {
@@ -206,7 +220,7 @@ impl SettingsStore {
         } else {
             None
         };
-        remember_retention(&settings);
+        remember_defaults(&settings);
         Ok(Self { db, keys, current: Arc::new(RwLock::new(settings)), config_token })
     }
 
@@ -252,7 +266,7 @@ impl SettingsStore {
                 Ok(())
             })
             .await?;
-        remember_retention(&settings);
+        remember_defaults(&settings);
         *current = settings.clone();
         Ok(settings)
     }

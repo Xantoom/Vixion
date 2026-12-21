@@ -12,8 +12,9 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
-use crate::recorder::LiveProgress;
 use crate::recorder::retention::{Deletion, delete_stream};
+use crate::recorder::rules::Rules;
+use crate::recorder::{LiveProgress, keepsake, storage};
 use crate::twitch::api::{Profile, SearchHit, valid_login};
 
 #[derive(Debug, Serialize)]
@@ -30,6 +31,9 @@ pub struct Streamer {
     retention_days: Option<i64>,
     /// How many days recordings stay when the streamer has no rule of its own; 0 keeps them.
     default_retention_days: i64,
+    /// The general highest picture; 0 is the best available.
+    default_max_height: u32,
+    rules: Rules,
     live: Option<LiveInfo>,
     recording: Option<LiveProgress>,
     /// The broadcast on air was stopped by hand: it can be recorded again.
@@ -54,7 +58,7 @@ const STREAMER_QUERY: &str = "SELECT st.id, st.twitch_id, st.login, st.display_n
     COUNT(s.id), COALESCE(SUM(s.size_bytes), 0), COALESCE(SUM(s.duration_ms), 0), MAX(s.started_at),
     st.banner_url, st.live_viewers,
     (SELECT c.id FROM streams c WHERE c.streamer_id = st.id AND c.has_thumbnail ORDER BY c.started_at DESC LIMIT 1),
-    st.stopped_stream_id IS NOT NULL
+    st.stopped_stream_id IS NOT NULL, st.rules
     FROM streamers st LEFT JOIN streams s ON s.streamer_id = st.id";
 
 fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
@@ -79,6 +83,8 @@ fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
         recording: None,
         // Only the broadcast on air counts; an older one stopped by hand is over.
         stopped: live_since.is_some() && row.get::<_, bool>(18)?,
+        default_max_height: crate::settings::max_height(),
+        rules: Rules::parse(row.get::<_, Option<String>>(19)?.as_deref()),
         created_at: row.get(10)?,
         stream_count: row.get(11)?,
         total_bytes: row.get(12)?,
@@ -211,23 +217,29 @@ pub async fn search(
     Ok(Json(hits))
 }
 
-/// Badge pictures and third-party emotes for a recording's chat.
+/// Badge pictures and third-party emotes for a recording's chat: those kept with it, or the
+/// channel's current ones for recordings older than that.
 pub async fn chat_assets(
     State(app): State<AppState>,
     user: CurrentUser,
     Path(stream_id): Path<i64>,
 ) -> AppResult<Response> {
     user.require("streams.view")?;
-    let channel_id: String = app
+    let (channel_id, dir): (String, String) = app
         .db
         .read(move |conn| {
             Ok(conn.query_row(
-                "SELECT st.twitch_id FROM streams s JOIN streamers st ON st.id = s.streamer_id WHERE s.id = ?1",
+                "SELECT st.twitch_id, s.dir FROM streams s JOIN streamers st ON st.id = s.streamer_id WHERE s.id = ?1",
                 [stream_id],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?)
         })
         .await?;
+    if let Some(folder) = storage::stream_dir(&app.config.streams_dir(), &dir)
+        && let Some(kept) = keepsake::assets(&folder).await
+    {
+        return Ok(Json(kept).into_response());
+    }
     let assets = app.chat_assets.get(&app.twitch, &app.http, &channel_id).await;
     Ok(Json(&*assets).into_response())
 }
@@ -290,6 +302,8 @@ pub struct StreamerUpdate {
     monitored: Option<bool>,
     #[serde(default, deserialize_with = "super::double_option")]
     retention_days: Option<Option<u32>>,
+    #[serde(default)]
+    rules: Option<Rules>,
 }
 
 pub async fn update(
@@ -299,6 +313,10 @@ pub async fn update(
     Json(body): Json<StreamerUpdate>,
 ) -> AppResult<StatusCode> {
     user.require("streamers.manage")?;
+    let rules = match body.rules {
+        Some(rules) => Some(serde_json::to_string(&rules.checked()?)?),
+        None => None,
+    };
     let changed = app
         .db
         .write(move |conn| {
@@ -312,6 +330,10 @@ pub async fn update(
                     "UPDATE streamers SET retention_days = ?2 WHERE id = ?1",
                     rusqlite::params![id, days.map(|d| d.min(3650))],
                 )?;
+            }
+            if let Some(rules) = rules {
+                changed +=
+                    conn.execute("UPDATE streamers SET rules = ?2 WHERE id = ?1", rusqlite::params![id, rules])?;
             }
             Ok(changed)
         })

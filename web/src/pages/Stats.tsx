@@ -110,7 +110,7 @@ export function StatsPage() {
 							setDays(Number(e.target.value));
 						}}
 					>
-						{[7, 30, 90].map((n) => (
+						{[7, 30, 90, 365].map((n) => (
 							<option key={n} value={n}>
 								{t.common.days(n)}
 							</option>

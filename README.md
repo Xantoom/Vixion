@@ -30,12 +30,18 @@
 - **Personal library** with search across channels, favorites, watch later and viewing history. Playback positions
   sync to the server every 30 seconds, on pause and when leaving. Existing browser positions remain a fallback until
   you play those recordings again. Adding a favorite does not prevent automatic deletion.
+- **Keeps the context**: the 7TV, BetterTTV and FrankerFaceZ emotes and the badges of a chat are saved as they were
+  during the broadcast, with replies, cheers, GIFs and the channel each shared chat message came from. The number of
+  viewers on Twitch is drawn along the recording. Each folder has an `info.json` describing its videos (channel,
+  title, dates, chapters) for people and other programs.
 - **Keeps the disk in check**: recordings expire after 14 days unless kept forever; when space runs low the oldest go
   first.
-- **Statistics** chart 7, 30 or 90 UTC days. Channel figures use the start date of recordings still in the library.
+- **Rules per channel**, in its settings: maximum resolution, categories to record or skip, title words to skip, minimum
+  length, retention and number of recent recordings kept. Categories and titles only decide when a recording starts.
+- **Statistics** chart 7, 30, 90 or 365 UTC days. Channel figures use the start date of recordings still in the library.
   Vixion samples server activity every minute and counts incoming Twitch segments and outgoing video, including
   downloads. The browser reports active playback time with progress updates, excluding pauses and buffering.
-  Daily server and playback aggregates start at installation or upgrade and expire after 90 days. Playback totals
+  Daily server and playback aggregates start at installation or upgrade and are kept. Playback totals
   by account, channel and main category survive recording expiry. People with statistics access can see their own
   viewing data. Only administrators can inspect another account’s totals.
 - **Accounts and roles** support individual permissions. A personal allow or deny stays in effect across role

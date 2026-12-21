@@ -77,8 +77,6 @@ fn store(conn: &Connection, s: &Sample) -> AppResult<()> {
             sql_size(s.seconds)
         ],
     )?;
-    conn.execute("DELETE FROM server_days WHERE day < ?1", [day - 89])?;
-    conn.execute("DELETE FROM viewing_days WHERE day < ?1", [day - 89])?;
     Ok(())
 }
 
@@ -115,7 +113,7 @@ impl Filter {
         if viewer != user.id && !user.admin {
             return Err(AppError::forbidden());
         }
-        if !matches!(self.days, 7 | 30 | 90) {
+        if !matches!(self.days, 7 | 30 | 90 | 365) {
             return Err(AppError::bad_request("invalid_period", "Invalid statistics period"));
         }
         Ok(viewer)
@@ -217,7 +215,7 @@ mod tests {
         assert!(filter.authorized_viewer(&user).is_err());
         user.admin = true;
         assert_eq!(filter.authorized_viewer(&user).unwrap(), 2);
-        filter.days = 91;
+        filter.days = 366;
         assert!(filter.authorized_viewer(&user).is_err());
     }
 
@@ -260,9 +258,10 @@ mod tests {
         assert_eq!(admin["users"].as_array().unwrap().len(), 2);
         assert_eq!(admin["viewing"][0]["ms"], 5000);
         assert_eq!(admin["channels"], json!([]));
-        sample.now += 90 * DAY;
+        sample.now += 200 * DAY;
         store(&conn, &sample).unwrap();
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM viewing_days", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
-        assert_eq!(conn.query_row("SELECT COUNT(*) FROM server_days", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        let year = report(&conn, 1, false, 365, sample.now).unwrap();
+        assert_eq!(year["viewing"][0]["ms"], 40000);
+        assert_eq!(year["server"].as_array().unwrap().len(), 2);
     }
 }

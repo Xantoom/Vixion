@@ -13,6 +13,7 @@ import { LoadFailure } from '@/ui/States';
 import { ChatSearch } from './ChatSearch';
 import type { Clock as Playhead } from './clock';
 import { type Moment, parseTime, peaks, timeText } from './moments';
+import { ViewerCurve } from './ViewerCurve';
 
 export function useMoments(id: number, hasChat: boolean) {
 	const owner = useMe().id;
@@ -27,7 +28,12 @@ export function useMoments(id: number, hasChat: boolean) {
 		enabled: hasChat,
 		staleTime: Infinity,
 	});
-	return { saved, activity };
+	const viewers = useQuery({
+		queryKey: ['viewers', id],
+		queryFn: async () => api.get<[number, number][]>(base + '/viewers'),
+		staleTime: Infinity,
+	});
+	return { saved, activity, viewers };
 }
 
 interface Props {
@@ -239,6 +245,7 @@ export function ReplayPanel({ id, duration, clock, data, hasChat, onSeek, onClip
 								</div>
 							</section>
 						) : null}
+						<ViewerCurve points={data.viewers.data ?? []} duration={duration} onSeek={onSeek} />
 						<section>
 							<h3 className="text-sm mb-2">{t.moments.saved}</h3>
 							{data.saved.isPending ? (

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::api::TwitchApi;
@@ -20,12 +20,37 @@ const KEEP: Duration = Duration::from_secs(3600);
 const KEEP_INCOMPLETE: Duration = Duration::from_secs(120);
 const TIMEOUT: Duration = Duration::from_secs(8);
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ChatAssets {
     /// `set/version` to picture and title.
     pub badges: HashMap<String, [String; 2]>,
     /// Word to picture at 1x and 2x, and where it comes from (7TV, BTTV, FFZ).
     pub emotes: HashMap<String, [String; 3]>,
+    /// Channels whose messages came through a shared chat: Twitch id to name and picture.
+    #[serde(default)]
+    pub rooms: HashMap<String, [String; 2]>,
+    /// Every provider answered.
+    #[serde(skip)]
+    pub complete: bool,
+}
+
+impl ChatAssets {
+    /// Takes the badges and emotes of `other` that aren't there yet; what is there stays, so that
+    /// messages keep the picture they were sent with. Returns whether anything was added.
+    pub fn add(&mut self, other: &Self) -> bool {
+        let before = self.badges.len() + self.emotes.len();
+        for (key, badge) in &other.badges {
+            if !self.badges.contains_key(key) {
+                self.badges.insert(key.clone(), badge.clone());
+            }
+        }
+        for (word, emote) in &other.emotes {
+            if !self.emotes.contains_key(word) {
+                self.emotes.insert(word.clone(), emote.clone());
+            }
+        }
+        self.badges.len() + self.emotes.len() > before
+    }
 }
 
 /// When it was fetched, how long it stays, and the assets.
@@ -90,7 +115,7 @@ impl ChatAssetCache {
             ffz(http, channel_id),
         );
         let complete = badges.is_ok() && ffz.is_some() && bttv.is_some() && seventv.is_some();
-        let mut assets = ChatAssets { badges: badges.unwrap_or_default(), emotes: HashMap::new() };
+        let mut assets = ChatAssets { badges: badges.unwrap_or_default(), complete, ..ChatAssets::default() };
         // Later sets win a name: the channel's own over globals, 7TV over the older services.
         for set in [ffz, bttv, seventv] {
             assets.emotes.extend(set.unwrap_or_default());
@@ -183,4 +208,23 @@ async fn ffz(http: &reqwest::Client, channel_id: &str) -> Option<Vec<(String, [S
         })
         .collect::<Vec<_>>()
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kept_emotes_survive_later_changes() {
+        let emote = |url: &str| [url.to_owned(), url.to_owned(), "7TV".to_owned()];
+        let mut kept = ChatAssets { emotes: HashMap::from([("Pog".into(), emote("old"))]), ..ChatAssets::default() };
+        let later = ChatAssets {
+            emotes: HashMap::from([("Pog".into(), emote("new")), ("Hi".into(), emote("hi"))]),
+            ..ChatAssets::default()
+        };
+        assert!(kept.add(&later));
+        assert_eq!(kept.emotes["Pog"][0], "old");
+        assert_eq!(kept.emotes["Hi"][0], "hi");
+        assert!(!kept.add(&later));
+    }
 }

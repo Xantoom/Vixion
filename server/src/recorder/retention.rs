@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use rusqlite::OptionalExtension as _;
 
+use super::rules::Rules;
 use super::storage;
 use crate::alerts::Level;
 use crate::app::AppState;
@@ -141,7 +142,45 @@ pub async fn sweep(app: &AppState) -> AppResult<()> {
     if deleted > 0 {
         tracing::info!(count = deleted, "expired recordings deleted");
     }
+    keep_last(app, None).await?;
     check_disk(app, true).await
+}
+
+/// Parts of the broadcasts past the number their channel keeps, oldest first. Broadcasts marked to
+/// keep or being recorded neither go nor count.
+fn past_last(conn: &rusqlite::Connection, streamer: Option<i64>) -> AppResult<Vec<i64>> {
+    let mut channels =
+        conn.prepare_cached("SELECT id, rules FROM streamers WHERE rules IS NOT NULL AND (?1 IS NULL OR id = ?1)")?;
+    let channels = channels
+        .query_map([streamer], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut statement = conn.prepare_cached(
+        "SELECT id FROM streams WHERE dir IN (
+             SELECT dir FROM streams WHERE streamer_id = ?1 GROUP BY dir
+             HAVING MAX(keep_forever) = 0 AND SUM(status = 'recording') = 0
+             ORDER BY MIN(started_at) DESC LIMIT -1 OFFSET ?2)
+         ORDER BY started_at",
+    )?;
+    let mut past = Vec::new();
+    for (id, rules) in channels {
+        let keep = Rules::parse(Some(&rules)).keep_last;
+        if keep > 0 {
+            for part in statement.query_map([id, i64::from(keep)], |row| row.get(0))? {
+                past.push(part?);
+            }
+        }
+    }
+    Ok(past)
+}
+
+/// Deletes the recordings past the number a channel keeps, for one channel or all.
+pub async fn keep_last(app: &AppState, streamer: Option<i64>) -> AppResult<()> {
+    for id in app.db.read(move |conn| past_last(conn, streamer)).await? {
+        if let Err(error) = delete_stream(app, id, Deletion::Automatic).await {
+            tracing::warn!(%error, id, "can't delete a recording past the number kept");
+        }
+    }
+    Ok(())
 }
 
 /// Raises or clears the low-space alert, and frees space under the reserve when allowed.
@@ -250,6 +289,29 @@ pub async fn recover(app: &AppState, streamer: Option<i64>) -> AppResult<()> {
                 Ok(())
             })
             .await?;
+        super::keepsake::describe(app, &dir).await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_latest_broadcasts_of_a_channel() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO streamers(id,twitch_id,login,display_name,created_at,rules)
+                 VALUES(1,'1','a','A',0,'{"keep_last":1}'),(2,'2','b','B',0,NULL);
+               INSERT INTO streams(id,streamer_id,twitch_stream_id,part,status,started_at,dir,keep_forever) VALUES
+                 (1,1,'1',1,'done',1,'old',0),(2,1,'1',2,'done',2,'old',0),(3,1,'2',1,'done',3,'kept',1),
+                 (4,1,'3',1,'failed',4,'last',0),(5,1,'4',1,'recording',5,'now',0),
+                 (6,2,'5',1,'done',1,'x',0),(7,2,'6',1,'done',2,'y',0);"#,
+        )
+        .unwrap();
+        assert_eq!(past_last(&conn, None).unwrap(), [1, 2]);
+        assert!(past_last(&conn, Some(2)).unwrap().is_empty());
+    }
 }

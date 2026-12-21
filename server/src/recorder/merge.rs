@@ -192,6 +192,11 @@ async fn merge_dir(app: &AppState, dir: &str) -> Result<(), AppError> {
                     rusqlite::params![row.id, removed, shift, joined_at],
                 )?;
                 tx.execute(
+                    "INSERT OR REPLACE INTO stream_viewers (stream_id, at_ms, viewers)
+                     SELECT ?1, MAX(at_ms + ?3, ?4), viewers FROM stream_viewers WHERE stream_id = ?2",
+                    rusqlite::params![row.id, removed, shift, joined_at],
+                )?;
+                tx.execute(
                     "UPDATE streams SET duration_ms = ?2, size_bytes = ?3, fps = ?4, ads_skipped_ms = ?5,
                      chat_messages = ?6, gaps = ?7, keep_forever = ?8, has_thumbnail = ?9, ended_at = ?10,
                      status = ?11, error = ?12 WHERE id = ?1",
@@ -228,6 +233,7 @@ async fn merge_dir(app: &AppState, dir: &str) -> Result<(), AppError> {
         let _ = tokio::fs::remove_file(&other_video).await;
         let _ = tokio::fs::remove_file(folder.join(storage::timeline_file(other.part))).await;
         tracing::info!(dir, part = other.part, into = first.id, "part merged");
+        super::keepsake::describe(app, dir).await;
     }
     Ok(())
 }

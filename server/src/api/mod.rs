@@ -36,6 +36,7 @@ pub fn router() -> Router<AppState> {
         .route("/streams/{id}/chat", get(streams::chat_window))
         .route("/streams/{id}/chat/search", get(streams::search_chat))
         .route("/streams/{id}/chat/activity", get(streams::activity))
+        .route("/streams/{id}/viewers", get(streams::viewers))
         .route("/streams/{id}/moments", get(moments::list).post(moments::create))
         .route("/streams/{id}/moments/{moment}", axum::routing::put(moments::edit).delete(moments::remove))
         .route("/streams/{id}/chat-assets", get(streamers::chat_assets))

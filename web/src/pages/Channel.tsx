@@ -24,6 +24,8 @@ import {
 	SearchField,
 	Button,
 	type ConfirmOptions,
+	NumberField,
+	Select,
 	SettingRow,
 	Switch,
 	type Tab as DsTab,
@@ -32,7 +34,14 @@ import {
 } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
-import { type ChannelPage as Page, type StreamSummary, type Streamer, type TwitchVideo, api } from '@/lib/api';
+import {
+	type ChannelPage as Page,
+	type ChannelRules,
+	type StreamSummary,
+	type Streamer,
+	type TwitchVideo,
+	api,
+} from '@/lib/api';
 import {
 	formatBytes,
 	formatClock,
@@ -57,6 +66,7 @@ import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches } from '@/ui/States';
 import { toast } from '@/ui/Toasts';
+import { WordList } from '@/ui/WordList';
 import { ResourceError } from './NotFound';
 
 function Meta({ icon, children, className = '' }: { icon: ReactNode; children: ReactNode; className?: string }) {
@@ -797,20 +807,48 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 	const [monitored, setMonitored] = useState(streamer.monitored);
 	// null follows the general setting, 0 keeps them for good.
 	const [retention, setRetention] = useState<number | null>(streamer.retention_days);
+	const [rules, setRules] = useState(streamer.rules);
 	const { busy, run } = useAction('toast');
 	const [confirmDialog, ask] = useConfirm();
 	const formId = useId();
 	const [open, setOpen] = useState(true);
 	const fallback = streamer.default_retention_days;
-	const edited = monitored !== streamer.monitored || retention !== streamer.retention_days;
+	const edited =
+		monitored !== streamer.monitored ||
+		retention !== streamer.retention_days ||
+		JSON.stringify(rules) !== JSON.stringify(streamer.rules);
+	const streams =
+		client
+			.getQueriesData<Page>({ queryKey: ['channel'] })
+			.find(([, data]) => data?.streamer?.id === streamer.id)?.[1]?.streams ?? [];
+	const categories = [...new Set(streams.map((stream) => stream.game).filter((game) => game !== null))];
+	const picture = (height: number) => (height ? `${height}p` : t.settings.best);
+	const change = (next: Partial<ChannelRules>) => {
+		setRules((current) => ({ ...current, ...next }));
+	};
 	const close = () => {
 		setOpen(false);
 	};
 
 	const save = async (event: FormEvent) => {
 		event.preventDefault();
+		// Parts after the first belong to the same broadcast.
+		const counted = streams.filter((s) => s.part === 1 && !s.keep_forever && s.status !== 'recording').length;
+		const over = rules.keep_last && rules.keep_last !== streamer.rules.keep_last ? counted - rules.keep_last : 0;
+		if (
+			over > 0 &&
+			!(await ask({
+				title: t.streamer.keepLastTitle,
+				description: t.streamer.keepLastLead(over),
+				icon: <Trash2 />,
+				confirm: t.common.save,
+				cancel: t.common.cancel,
+				tone: 'danger',
+			}))
+		)
+			return;
 		await run(async () => {
-			await api.patch(`/streamers/${streamer.id}`, { monitored, retention_days: retention });
+			await api.patch(`/streamers/${streamer.id}`, { monitored, retention_days: retention, rules });
 			await Promise.all([
 				client.invalidateQueries({ queryKey: ['channel'] }),
 				client.invalidateQueries({ queryKey: streamersQuery.queryKey }),
@@ -838,9 +876,7 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 		if (!ok) return;
 		await run(async () => {
 			await api.delete(`/streamers/${streamer.id}?recordings=true`);
-			const pages = client.getQueriesData<Page>({ queryKey: ['channel'] });
-			const page = pages.find(([, data]) => data?.streamer?.id === streamer.id)?.[1];
-			forgetProgress(page?.streams.map((stream) => stream.id) ?? []);
+			forgetProgress(streams.map((stream) => stream.id));
 			await client.invalidateQueries({ queryKey: streamersQuery.queryKey });
 			await navigate({ to: '/' });
 		});
@@ -874,7 +910,93 @@ function SettingsDialog({ streamer, onClose }: { streamer: Streamer; onClose: ()
 							/>
 						)}
 					</SettingRow>
+					<SettingRow label={t.streamer.keepLast} description={t.streamer.keepLastHint}>
+						{(control) => (
+							<NumberField
+								{...control}
+								min={0}
+								max={10000}
+								value={rules.keep_last}
+								onChange={(keep_last) => {
+									change({ keep_last });
+								}}
+							/>
+						)}
+					</SettingRow>
 				</ul>
+				<details
+					className="x-accordion"
+					open={streamer.rules.only.length + streamer.rules.except.length > 0 || undefined}
+				>
+					<summary>{t.streamer.rules}</summary>
+					<div className="x-stack" data-gap="4">
+						<ul>
+							<SettingRow label={t.streamer.quality}>
+								{(control) => (
+									<Select
+										id={control.id}
+										variant="ghost"
+										value={rules.max_height === null ? 'follow' : String(rules.max_height)}
+										onChange={(next) => {
+											change({ max_height: next === 'follow' ? null : Number(next) });
+										}}
+										options={[
+											{
+												value: 'follow',
+												label: t.streamer.qualityGeneral(picture(streamer.default_max_height)),
+											},
+											...[0, 1440, 1080, 720, 480, 360].map((height) => ({
+												value: String(height),
+												label: picture(height),
+											})),
+										]}
+									/>
+								)}
+							</SettingRow>
+							<SettingRow label={t.streamer.minMinutes}>
+								{(control) => (
+									<NumberField
+										{...control}
+										min={0}
+										max={1440}
+										unit={t.streamer.minutes}
+										value={rules.min_minutes}
+										onChange={(min_minutes) => {
+											change({ min_minutes });
+										}}
+									/>
+								)}
+							</SettingRow>
+						</ul>
+						<p className="text-sm text-fg-muted">{t.streamer.rulesHint}</p>
+						<WordList
+							label={t.streamer.only}
+							placeholder={t.streamer.addCategory}
+							words={rules.only}
+							suggestions={categories}
+							onChange={(only) => {
+								change({ only });
+							}}
+						/>
+						<WordList
+							label={t.streamer.except}
+							placeholder={t.streamer.addCategory}
+							words={rules.except}
+							suggestions={categories}
+							onChange={(except) => {
+								change({ except });
+							}}
+						/>
+						<WordList
+							label={t.streamer.exceptTitle}
+							placeholder={t.streamer.addWord}
+							words={rules.except_title}
+							onChange={(except_title) => {
+								change({ except_title });
+							}}
+						/>
+					</div>
+				</details>
 			</form>
 			{confirmDialog}
 		</FormDialog>

@@ -29,7 +29,8 @@ cargo test --profile ci --locked
 
 ## Layout
 
-- `server/src/recorder`: live detection and recording. `server/src/twitch`: Twitch API, Usher playlists, chat.
+- `server/src/recorder`: live detection and recording; `keepsake.rs` saves emotes and `info.json` in each folder,
+  `rules.rs` holds per-channel rules. `server/src/twitch`: Twitch API, Usher playlists, chat.
 - `server/src/media`, `media_server.rs`, `tls.rs`: playback files and the separate HTTPS media port.
 - `server/src/api`, `auth.rs`, `crypto.rs`, `audit.rs`: the JSON API, sessions, permissions and audit log.
 - `server/src/alerts.rs`, `logs.rs`, `system.rs`, `settings.rs`: alerts and webhooks, logs, disk and system state.
