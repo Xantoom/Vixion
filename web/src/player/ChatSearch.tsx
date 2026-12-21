@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ExternalLink } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { SearchField, Button, IconButton } from 'xantoom-design/react';
 import { useT } from '@/i18n';
@@ -13,11 +13,20 @@ interface Results {
 	next: number | null;
 }
 
-export function ChatSearch({ id, onSeek }: { id: number; onSeek: (ms: number) => void }) {
+export function ChatSearch({
+	id,
+	asked,
+	onSeek,
+}: {
+	id: number;
+	/** Searched at once, when the reader comes from someone's name. */
+	asked: string;
+	onSeek: (ms: number) => void;
+}) {
 	const t = useT();
 	const form = useRef<HTMLFormElement>(null);
-	const [text, setText] = useState('');
-	const [query, setQuery] = useState('');
+	const [text, setText] = useState(asked);
+	const [query, setQuery] = useState(asked);
 	const results = useInfiniteQuery({
 		queryKey: ['chat-search', id, query],
 		enabled: !!query,
@@ -30,6 +39,7 @@ export function ChatSearch({ id, onSeek }: { id: number; onSeek: (ms: number) =>
 		retry: false,
 	});
 	const shown = results.data?.pages.reduce((total, page) => total + page.hits.length, 0) ?? 0;
+	const login = /^@(\w+)$/.exec(query)?.[1];
 	return (
 		<>
 			<p role="status" className="x-visually-hidden">
@@ -62,6 +72,17 @@ export function ChatSearch({ id, onSeek }: { id: number; onSeek: (ms: number) =>
 				</IconButton>
 			</form>
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3" key={query}>
+				{login ? (
+					<a
+						href={`https://www.twitch.tv/${login}`}
+						target="_blank"
+						rel="noreferrer"
+						className="text-sm text-fg-muted hover:text-accent inline-flex items-center gap-1.5 py-1"
+					>
+						<ExternalLink size={14} aria-hidden />
+						{t.chat.onTwitch(login)}
+					</a>
+				) : null}
 				{!query ? (
 					<p className="text-sm text-fg-muted py-4 text-center">{t.moments.hint}</p>
 				) : results.isPending ? (

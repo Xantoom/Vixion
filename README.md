@@ -15,7 +15,7 @@
 - **Records the chat** and replays it in sync with the video: badges, Twitch, 7TV, BetterTTV and FrankerFaceZ
   emotes, timestamps that jump to the moment.
 - **Find moments** by searching a recording’s chat for a phrase, an emote name or `@username`. The timeline shows
-  chat activity. Open *Moments* to jump to a peak, save a bookmark or create a virtual clip with a title and notes.
+  chat activity. A channel’s *Chats* tab searches all of its recordings at once. Open *Moments* to jump to a peak, save a bookmark or create a virtual clip with a title and notes.
   Set start and end times in seconds or `h:mm:ss`, or use the clock buttons to capture the playhead.
   These private notes and clips follow your account. They use the original recording and disappear when it expires
   or is deleted. Saving a clip makes no video copy and does not change retention. Export a clip to keep it as an MP4
@@ -24,7 +24,7 @@
   and is added from there.
 - **Skips ads**: with a Turbo or subscriber token Twitch sends none; without one, Vixion switches players when an ad
   starts, leaving short gaps instead of ads.
-- **Plays back** in a studio view: video and chat side by side, ±5 s, volume, full screen, and a compressor that evens
+- **Plays back** in a studio view: video and chat side by side, ±5 s, frame by frame while paused (`,` and `.`), volume, full screen, and a compressor that evens
   out quiet talk and loud moments. Change speed, copy a timestamped link or use picture-in-picture where supported.
   Reopens each recording where you left it. Downloads the video, the chat (JSON),
   or the chat as subtitles (ASS).

@@ -3,6 +3,7 @@
 mod access;
 mod account;
 mod admin;
+mod chat_search;
 mod library;
 mod moments;
 mod storage_preview;
@@ -30,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/streamers/{id}", patch(streamers::update).delete(streamers::remove))
         .route("/channels/{login}", get(streamers::channel))
         .route("/twitch/search", get(streamers::search))
+        .route("/streamers/{id}/chat/search", get(chat_search::search))
         .route("/streamers/{id}/stop", post(streamers::stop))
         .route("/streamers/{id}/resume", post(streamers::resume))
         .route("/streams/{id}", get(streams::detail).patch(streams::update).delete(streams::remove))

@@ -67,6 +67,7 @@ import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches } from '@/ui/States';
 import { toast } from '@/ui/Toasts';
 import { WordList } from '@/ui/WordList';
+import { ChannelChats } from './ChannelChats';
 import { ResourceError } from './NotFound';
 
 function Meta({ icon, children, className = '' }: { icon: ReactNode; children: ReactNode; className?: string }) {
@@ -94,7 +95,7 @@ function Channel({ login }: { login: string }) {
 	const { data, dataUpdatedAt, isPending, error, refetch, isFetching } = useQuery(channelQuery(login));
 	const name = data?.streamer?.display_name ?? data?.profile?.display_name ?? login;
 	usePageTitle(name, !isPending);
-	const [tab, setTab] = useState<'recordings' | 'twitch' | null>(null);
+	const [tab, setTab] = useState<'recordings' | 'chats' | 'twitch' | null>(null);
 	// Asked once here rather than by every card.
 	const canKeep = useCan('streams.keep');
 	const canDelete = useCan('streams.delete');
@@ -227,6 +228,9 @@ function Channel({ login }: { login: string }) {
 			),
 			panel: recordingsPanel,
 		},
+		...(streamer && streams.some((stream) => stream.chat_messages > 0)
+			? [{ id: 'chats', label: t.chat.all, panel: <ChannelChats streamerId={streamer.id} login={login} /> }]
+			: []),
 		...(profile
 			? [
 					{
@@ -262,7 +266,7 @@ function Channel({ login }: { login: string }) {
 						tabs={tabItems}
 						value={shown}
 						onChange={(next) => {
-							if (next !== 'recordings' && next !== 'twitch') return;
+							if (next !== 'recordings' && next !== 'chats' && next !== 'twitch') return;
 							setTab(next);
 							// Twitch shows the running broadcast's picture only after a while: asked
 							// again on each visit until it has one.

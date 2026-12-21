@@ -1,27 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-	Activity,
-	Bookmark,
-	Clock,
-	ClockAlert,
-	Download,
-	Pencil,
-	PanelRight,
-	Play,
-	Scissors,
-	Search,
-	Trash2,
-} from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
-import { Button, buttonProps, IconButton, Menu, MenuItem, useConfirm } from 'xantoom-design/react';
+import { Activity, Bookmark, Clock, ClockAlert, Download, Pencil, Play, Scissors, Search, Trash2 } from 'lucide-react';
+import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { Button, buttonProps, IconButton, useConfirm } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
-import { api, type StreamDetail } from '@/lib/api';
+import { api, type ChatLine, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDateTime, formatNumber } from '@/lib/format';
 import { useMe } from '@/lib/session';
-import { usePrefs } from '@/stores/prefs';
 import { PageLoading } from '@/ui/Spinner';
 import { LoadFailure } from '@/ui/States';
+import { ChatOptions } from './ChatOptions';
 import { ChatSearch } from './ChatSearch';
 import type { Clock as Playhead } from './clock';
 import { clipUrl, type Moment, parseTime, peaks, timeText } from './moments';
@@ -65,35 +53,8 @@ interface Props {
 	download: string | null;
 	/** When the recording, and its clips with it, goes: only if it is soon. */
 	expiresSoon: number | null;
-	children: ReactNode;
-}
-
-function ChatWidthMenu() {
-	const t = useT().player;
-	const width = usePrefs((state) => state.chatWidth);
-	const set = usePrefs((state) => state.set);
-	return (
-		<Menu
-			label={t.chatWidth}
-			trigger={(props) => (
-				<IconButton {...props} label={t.chatWidth} className="hidden min-[75rem]:inline-flex">
-					<PanelRight />
-				</IconButton>
-			)}
-		>
-			{(['auto', 'compact', 'wide'] as const).map((value) => (
-				<MenuItem
-					key={value}
-					checked={value === width}
-					onSelect={() => {
-						set({ chatWidth: value });
-					}}
-				>
-					{t.chatWidths[value]}
-				</MenuItem>
-			))}
-		</Menu>
-	);
+	/** The chat, given what its lines can ask of the panel. */
+	children: (ask: { onAuthor: (login: string) => void; onBookmark: (line: ChatLine) => void }) => ReactNode;
 }
 
 export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, expiresSoon, children }: Props) {
@@ -105,6 +66,17 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 		window.location.hash === '#moments' ? 'moments' : 'chat',
 	);
 	const [draft, setDraft] = useState<Moment | null>(null);
+	const [asked, setAsked] = useState({ text: '', turn: 0 });
+	// The same functions on every draw, so the chat's lines don't draw again.
+	const onAuthor = useCallback((login: string) => {
+		setAsked(({ turn }) => ({ text: `@${login}`, turn: turn + 1 }));
+		setTab('search');
+	}, []);
+	const onBookmark = useCallback((line: ChatLine) => {
+		const note = `${line.n || line.u}: ${line.m ?? ''}`.slice(0, 1000);
+		setDraft({ id: 0, title: '', note, start_ms: Math.max(0, line.o), end_ms: null });
+		setTab('moments');
+	}, []);
 	const [dialog, ask] = useConfirm();
 	const { busy, run } = useAction('toast');
 	const client = useQueryClient();
@@ -180,14 +152,16 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 								<Search />
 							</IconButton>
 						) : null}
-						<ChatWidthMenu />
+						{hasChat ? <ChatOptions /> : null}
 					</div>
 				</div>
 			</div>
-			{tab === 'chat' ? children : null}
+			{tab === 'chat' ? children({ onAuthor, onBookmark }) : null}
 			{hasChat ? (
 				<div className="min-h-0 flex-1 flex-col" style={{ display: tab === 'search' ? 'flex' : 'none' }}>
 					<ChatSearch
+						key={asked.turn}
+						asked={asked.text}
 						id={id}
 						onSeek={(ms) => {
 							onSeek(ms);
@@ -406,7 +380,7 @@ function Editor({
 	);
 	return (
 		<form
-			className="x-stack"
+			className="x-stack reveal"
 			onSubmit={(event) => {
 				event.preventDefault();
 				const form = new FormData(event.currentTarget);

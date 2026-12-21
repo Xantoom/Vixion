@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDown, Gem, Megaphone, Reply, Share2, Star, Sword, Video } from 'lucide-react';
+import { ArrowDown, Bookmark, Gem, Megaphone, Reply, Share2, Star, Sword, Video } from 'lucide-react';
 import { type ReactNode, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { type ChatAssets, type ChatLine, api } from '@/lib/api';
 import { formatClock, formatDate } from '@/lib/format';
+import { usePrefs } from '@/stores/prefs';
 import { Spinner } from '@/ui/Spinner';
 import { badgeInfo, badgeLabel } from './badges';
 import { fragments, nameColor, useChat } from './chat';
+import { chatFilter } from './chatFilter';
 
 /** Drawn while the channel's badge pictures load, or when Twitch has none. */
 const FALLBACK: Record<string, { icon: ReactNode; className: string }> = {
@@ -174,23 +176,25 @@ function Room({ line, assets }: { line: ChatLine; assets: Assets }) {
 	);
 }
 
-function Name({ line }: { line: ChatLine }) {
+function Name({ line, onAuthor }: { line: ChatLine; onAuthor: (login: string) => void }) {
 	const t = useT();
 	const name = line.n || line.u || '';
 	// Names in another script (日本語) or spelled differently: the login is what Twitch's URL uses.
 	const shown = line.n && line.u && line.n.toLowerCase() !== line.u ? `${line.n} (${line.u})` : name;
 	const style = { '--x-color': nameColor(line) } as React.CSSProperties;
-	return line.u ? (
-		<a
-			href={`https://www.twitch.tv/${line.u}`}
-			target="_blank"
-			rel="noreferrer"
-			data-tip={t.player.openOnTwitch(shown)}
-			className="x-readable font-bold"
+	const { u: login } = line;
+	return login ? (
+		<button
+			type="button"
+			data-tip={t.chat.messagesOf(shown)}
+			className="x-readable inline text-start font-bold hover:underline"
 			style={style}
+			onClick={() => {
+				onAuthor(login);
+			}}
 		>
 			{name}
-		</a>
+		</button>
 	) : (
 		<span className="x-readable font-bold" style={style}>
 			{name}
@@ -203,11 +207,15 @@ const Line = memo(function Line({
 	deleted,
 	assets,
 	onSeek,
+	onAuthor,
+	onBookmark,
 }: {
 	line: ChatLine;
 	deleted: boolean;
 	assets: Assets;
 	onSeek: (ms: number) => void;
+	onAuthor: (login: string) => void;
+	onBookmark: (line: ChatLine) => void;
 }) {
 	const t = useT();
 	const [revealed, setRevealed] = useState(false);
@@ -224,7 +232,7 @@ const Line = memo(function Line({
 			}}
 			data-tip={t.player.seekHere}
 			data-tip-sub={formatDate(line.t)}
-			className="text-sm text-fg-faint hover:text-accent x-tabular me-2 rounded-xs align-baseline pointer-coarse:-ms-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
+			className="text-fg-faint hover:text-accent x-tabular me-2 rounded-xs align-baseline pointer-coarse:-ms-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
 		>
 			{formatClock(line.o / 1000)}
 		</button>
@@ -232,7 +240,7 @@ const Line = memo(function Line({
 	if (line.k === 'n') {
 		return (
 			<li className="px-3 py-1">
-				<div className="bg-accent-soft text-sm rounded-xs px-2.5 py-1.5 leading-relaxed">
+				<div className="bg-accent-soft rounded-xs px-2.5 py-1.5 leading-relaxed">
 					{stamp}
 					<span id={messageId} className="text-accent font-medium">
 						<Megaphone size={14} className="me-1.5 inline -translate-y-px" />
@@ -240,7 +248,7 @@ const Line = memo(function Line({
 					</span>
 					{line.m ? (
 						<div className="mt-0.5">
-							<Name line={line} />: <Message line={line} assets={assets} />
+							<Name line={line} onAuthor={onAuthor} />: <Message line={line} assets={assets} />
 						</div>
 					) : null}
 				</div>
@@ -250,7 +258,7 @@ const Line = memo(function Line({
 	const action = line.k === 'a';
 
 	return (
-		<li className="hover:bg-raised text-sm px-3 py-0.5 leading-relaxed">
+		<li className="chat-line hover:bg-raised relative px-3 py-0.5 leading-relaxed">
 			{line.ri ? (
 				<p className="flex items-center gap-1 text-xs text-fg-muted">
 					<Reply size={12} aria-hidden className="flex-none" />
@@ -264,7 +272,7 @@ const Line = memo(function Line({
 			<span id={messageId}>
 				<Room line={line} assets={assets} />
 				<Badges line={line} assets={assets} />
-				<Name line={line} />
+				<Name line={line} onAuthor={onAuthor} />
 				{line.bt ? (
 					<span className="ms-1 text-accent x-tabular" data-tip={t.player.badges.bits(line.bt)}>
 						<Gem size={12} aria-hidden className="me-0.5 inline -translate-y-px" />
@@ -295,9 +303,23 @@ const Line = memo(function Line({
 					</span>
 				)}
 			</span>
+			{/* Shown on the line pointed at or focused, so that it takes no room and no tab stop. */}
+			<button
+				type="button"
+				aria-label={t.chat.bookmark}
+				data-tip={t.chat.bookmark}
+				onClick={() => {
+					onBookmark(line);
+				}}
+				className="chat-line-action bg-raised text-fg-muted hover:text-accent absolute end-2 top-0 grid size-7 place-items-center rounded-xs pointer-coarse:size-11"
+			>
+				<Bookmark size={16} aria-hidden />
+			</button>
 		</li>
 	);
 });
+
+const SIZES = { small: 'text-xs', normal: 'text-sm', large: 'text-md' };
 
 /**
  * The chat as it was at the playhead: the last hundred lines, following the newest. Scrolling up
@@ -307,18 +329,25 @@ export function ChatPanel({
 	streamId,
 	timeMs,
 	onSeek,
+	onAuthor,
+	onBookmark,
 	hasChat,
 	active = true,
 }: {
 	streamId: number;
 	timeMs: number;
 	onSeek: (ms: number) => void;
+	/** Asks for everything one person said. */
+	onAuthor: (login: string) => void;
+	onBookmark: (line: ChatLine) => void;
 	hasChat: boolean;
 	/** False when the chat column is collapsed: pauses network fetches until shown. */
 	active?: boolean;
 }) {
 	const t = useT();
 	const enabled = hasChat && active;
+	const { chatSize, hideBots: bots, hideCommands: commands, hidePeople: people } = usePrefs();
+	const hidden = useMemo(() => chatFilter({ bots, commands, people }), [bots, commands, people]);
 	const { data: assets } = useQuery({
 		queryKey: ['chat-assets', streamId],
 		queryFn: async () => api.get<ChatAssets>(`/streams/${streamId}/chat-assets`),
@@ -353,15 +382,15 @@ export function ChatPanel({
 			line.o <= clearedAll ||
 			(line.u !== undefined && (cleared.get(line.u) ?? -1) >= line.o);
 		return {
-			visible: lines.filter((line) => line.k === 'm' || line.k === 'a' || line.k === 'n'),
+			visible: lines.filter((line) => (line.k === 'm' || line.k === 'a' || line.k === 'n') && !hidden(line)),
 			deleted: isDeleted,
 		};
-	}, [lines]);
+	}, [lines, hidden]);
 
 	useLayoutEffect(() => {
 		const element = scroller.current;
 		if (element && following) element.scrollTop = element.scrollHeight;
-	}, [visible, following]);
+	}, [visible, following, chatSize]);
 
 	// Read on scroll and resize without re-subscribing on every line; kept before paint, so that a
 	// resize in the same frame as a jump already knows the panel follows again.
@@ -456,7 +485,7 @@ export function ChatPanel({
 							{loading ? <Spinner /> : t.player.chatEmpty}
 						</div>
 					) : (
-						<ul className="flex flex-col">
+						<ul className={`flex flex-col ${SIZES[chatSize]}`}>
 							{visible.map((line) => (
 								<Line
 									key={`${line.o}-${line.i ?? line.t}`}
@@ -464,6 +493,8 @@ export function ChatPanel({
 									deleted={deleted(line)}
 									assets={assets}
 									onSeek={onSeek}
+									onAuthor={onAuthor}
+									onBookmark={onBookmark}
 								/>
 							))}
 						</ul>

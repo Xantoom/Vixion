@@ -13,6 +13,11 @@ interface Prefs {
 	muted: boolean;
 	compressor: boolean;
 	chatWidth: 'auto' | 'compact' | 'wide';
+	chatSize: 'small' | 'normal' | 'large';
+	hideBots: boolean;
+	hideCommands: boolean;
+	/** Accounts whose messages are left out of the chat. */
+	hidePeople: string[];
 	set: (changes: Partial<Omit<Prefs, 'set'>>) => void;
 }
 
@@ -25,6 +30,10 @@ export const usePrefs = create<Prefs>()(
 			muted: false,
 			compressor: false,
 			chatWidth: 'auto',
+			chatSize: 'normal',
+			hideBots: false,
+			hideCommands: false,
+			hidePeople: [],
 			set: (changes) => {
 				set(changes);
 			},
@@ -38,6 +47,10 @@ export const usePrefs = create<Prefs>()(
 				muted: state.muted,
 				compressor: state.compressor,
 				chatWidth: state.chatWidth,
+				chatSize: state.chatSize,
+				hideBots: state.hideBots,
+				hideCommands: state.hideCommands,
+				hidePeople: state.hidePeople,
 			}),
 		},
 	),

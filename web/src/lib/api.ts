@@ -234,6 +234,8 @@ export interface StreamDetail extends StreamSummary {
 	parts: [number, number][];
 	/** Where the broadcast is missing from the video: (video ms, ms missing). */
 	cuts: [number, number][];
+	/** The channel's broadcast recorded after this one. */
+	next: { id: number; title: string; started_at: number; duration_ms: number; has_thumbnail: boolean } | null;
 }
 
 /** A chat line, with its time in the video (o, milliseconds). Keys are short: there are millions. */

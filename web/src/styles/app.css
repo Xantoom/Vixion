@@ -126,6 +126,21 @@
 /* Transient surfaces respond to a gesture. Lists and pages paint in their final position. */
 .menu-in,
 .tooltip-in,
+/* A line's own action shows with the line, and out of it can't be reached by Tab. */
+.chat-line-action {
+	visibility: hidden;
+	opacity: 0;
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+	.chat-line:is(:hover, :focus-within) > & {
+		visibility: visible;
+		opacity: 1;
+	}
+}
+
+.next-stream {
+	animation: x-fade var(--x-duration-base) var(--x-ease-out);
+}
+
 .reveal {
 	animation: x-fade var(--x-duration-fast) var(--x-ease-out);
 }

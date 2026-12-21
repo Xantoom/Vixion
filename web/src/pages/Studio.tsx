@@ -52,6 +52,7 @@ import { ChatPanel } from '@/player/ChatPanel';
 import { type Clock, createClock, useClock } from '@/player/clock';
 import { type Engine, type EngineError, type PlaybackState, createEngine } from '@/player/engine';
 import type { Moment } from '@/player/moments';
+import { NextStream } from '@/player/NextStream';
 import { type Preview, createPreview } from '@/player/preview';
 import { ReplayPanel, useMoments } from '@/player/ReplayPanel';
 import { createVideoTaps } from '@/player/taps';
@@ -281,6 +282,12 @@ export function StudioPage() {
 /** The part that should start playing on its own: the next one, once the previous ended. */
 let playNext: number | null = null;
 
+/** The rest of the same broadcast, when it was cut in parts. */
+function nextPart(stream: StreamDetail): number | undefined {
+	const index = stream.parts.findIndex(([id]) => id === stream.id);
+	return index >= 0 ? stream.parts[index + 1]?.[0] : undefined;
+}
+
 function Studio({
 	stream: initial,
 	seen,
@@ -469,11 +476,10 @@ function Studio({
 	const navigate = useNavigate();
 	useEffect(() => {
 		if (!state.ended) return;
-		const index = stream.parts.findIndex(([id]) => id === stream.id);
-		const next = index >= 0 ? stream.parts[index + 1] : undefined;
+		const next = nextPart(stream);
 		if (!next) return;
-		playNext = next[0];
-		void navigate({ to: '/$login/$id', params: { login: stream.streamer_login, id: String(next[0]) } });
+		playNext = next;
+		void navigate({ to: '/$login/$id', params: { login: stream.streamer_login, id: String(next) } });
 	}, [state.ended, stream, navigate]);
 
 	const togglePlay = useCallback(() => {
@@ -504,6 +510,14 @@ function Studio({
 		},
 		[seekTo, duration],
 	);
+
+	/** One picture back or forward, aiming at its middle so that rounding never repeats or skips one. */
+	const stepFrame = (delta: 1 | -1) => {
+		if (!engine.current || state.playing || opening) return;
+		const fps = stream.fps || 30;
+		const frame = Math.floor(engine.current.time() * fps + 0.001);
+		seekTo((frame + delta + 0.5) / fps);
+	};
 
 	const playClip = (item: Moment) => {
 		const current = engine.current;
@@ -616,6 +630,14 @@ function Studio({
 			case 'c':
 				toggleChat();
 				break;
+			case ',':
+				stepFrame(-1);
+				break;
+			// Without Shift on a French keyboard, as on other players.
+			case '.':
+			case ';':
+				stepFrame(1);
+				break;
 			case 'Home':
 				seekTo(0);
 				break;
@@ -717,6 +739,14 @@ function Studio({
 					}}
 				/>
 				{!error ? <PlayerFeedback cue={cue} /> : null}
+				{state.ended && !nextPart(stream) ? (
+					<NextStream
+						stream={stream}
+						onOpen={(id) => {
+							playNext = id;
+						}}
+					/>
+				) : null}
 				{opening || state.waiting ? (
 					<div className="pointer-events-none absolute inset-0 grid place-items-center text-white/85">
 						<Spinner size="lg" />
@@ -970,6 +1000,7 @@ function Studio({
 						) : null}
 						<PlayerButton
 							label={t.player.snapshot}
+							hint={t.player.frames}
 							className="@max-[50rem]:hidden"
 							onClick={() => void snapshot()}
 						>
@@ -1010,13 +1041,16 @@ function Studio({
 						download={canDownload ? downloads.video : null}
 						expiresSoon={expiresSoon(stream, seen)}
 					>
-						<ChatAtPlayhead
-							clock={clock}
-							streamId={stream.id}
-							hasChat={stream.chat_messages > 0}
-							active={!chatHidden}
-							onSeek={seekToMs}
-						/>
+						{(ask) => (
+							<ChatAtPlayhead
+								clock={clock}
+								streamId={stream.id}
+								hasChat={stream.chat_messages > 0}
+								active={!chatHidden}
+								onSeek={seekToMs}
+								{...ask}
+							/>
+						)}
 					</ReplayPanel>
 				</div>
 			</aside>
@@ -1085,6 +1119,7 @@ function ChatAtPlayhead({ clock, ...props }: { clock: Clock } & Omit<Parameters<
 function PlayerButton({
 	label,
 	shortcut,
+	hint = shortcut === 'ArrowLeft' ? '←' : shortcut === 'ArrowRight' ? '→' : shortcut,
 	onClick,
 	children,
 	pressed,
@@ -1093,6 +1128,8 @@ function PlayerButton({
 }: {
 	label: string;
 	shortcut?: string;
+	/** Under the label in its tip, when it isn't the shortcut. */
+	hint?: string;
 	onClick?: () => void;
 	children: ReactNode;
 	pressed?: boolean;
@@ -1104,7 +1141,7 @@ function PlayerButton({
 			{...props}
 			aria-label={label}
 			data-tip={label}
-			data-tip-sub={shortcut === 'ArrowLeft' ? '←' : shortcut === 'ArrowRight' ? '→' : shortcut}
+			data-tip-sub={hint}
 			aria-keyshortcuts={shortcut}
 			aria-pressed={pressed}
 			onClick={onClick}

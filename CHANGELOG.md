@@ -23,6 +23,11 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
   to expire.
 - Deleted recordings stay in a trash for 24 hours, where they can be restored or deleted for good. The trash is emptied
   first when space runs out. Automatic expiry still deletes directly.
+- Press a name in the chat to find everything that person said, and bookmark a moment from a message, which becomes its
+  note.
+- Chat options: text size, and hiding known bots, !commands or chosen accounts.
+- Search the chats of all of a channel's recordings at once, over the period you choose.
+- When a recording ends, the channel's next one is offered. While paused, `,` and `.` move by one frame.
 - The library can be filtered by period, upcoming expiry or category (press one in the list) and sorted by age, size or
   length. Select several recordings to keep, delete or restore them together.
 - Statistics tell how many days of recording the free space holds, at the pace of the period shown.

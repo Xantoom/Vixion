@@ -9,6 +9,7 @@ use axum::Json;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use rusqlite::OptionalExtension as _;
 use serde::{Deserialize, Serialize};
 
 use crate::app::AppState;
@@ -126,6 +127,17 @@ pub struct StreamDetail {
     parts: Vec<(i64, i64)>,
     /// Where the broadcast is missing from the video: (video ms, ms missing).
     cuts: Vec<(i64, i64)>,
+    /// The channel's broadcast recorded after this one.
+    next: Option<Next>,
+}
+
+#[derive(Serialize)]
+struct Next {
+    id: i64,
+    title: String,
+    started_at: i64,
+    duration_ms: i64,
+    has_thumbnail: bool,
 }
 
 struct Located {
@@ -214,7 +226,7 @@ pub async fn detail(
 ) -> AppResult<Json<StreamDetail>> {
     user.require("streams.view")?;
     let origin = crate::web::media_origin(&app, &headers);
-    let (summary, login, name, avatar, audio_codec, gaps, error, chapters, parts, dir) = app
+    let (summary, login, name, avatar, audio_codec, gaps, error, chapters, parts, dir, next) = app
         .db
         .read(move |conn| {
             let summary = conn.query_row(
@@ -245,7 +257,23 @@ pub async fn detail(
                 conn.prepare_cached("SELECT id, part FROM shown_streams WHERE dir = ?1 ORDER BY part")?;
             let parts =
                 statement.query_map([&dir], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<Vec<_>, _>>()?;
-            Ok((summary, login, name, avatar, audio_codec, gaps, error, chapters, parts, dir))
+            let next = conn
+                .prepare_cached(
+                    "SELECT id, title, started_at, duration_ms, has_thumbnail FROM shown_streams
+                     WHERE streamer_id = ?1 AND started_at > ?2 AND dir != ?3 AND status != 'recording'
+                     ORDER BY started_at, part LIMIT 1",
+                )?
+                .query_row(rusqlite::params![summary.streamer_id, summary.started_at, dir], |row| {
+                    Ok(Next {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        started_at: row.get(2)?,
+                        duration_ms: row.get(3)?,
+                        has_thumbnail: row.get(4)?,
+                    })
+                })
+                .optional()?;
+            Ok((summary, login, name, avatar, audio_codec, gaps, error, chapters, parts, dir, next))
         })
         .await?;
     let located = Located {
@@ -273,6 +301,7 @@ pub async fn detail(
         chapters,
         parts,
         cuts,
+        next,
     }))
 }
 
@@ -731,16 +760,28 @@ pub struct Search {
 }
 
 #[derive(Serialize)]
-struct Hit {
-    o: i64,
+pub struct Hit {
+    pub o: i64,
     #[serde(flatten)]
-    line: ChatLine,
+    pub line: ChatLine,
 }
 
 #[derive(Serialize)]
 pub struct Results {
     hits: Vec<Hit>,
     next: Option<usize>,
+}
+
+/// Whether someone said it: `needle` is lower case, and `@name` asks for one person's messages.
+pub fn matches_query(line: &ChatLine, needle: &str) -> bool {
+    if !matches!(line.k.as_str(), "m" | "a" | "n") {
+        return false;
+    }
+    if let Some(name) = needle.strip_prefix('@') {
+        !name.is_empty() && (line.u.eq_ignore_ascii_case(name) || line.n.to_lowercase() == name)
+    } else {
+        [&line.m, &line.s, &line.u, &line.n].iter().any(|text| text.to_lowercase().contains(needle))
+    }
 }
 
 fn find_lines(path: &std::path::Path, lines: &[Entry], query: &Search) -> Results {
@@ -755,15 +796,7 @@ fn find_lines(path: &std::path::Path, lines: &[Entry], query: &Search) -> Result
         let Ok(line) = serde_json::from_slice::<ChatLine>(bytes) else {
             return true;
         };
-        if !matches!(line.k.as_str(), "m" | "a" | "n") {
-            return true;
-        }
-        let matches = if let Some(name) = needle.strip_prefix('@') {
-            !name.is_empty() && (line.u.eq_ignore_ascii_case(name) || line.n.to_lowercase() == name)
-        } else {
-            [&line.m, &line.s, &line.u, &line.n].iter().any(|text| text.to_lowercase().contains(&needle))
-        };
-        if matches {
+        if matches_query(&line, &needle) {
             if hits.len() == 50 {
                 next = Some(at);
                 return false;
