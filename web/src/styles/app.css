@@ -586,109 +586,150 @@ body:has(.studio) .x-toaster {
 		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
 		text-transform: uppercase;
 	}
-	/* Recordings to finish, on one line: as many as fit, the title leads to the others. */
-	.continue {
-		display: grid;
-		gap: var(--x-space-4);
-		@media (width >= 48rem) {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			& > :nth-child(n + 3) {
-				display: none;
-			}
-		}
-		@media (width >= 80rem) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			& > :nth-child(3) {
-				display: block;
-			}
-		}
-		@media (width >= 110rem) {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			& > :nth-child(4) {
-				display: block;
-			}
-		}
-	}
-	.streamer-rows {
-		display: grid;
-		gap: var(--x-space-10);
-	}
-	/* Who at the side, their broadcasts on one line: every row shares the same columns. */
-	.streamer-row {
+	/* The streamers at the side, their pictures in the rest; on a narrow screen the streamers slide along the top. */
+	.home {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--x-space-4);
+		gap: var(--x-space-6);
 		@media (width >= 64rem) {
-			grid-template-columns: 14rem minmax(0, 1fr);
+			grid-template-columns: 15rem minmax(0, 1fr);
+			gap: var(--x-space-10);
 		}
 	}
-	.streamer-who {
+	.streamer-aside {
+		display: flex;
+		gap: var(--x-space-6);
+		& > section {
+			display: grid;
+			align-content: start;
+			gap: var(--x-space-2);
+		}
+		@media (width < 64rem) {
+			/* To the edges of the screen, which cut the last one: there is more to slide to. */
+			margin-inline: calc(-1 * var(--x-space-6));
+			padding-inline: var(--x-space-6);
+			overflow-x: auto;
+			scrollbar-width: none;
+			& ul {
+				display: flex;
+			}
+			& .wall-title {
+				position: sticky;
+				inset-inline-start: 0;
+				justify-self: start;
+				white-space: nowrap;
+			}
+		}
+		@media (width < 40rem) {
+			margin-inline: calc(-1 * var(--x-space-4));
+			padding-inline: var(--x-space-4);
+		}
+		/* A long list scrolls on its own and never leaves the pictures behind. */
+		@media (width >= 64rem) {
+			position: sticky;
+			inset-block-start: 5.5rem;
+			flex-direction: column;
+			align-self: start;
+			max-block-size: calc(100dvh - 6.5rem);
+			margin-inline-start: calc(-1 * var(--x-space-2));
+			padding-inline-start: var(--x-space-2);
+			overflow-y: auto;
+			scrollbar-width: thin;
+		}
+	}
+	.streamer-link {
 		display: flex;
 		align-items: center;
-		align-self: start;
 		gap: var(--x-space-4);
-		min-inline-size: 0;
 		/* Room for the ring, and for the badge under it. */
-		padding: 4px 4px var(--x-space-2);
-		border-radius: var(--x-radius-sm);
-	}
-	:is(.streamer-who, .streamer-face) .tile-name {
-		transition: color var(--x-duration-base) var(--x-ease-out);
-	}
-	:is(.streamer-who, .streamer-face):hover .tile-name {
-		color: var(--x-accent);
-	}
-	/* On a phone the line slides under the finger; from a tablet up it holds what fits. */
-	.streamer-strip {
-		display: grid;
-		gap: var(--x-space-4);
-		@media (width < 40rem) {
-			grid-auto-flow: column;
-			grid-auto-columns: 64%;
-			margin-inline: calc(-1 * var(--x-space-4));
-			padding: 4px var(--x-space-4);
-			overflow-x: auto;
-			scroll-snap-type: x proximity;
-			scroll-padding-inline: var(--x-space-4);
-			scrollbar-width: none;
-			& > li {
-				scroll-snap-align: start;
-			}
-		}
-		@media (width >= 40rem) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			& > :nth-child(n + 4) {
-				display: none;
-			}
-		}
-		@media (width >= 80rem) {
-			grid-template-columns: repeat(4, minmax(0, 1fr));
-			& > :nth-child(4) {
-				display: block;
-			}
-		}
-		@media (width >= 100rem) {
-			grid-template-columns: repeat(6, minmax(0, 1fr));
-			& > :nth-child(-n + 6) {
-				display: block;
-			}
-		}
-	}
-	.streamer-faces {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--x-space-4);
-		/* The first ring lines up with the headings, whatever room the names take. */
-		margin-inline-start: calc(-1 * var(--x-space-2));
-	}
-	.streamer-face {
-		display: grid;
-		justify-items: center;
-		gap: var(--x-space-3);
-		inline-size: 5.5rem;
-		padding-block: 4px;
+		padding: var(--x-space-3) 4px;
 		border-radius: var(--x-radius-sm);
 		font-size: var(--x-text-sm);
+		line-height: 1.4;
+		& .tile-name {
+			transition: color var(--x-duration-base) var(--x-ease-out);
+		}
+		&:hover .tile-name {
+			color: var(--x-accent);
+		}
+		&:focus-visible {
+			outline: var(--x-ring);
+			outline-offset: -2px;
+		}
+		@media (width < 64rem) {
+			flex-direction: column;
+			gap: var(--x-space-3);
+			inline-size: 7rem;
+			text-align: center;
+		}
+	}
+	.streamer-words {
+		display: grid;
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		& > * {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+	}
+	/* See lib/homeLayout: lines of one or two blocks, and in each block lines of pictures that are always full. */
+	.home-wall {
+		container-type: inline-size;
+		display: grid;
+		align-content: start;
+		gap: var(--x-space-10);
+	}
+	.home-line {
+		display: grid;
+		gap: var(--x-space-10) var(--x-space-4);
+		@container (width >= 56rem) {
+			grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		}
+	}
+	/* On a phone, recordings stand on short lines: more of them on the screen, under what is on air. */
+	@container (width < 34rem) {
+		.home-block:not([data-of='now']) .tile {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			align-items: start;
+			gap: var(--x-space-3);
+		}
+	}
+	.home-block {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: var(--x-space-4);
+		min-inline-size: 0;
+		@container (width >= 56rem) {
+			grid-column: span var(--span);
+		}
+		& > ul {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: var(--x-space-6) var(--x-space-4);
+			/* Two by two in between; an odd first one takes the whole line. */
+			@container (34rem <= width < 56rem) {
+				&:not([data-count='1']) {
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+				}
+				& > :first-child:nth-last-child(odd) {
+					grid-column: 1 / -1;
+				}
+			}
+			@container (width >= 56rem) {
+				&[data-count] {
+					grid-template-columns: repeat(12, minmax(0, 1fr));
+				}
+				& > li {
+					grid-column: span var(--span);
+				}
+			}
+		}
+		&[data-form='side'] > ul {
+			gap: var(--x-space-4);
+		}
 	}
 	.wall-title {
 		font-size: var(--x-text-lg);

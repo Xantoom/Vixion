@@ -24,7 +24,7 @@ export function StreamTile({
 	src,
 	fallback,
 	marks,
-	layout,
+	layout = 'under',
 	eager = false,
 }: {
 	/** The recording it opens; a live broadcast opens its channel. */
@@ -39,8 +39,8 @@ export function StreamTile({
 	/** Shown when there is no picture, or it fails to load. */
 	fallback: ReactNode;
 	marks?: ReactNode;
-	/** `own`: in its channel's row, which already names it. `beside`: the words at the side of the picture. */
-	layout: 'own' | 'beside';
+	/** Where the words stand: under the picture or at its side. */
+	layout?: 'under' | 'beside';
 	eager?: boolean;
 }) {
 	const t = useT();
@@ -101,14 +101,12 @@ export function StreamTile({
 							),
 						)}
 					</h3>
-					{layout === 'beside' ? (
-						<p className="tile-line">
-							<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
-								{channel.name}
-							</Link>
-							{note ? <span className="tile-note">{note}</span> : null}
-						</p>
-					) : null}
+					<p className="tile-line">
+						<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
+							{channel.name}
+						</Link>
+						{note ? <span className="tile-note">{note}</span> : null}
+					</p>
 					{game ? (
 						<p className="tile-line">
 							<Link
@@ -122,7 +120,6 @@ export function StreamTile({
 							</Link>
 						</p>
 					) : null}
-					{note && layout === 'own' ? <p className="tile-note">{note}</p> : null}
 				</div>
 			</div>
 		</article>

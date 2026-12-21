@@ -28,8 +28,8 @@ export function PageLoading({
 				{connected ? (
 					<>
 						{layout === 'channels' ? (
-							<div aria-hidden className="streamer-strip w-full">
-								{[0, 1, 2, 3].map((n) => (
+							<div aria-hidden className="grid w-full gap-4 sm:grid-cols-2">
+								{[0, 1].map((n) => (
 									<span key={n} className="x-skeleton aspect-video w-full rounded-md" />
 								))}
 							</div>
