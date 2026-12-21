@@ -5,7 +5,7 @@ import { memo, useMemo } from 'react';
 import { Button } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import type { Streamer } from '@/lib/api';
-import { compareNames, formatBytes, formatNumber, formatQuality, formatRelative, formatShort } from '@/lib/format';
+import { compareNames, formatNumber, formatRelative, formatShort } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
 import { shortTitle } from '@/lib/streamTitle';
@@ -29,6 +29,27 @@ export function StreamersPage() {
 			.toSorted((a, b) => audience(b) - audience(a));
 		return [sorted, sorted.filter((streamer) => streamer.recording)] as const;
 	}, [data]);
+
+	const inProgress = (
+		<section className="x-stack">
+			<h2 className="wall-title">{recorded.length === 1 ? t.channel.beingRecorded : t.streamers.now}</h2>
+			<ul
+				className="wall"
+				data-lead={recorded.length > 3 ? '' : undefined}
+				data-few={recorded.length > 3 ? undefined : recorded.length}
+			>
+				{recorded.map((streamer, index) => (
+					<li key={streamer.id}>
+						<RecordedNow
+							streamer={streamer}
+							minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
+							lead={index === 0 || recorded.length <= 3}
+						/>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
 
 	return (
 		<div className="mx-auto max-w-[120rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
@@ -60,28 +81,8 @@ export function StreamersPage() {
 							</li>
 						))}
 					</ul>
-					{recorded.length > 0 ? (
-						<section className="x-stack">
-							<h2 className="wall-title">{t.streamers.now}</h2>
-							<ul
-								className="wall"
-								data-lead={recorded.length > 3 ? '' : undefined}
-								data-few={recorded.length > 3 ? undefined : recorded.length}
-							>
-								{recorded.map((streamer, index) => (
-									<li key={streamer.id}>
-										<RecordedNow
-											streamer={streamer}
-											minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
-											lead={index === 0 || recorded.length <= 3}
-											alone={recorded.length === 1}
-										/>
-									</li>
-								))}
-							</ul>
-						</section>
-					) : null}
-					<HomeRecordings />
+					{recorded.length > 1 ? inProgress : null}
+					<HomeRecordings beside={recorded.length === 1 ? inProgress : null} />
 				</div>
 			)}
 		</div>
@@ -102,17 +103,14 @@ const RecordedNow = memo(function RecordedNow({
 	streamer,
 	minute,
 	lead,
-	alone,
 }: {
 	streamer: Streamer;
 	/** Changes when Twitch has a newer picture. */
 	minute: number;
 	lead: boolean;
-	/** The only one: there is room beside it for more about the recording. */
-	alone: boolean;
 }) {
 	const t = useT();
-	const { live, recording } = streamer;
+	const { live } = streamer;
 	return (
 		<StreamTile
 			lead={lead}
@@ -147,24 +145,7 @@ const RecordedNow = memo(function RecordedNow({
 					<CaptureMark streamer={streamer} />
 				</>
 			}
-		>
-			{alone && recording && recording.bytes > 0 ? (
-				<dl className="tile-facts">
-					<div>
-						<dt>{t.streamers.quality}</dt>
-						<dd>{formatQuality(recording.height, recording.fps, recording.codec)}</dd>
-					</div>
-					<div>
-						<dt>{t.streamers.size}</dt>
-						<dd>{formatBytes(recording.bytes)}</dd>
-					</div>
-					<div>
-						<dt>{t.streamers.messages}</dt>
-						<dd>{formatNumber(recording.chat_messages)}</dd>
-					</div>
-				</dl>
-			) : null}
-		</StreamTile>
+		/>
 	);
 });
 

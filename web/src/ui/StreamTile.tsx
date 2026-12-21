@@ -29,7 +29,6 @@ export function StreamTile({
 	marks,
 	lead = false,
 	eager = false,
-	children,
 }: {
 	/** The recording it opens; a live broadcast opens its channel. */
 	recording?: number;
@@ -45,8 +44,6 @@ export function StreamTile({
 	marks?: ReactNode;
 	/** Large: the one that opens a wall, or one of the few in it. */
 	lead?: boolean;
-	/** More about it, under the category. */
-	children?: ReactNode;
 	eager?: boolean;
 }) {
 	const t = useT();
@@ -134,7 +131,6 @@ export function StreamTile({
 							</Link>
 						</p>
 					) : null}
-					{children}
 				</div>
 				{lead && cover ? <img className="tile-cover" src={cover} alt="" width={144} height={192} /> : null}
 			</div>

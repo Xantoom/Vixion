@@ -12,7 +12,7 @@ import {
 	ListChecks,
 	Trash2,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
@@ -167,8 +167,14 @@ function Row({
 	);
 }
 
-/** The home page's recordings in one wall: those begun first, their progress on the picture, then the latest. */
-export function HomeRecordings() {
+/** How many recordings stand beside the only one in progress: two rows of two, as tall as it is. */
+const BESIDE = 4;
+
+/**
+ * The home page's recordings: those begun first, their progress on the picture, then the latest. A single recording
+ * in progress is passed as `beside`: it takes the left half and they fill the right one, then go on below.
+ */
+export function HomeRecordings({ beside }: { beside?: ReactNode }) {
 	const t = useT();
 	const me = useMe();
 	const resume = useQuery({
@@ -182,52 +188,74 @@ export function HomeRecordings() {
 		staleTime: 0,
 	});
 	// Both at once: a recording doesn't change places while they load.
-	if (resume.isPending || latest.isPending) return null;
+	const pending = resume.isPending || latest.isPending;
 	const begun = resume.data?.items ?? [];
 	const others = (latest.data?.items ?? []).filter((item) => !begun.some(({ id }) => id === item.id));
-	const items = [...begun, ...others].slice(0, 12);
-	if (!items.length) return null;
+	const items = pending ? [] : [...begun, ...others].slice(0, 12);
+	const title = (
+		<h2 className="wall-title">
+			<Link to="/-/library" className="inline-flex items-center gap-1 rounded-sm hover:text-accent">
+				{t.library.toWatch}
+				<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
+			</Link>
+		</h2>
+	);
+	const wall = (some: Item[]) => (
+		<ul className="wall">
+			{some.map((item) => (
+				<li key={item.id}>
+					<RecordingTile item={item} />
+				</li>
+			))}
+		</ul>
+	);
+	if (!beside) {
+		return items.length ? (
+			<section className="x-stack">
+				{title}
+				{wall(items)}
+			</section>
+		) : null;
+	}
 	return (
-		<section>
-			<h2 className="wall-title mb-3">
-				<Link to="/-/library" className="inline-flex items-center gap-1 rounded-sm hover:text-accent">
-					{t.library.toWatch}
-					<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
-				</Link>
-			</h2>
-			<ul className="wall">
-				{items.map((item) => (
-					<li key={item.id}>
-						<StreamTile
-							recording={item.id}
-							channel={{ login: item.login, name: item.name, avatar: item.avatar_url }}
-							title={item.title}
-							game={item.game}
-							gameArt={item.game_art_url}
-							note={formatRelative(item.started_at)}
-							src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
-							fallback={<Film size={24} />}
-							marks={
-								<>
-									<TileMark
-										end
-										tip={t.library.length(formatDuration(item.duration_ms))}
-										detail={
-											resumeAt(item) > 0
-												? t.library.seenUntil(formatClock(resumeAt(item)))
-												: undefined
-										}
-									>
-										{formatClock(item.duration_ms / 1000)}
-									</TileMark>
-									<WatchProgress value={watched(item)} />
-								</>
-							}
-						/>
-					</li>
-				))}
-			</ul>
-		</section>
+		<div className="home-split">
+			{beside}
+			{items.length ? (
+				<section className="x-stack">
+					{title}
+					{wall(items.slice(0, BESIDE))}
+				</section>
+			) : null}
+			{items.length > BESIDE ? wall(items.slice(BESIDE)) : null}
+		</div>
+	);
+}
+
+function RecordingTile({ item }: { item: Item }) {
+	const t = useT();
+	return (
+		<StreamTile
+			recording={item.id}
+			channel={{ login: item.login, name: item.name, avatar: item.avatar_url }}
+			title={item.title}
+			game={item.game}
+			gameArt={item.game_art_url}
+			note={formatRelative(item.started_at)}
+			src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
+			fallback={<Film size={24} />}
+			marks={
+				<>
+					<TileMark
+						end
+						tip={t.library.length(formatDuration(item.duration_ms))}
+						detail={resumeAt(item) > 0 ? t.library.seenUntil(formatClock(resumeAt(item))) : undefined}
+					>
+						{formatClock(item.duration_ms / 1000)}
+					</TileMark>
+					<WatchProgress value={watched(item)} />
+				</>
+			}
+		/>
 	);
 }
 
