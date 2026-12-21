@@ -105,6 +105,10 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The library and the streamer pages share the home page's layout: what to choose at the side, pictures in the rest.
   Each recording has one menu for everything that can be done with it.
 - Recording a streamer is turned on and off on their page, without opening the settings.
+- Administration pages are lighter: figures beside a lower chart, alerts above a full-width console, settings in one
+  column, and search and filters only on lists long enough to need them. Retention offers 14 days and 6 months.
+- The player shows how busy the chat was only while the pointer is on the timeline.
+- The audit log names the channel whose recording was stopped or resumed, or that was removed, instead of its number.
 - The home page starts from the streamers: all of them at the side, recorded or not, with what each is doing. Beside
   them, what is being recorded right now, the recordings to finish and the latest ones, arranged to fill the page
   whatever there is to show. Live streamers wear a red ring and a Live badge. Categories show

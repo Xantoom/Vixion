@@ -3,8 +3,6 @@ import { Link } from '@tanstack/react-router';
 import {
 	Bell,
 	BellOff,
-	Wifi,
-	WifiOff,
 	ArrowDown,
 	SlidersHorizontal,
 	RotateCcw,
@@ -33,7 +31,7 @@ import { useT } from '@/i18n';
 import { alertText } from '@/lib/alerts';
 import { type Alert, type LogEntry, api } from '@/lib/api';
 import { blank, channel, predicate, type Filters } from '@/lib/events';
-import { formatDateTime, formatRelative, formatNumber } from '@/lib/format';
+import { formatDateTime, formatRelative } from '@/lib/format';
 import { useNow } from '@/lib/now';
 import { useCan, useMe } from '@/lib/session';
 import { useNotices } from '@/stores/notices';
@@ -400,9 +398,9 @@ function Workspace() {
 		}
 	}, [shown]);
 	return (
-		<div className="grid grid-cols-[minmax(0,1fr)] gap-10 @min-[68rem]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+		<div className="grid grid-cols-[minmax(0,1fr)] gap-10">
 			{dialog}
-			<div className="col-span-full flex flex-col gap-3">
+			<div className="flex flex-col gap-3">
 				<div className="flex flex-wrap gap-2 items-center">
 					<SearchField
 						clearLabel={t.common.clearSearch}
@@ -475,9 +473,7 @@ function Workspace() {
 			</div>
 			<section className="flex flex-col gap-3">
 				<div className="flex flex-wrap gap-2 items-center justify-between">
-					<h2 className="section-title">
-						{l.alerts} <span className="x-count">{formatNumber(incidents.length)}</span>
-					</h2>
+					<h2 className="section-title">{l.alerts}</h2>
 					<select
 						aria-label={l.status}
 						className="x-select w-auto"
@@ -517,8 +513,7 @@ function Workspace() {
 										<time data-tip={formatDateTime(a.created_at)}>
 											{formatRelative(a.created_at, now)}
 										</time>
-										<span>{a.kind}</span>
-										<span>
+										<span className="sr-only">
 											{a.level === 'error'
 												? l.error
 												: a.level === 'warning'
@@ -571,23 +566,13 @@ function Workspace() {
 					</Button>
 				) : null}
 			</section>
-			<section className="flex min-w-0 flex-col gap-3 @min-[68rem]:sticky @min-[68rem]:top-24 @min-[68rem]:self-start">
+			<section className="flex min-w-0 flex-col gap-3">
 				<div className="flex items-center justify-between gap-2 flex-wrap">
-					<div className="flex flex-wrap items-center gap-2">
-						<h2 className="section-title">
-							{l.console} <span className="x-count">{formatNumber(shown.length)}</span>
-						</h2>
+					<div className="flex flex-wrap items-baseline gap-3">
+						<h2 className="section-title">{l.console}</h2>
 						<span
-							className="x-badge whitespace-normal"
-							data-tone={feed.paused ? 'warning' : feed.connected ? 'success' : 'danger'}
+							className={`text-sm ${feed.paused ? 'text-warning' : feed.connected ? 'text-fg-muted' : 'text-danger'}`}
 						>
-							{feed.paused ? (
-								<Pause aria-hidden />
-							) : feed.connected ? (
-								<Wifi aria-hidden />
-							) : (
-								<WifiOff aria-hidden />
-							)}
 							{feed.paused
 								? feed.waiting
 									? l.pausedWaiting(feed.waiting)

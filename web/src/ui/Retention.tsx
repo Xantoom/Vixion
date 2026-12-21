@@ -36,7 +36,7 @@ export function RetentionMenu({
 }) {
 	const t = useT();
 	const name = useRetentionLabel();
-	const choices = [7, 30, 90, 365];
+	const choices = [7, 14, 30, 90, 180, 365];
 	if (value && !choices.includes(value)) choices.push(value);
 	choices.sort((a, b) => a - b);
 	const options = [

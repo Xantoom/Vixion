@@ -87,6 +87,8 @@ function Channel({ login }: { login: string }) {
 	const filtering = Boolean(query || kept || resume);
 	const onAir = !filtering && (live !== null || streamer?.live != null || streamer?.recording != null);
 	const count = finished.length + (onAir ? 1 : 0);
+	// A single picture has its words at its side, where nothing else would be.
+	const alone = !filtering && count === 1 ? 'beside' : 'under';
 
 	const recordingsPanel = (
 		<div className="x-stack" data-gap="6">
@@ -125,7 +127,7 @@ function Channel({ login }: { login: string }) {
 				<ul className="wall" data-few={!filtering && count <= 3 ? count : undefined}>
 					{onAir ? (
 						<li data-on-air>
-							<OnAirTile data={data} name={name} />
+							<OnAirTile data={data} name={name} layout={alone} />
 						</li>
 					) : null}
 					{finished.map((stream, index) => (
@@ -137,6 +139,7 @@ function Channel({ login }: { login: string }) {
 							<RecordingTile
 								own
 								menu
+								layout={alone}
 								now={stream.expires_at ? dataUpdatedAt : 0}
 								item={stream}
 								channel={{ login, name }}
@@ -403,7 +406,7 @@ function CaptureButton({ streamer, live }: { streamer: Streamer; live: boolean }
 }
 
 /** The broadcast on air, first on the wall. It plays on Twitch: here, once it is over. */
-function OnAirTile({ data, name }: { data: Page; name: string }) {
+function OnAirTile({ data, name, layout }: { data: Page; name: string; layout: 'under' | 'beside' }) {
 	const t = useT();
 	const { profile, streamer } = data;
 	const live = profile?.live ?? streamer?.live ?? null;
@@ -412,6 +415,7 @@ function OnAirTile({ data, name }: { data: Page; name: string }) {
 	return (
 		<StreamTile
 			own
+			layout={layout}
 			eager
 			opens={{ href: `https://www.twitch.tv/${login}` }}
 			channel={{ login, name }}

@@ -37,7 +37,8 @@ export function LibraryPage() {
 	const t = useT();
 	usePageTitle(t.library.title);
 	const me = useMe();
-	const { view = 'all', ...filters } = useSearch({ from: '/-/library' }) as Search;
+	// Read again: the router also hands over whatever else the address holds, which the server refuses.
+	const { view = 'all', ...filters } = librarySearch(useSearch({ from: '/-/library' }));
 	const navigate = useNavigate({ from: '/-/library' });
 	const setView = (value: View) => {
 		setChosen(null);
@@ -101,6 +102,7 @@ export function LibraryPage() {
 										to="/-/library"
 										search={librarySearch({ ...filters, view: value })}
 										replace
+										activeOptions={{ exact: true, includeSearch: true }}
 										className="x-navlink"
 										aria-current={value === view ? 'page' : undefined}
 										onClick={() => {

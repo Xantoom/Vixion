@@ -6,14 +6,12 @@ export function ListSection({
 	count,
 	actions,
 	className,
-	unframed,
 	children,
 }: {
 	title: ReactNode;
 	count?: ReactNode;
 	actions?: ReactNode;
 	className?: string;
-	unframed?: boolean;
 	children: ReactNode;
 }) {
 	return (
@@ -30,11 +28,7 @@ export function ListSection({
 				</h2>
 				{actions === undefined ? null : <div className="x-card-actions">{actions}</div>}
 			</header>
-			{unframed ? (
-				children
-			) : (
-				<div className="border-line bg-raised overflow-hidden rounded-md border">{children}</div>
-			)}
+			{children}
 		</section>
 	);
 }

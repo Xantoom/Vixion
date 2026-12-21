@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Copy, Server } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Brand, Button, Field, IconButton, PasswordInput, TextField } from 'xantoom-design/react';
-import broadcast from '@/assets/broadcast.svg';
 import { currentLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { ApiError, type Me, api } from '@/lib/api';
@@ -225,18 +224,8 @@ function AccessPage({ setup }: { setup: boolean }) {
 	return (
 		<div className="flex min-h-dvh flex-col">
 			<AccessHeader />
-			<main
-				id="main"
-				className="mx-auto my-auto grid w-full max-w-[70rem] grid-cols-[minmax(0,1fr)] items-center gap-6 px-4 py-6 sm:px-6 sm:py-10 md:grid-cols-[minmax(0,1.25fr)_minmax(20rem,1fr)] md:gap-10 lg:gap-16"
-			>
-				<img
-					src={broadcast}
-					alt=""
-					width="640"
-					height="560"
-					className={`w-full rounded-md object-cover md:h-auto ${setup ? 'max-md:hidden' : 'max-md:h-32 max-md:max-w-sm max-md:justify-self-center max-md:object-[center_55%]'}`}
-				/>
-				<div className="w-full max-w-sm min-w-0 justify-self-center">
+			<main id="main" className="mx-auto my-auto w-full max-w-sm px-4 py-6 sm:py-10">
+				<div>
 					<div className="flex gap-2 items-center text-sm text-fg-muted mb-3">
 						<Server size={16} className="shrink-0" />
 						<bdi className="font-mono [overflow-wrap:anywhere]">{window.location.host}</bdi>

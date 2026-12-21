@@ -14,7 +14,7 @@ import {
 import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import {
 	SearchField,
-	Options,
+	Tabs,
 	IconButton,
 	Button,
 	Field,
@@ -35,7 +35,6 @@ import { useCan, useMe } from '@/lib/session';
 import { passwordIssue, validUsername } from '@/lib/setup';
 import { Avatar } from '@/ui/Avatar';
 import { FormDialog } from '@/ui/FormDialog';
-import { ListSection } from '@/ui/ListSection';
 import { PageLoading } from '@/ui/Spinner';
 import { NoMatches, LoadFailure } from '@/ui/States';
 import { toast } from '@/ui/Toasts';
@@ -225,6 +224,9 @@ function AccessTable({ accounts, entries, title }: { accounts: boolean; entries:
 	);
 }
 
+/** Fewer than this are seen at a glance: nothing to search or filter. */
+const WORTH_FILTERING = 9;
+
 type View = 'accounts' | 'roles' | 'sessions' | 'audit';
 
 export function UsersPage() {
@@ -240,44 +242,25 @@ export function UsersPage() {
 	const view = views.find((v) => v.value === selected)?.value ?? views[0]?.value;
 	if (!view) return <NotFound forbidden />;
 	return (
-		<div className="flex flex-col gap-6">
-			{views.length === 1 ? (
-				<h2 className="text-md">{views[0]?.label}</h2>
-			) : (
-				<>
-					<div className="max-sm:hidden">
-						<Options
-							name="access"
-							legend={t.access.section}
-							options={views}
-							value={view}
-							onChange={setSelected}
-						/>
-					</div>
-					<select
-						aria-label={t.access.section}
-						className="x-select sm:hidden"
-						value={view}
-						onChange={(e) => {
-							setSelected(e.target.value as View);
-						}}
-					>
-						{views.map((v) => (
-							<option key={v.value} value={v.value}>
-								{v.label}
-							</option>
-						))}
-					</select>
-				</>
-			)}
-			{view === 'sessions' ? (
-				<Sessions all />
-			) : view === 'audit' ? (
-				<Audit />
-			) : (
-				<Directory view={view} key={view} />
-			)}
-		</div>
+		<Tabs
+			label={t.access.section}
+			value={view}
+			onChange={(next) => {
+				setSelected(next as View);
+			}}
+			tabs={views.map(({ value, label }) => ({
+				id: value,
+				label,
+				panel:
+					value === 'sessions' ? (
+						<Sessions all />
+					) : value === 'audit' ? (
+						<Audit />
+					) : (
+						<Directory view={value} key={value} />
+					),
+			}))}
+		/>
 	);
 }
 
@@ -333,6 +316,7 @@ function Directory({ view }: { view: 'roles' | 'accounts' }) {
 			roleName(role).toLowerCase().includes(needle),
 	);
 	const byAccount = view === 'accounts';
+	const long = (byAccount ? users.data : allRoles).length >= WORTH_FILTERING;
 	const count = byAccount ? accounts.length : filteredRoles.length;
 	const title = byAccount ? t.users.accounts : t.users.roles;
 	const add = byAccount ? t.users.add : t.users.addRole;
@@ -379,109 +363,109 @@ function Directory({ view }: { view: 'roles' | 'accounts' }) {
 				};
 			});
 	return (
-		<>
+		<div className="flex flex-col gap-4">
 			<div className="flex flex-wrap gap-2">
-				<SearchField
-					clearLabel={t.common.clearSearch}
-					className="flex-1 sm:basis-full xl:flex-[1_1_16rem] min-w-0"
-					label={a.find}
-					placeholder={a.find}
-					value={search}
-					onChange={setSearch}
-				/>
-				<IconButton
-					className="sm:hidden"
-					label={t.logs.advanced}
-					aria-expanded={expanded}
-					aria-pressed={expanded || !!right || !!roleId || !!status}
-					onClick={() => {
-						setExpanded(!expanded);
-					}}
-				>
-					<SlidersHorizontal size={18} />
-				</IconButton>
-				<div className={expanded ? 'grid gap-2 w-full sm:contents' : 'hidden sm:contents'}>
-					{byAccount ? (
-						<>
-							<Select
-								aria-label={t.users.role}
-								className="sm:w-auto max-w-full sm:max-w-56"
-								value={String(roleId)}
-								onChange={(value) => {
-									setRoleId(Number(value));
-								}}
-								search={t.common.choiceSearch}
-								options={[
-									{ value: '0', label: a.allRoles },
-									...allRoles.map((role) => ({ value: String(role.id), label: roleName(role) })),
-								]}
-							/>
+				{long ? (
+					<>
+						<SearchField
+							clearLabel={t.common.clearSearch}
+							className="flex-1 sm:basis-full xl:flex-[1_1_16rem] min-w-0"
+							label={a.find}
+							placeholder={a.find}
+							value={search}
+							onChange={setSearch}
+						/>
+						<IconButton
+							className="sm:hidden"
+							label={t.logs.advanced}
+							aria-expanded={expanded}
+							aria-pressed={expanded || !!right || !!roleId || !!status}
+							onClick={() => {
+								setExpanded(!expanded);
+							}}
+						>
+							<SlidersHorizontal size={18} />
+						</IconButton>
+						<div className={expanded ? 'grid gap-2 w-full sm:contents' : 'hidden sm:contents'}>
+							{byAccount ? (
+								<>
+									<Select
+										aria-label={t.users.role}
+										className="sm:w-auto max-w-full sm:max-w-56"
+										value={String(roleId)}
+										onChange={(value) => {
+											setRoleId(Number(value));
+										}}
+										search={t.common.choiceSearch}
+										options={[
+											{ value: '0', label: a.allRoles },
+											...allRoles.map((role) => ({
+												value: String(role.id),
+												label: roleName(role),
+											})),
+										]}
+									/>
 
+									<select
+										className="x-select sm:w-auto max-w-full"
+										value={status}
+										aria-label={a.anyState}
+										onChange={(e) => {
+											setStatus(e.target.value);
+										}}
+									>
+										<option value="">{a.anyState}</option>
+										<option value="active">{t.users.enabled}</option>
+										<option value="disabled">{t.users.disabled}</option>
+										<option value="changed">{t.users.customPermissions}</option>
+									</select>
+								</>
+							) : null}
 							<select
 								className="x-select sm:w-auto max-w-full"
-								value={status}
-								aria-label={a.anyState}
+								aria-label={a.filter}
+								value={right}
 								onChange={(e) => {
-									setStatus(e.target.value);
+									setRight(e.target.value);
 								}}
 							>
-								<option value="">{a.anyState}</option>
-								<option value="active">{t.users.enabled}</option>
-								<option value="disabled">{t.users.disabled}</option>
-								<option value="changed">{t.users.customPermissions}</option>
+								<option value="">{a.anyRight}</option>
+								{roles.data.permissions.map((p) => (
+									<option key={p} value={p}>
+										{t.users.perm[p] ?? p}
+									</option>
+								))}
 							</select>
-						</>
-					) : null}
-					<select
-						className="x-select sm:w-auto max-w-full"
-						aria-label={a.filter}
-						value={right}
-						onChange={(e) => {
-							setRight(e.target.value);
-						}}
-					>
-						<option value="">{a.anyRight}</option>
-						{roles.data.permissions.map((p) => (
-							<option key={p} value={p}>
-								{t.users.perm[p] ?? p}
-							</option>
-						))}
-					</select>
-				</div>
+						</div>
+					</>
+				) : null}
+				<Button
+					variant="primary"
+					className={long ? 'ms-auto' : undefined}
+					data-tip={add}
+					aria-label={add}
+					disabled={byAccount && !allRoles.some((r) => assignable(me, r))}
+					onClick={() => {
+						if (byAccount) setEditing('new');
+						else setRoleEditing('new');
+					}}
+				>
+					<Plus size={16} />
+					{t.common.add}
+				</Button>
 			</div>
-			<ListSection
-				title={title}
-				count={count}
-				unframed
-				actions={
-					<Button
-						variant="primary"
-						data-tip={add}
-						aria-label={add}
-						disabled={byAccount && !allRoles.some((r) => assignable(me, r))}
-						onClick={() => {
-							if (byAccount) setEditing('new');
-							else setRoleEditing('new');
-						}}
-					>
-						<Plus size={16} />
-						{t.common.add}
-					</Button>
-				}
-			>
-				{count ? (
-					<AccessTable accounts={byAccount} entries={entries} title={title} />
-				) : (
-					<NoMatches
-						reset={() => {
-							setSearch('');
-							setRight('');
-							setRoleId(0);
-							setStatus('');
-						}}
-					/>
-				)}
-			</ListSection>
+			{count ? (
+				<AccessTable accounts={byAccount} entries={entries} title={title} />
+			) : (
+				<NoMatches
+					reset={() => {
+						setSearch('');
+						setRight('');
+						setRoleId(0);
+						setStatus('');
+					}}
+				/>
+			)}
 			{editing ? (
 				<UserDialog
 					user={editing === 'new' ? null : editing}
@@ -504,7 +488,7 @@ function Directory({ view }: { view: 'roles' | 'accounts' }) {
 					onSaved={refresh}
 				/>
 			) : null}
-		</>
+		</div>
 	);
 }
 

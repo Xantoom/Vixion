@@ -74,7 +74,7 @@ export function AdminLayout() {
 				</ul>
 			</nav>
 			<div className="@container min-w-0">
-				{current ? <h1 className="mb-6 page-title">{labels[current.to]}</h1> : null}
+				{current ? <h1 className="sr-only">{labels[current.to]}</h1> : null}
 				<Suspense fallback={<PageLoading />}>
 					<Outlet />
 				</Suspense>

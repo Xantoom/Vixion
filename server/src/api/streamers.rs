@@ -412,6 +412,8 @@ pub async fn remove(
     for (stream, _) in streams {
         delete_stream(&app, stream, Deletion::Manual).await?;
     }
+    // Read before the row goes: the audit log names the channel.
+    let login = login_of(&app, id).await;
     app.db
         .write(move |conn| {
             conn.execute("DELETE FROM streamers WHERE id = ?1", [id])?;
@@ -419,7 +421,7 @@ pub async fn remove(
         })
         .await?;
     tracing::info!(id, by = %user.username, "streamer removed");
-    crate::audit::record(&app, &user, "streamer.remove", id.to_string()).await;
+    crate::audit::record(&app, &user, "streamer.remove", login).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -432,7 +434,7 @@ pub async fn resume(State(app): State<AppState>, user: CurrentUser, Path(id): Pa
     app.recorder.resume(&app.db, id).await;
     app.recorder.check_now();
     tracing::info!(id, by = %user.username, "recording resumed by hand");
-    crate::audit::record(&app, &user, "recording.resume", id.to_string()).await;
+    crate::audit::record(&app, &user, "recording.resume", login_of(&app, id).await).await;
     // The answer waits for the recording to start, so that the page shows it running.
     let started = async {
         while !app.recorder.is_recording(id) {
@@ -443,6 +445,14 @@ pub async fn resume(State(app): State<AppState>, user: CurrentUser, Path(id): Pa
     Ok(if started { StatusCode::NO_CONTENT } else { StatusCode::ACCEPTED })
 }
 
+/// The channel's name for the audit log, or its id when it can't be read.
+async fn login_of(app: &AppState, id: i64) -> String {
+    app.db
+        .read(move |conn| Ok(conn.query_row("SELECT login FROM streamers WHERE id = ?1", [id], |row| row.get(0))?))
+        .await
+        .unwrap_or_else(|_| id.to_string())
+}
+
 /// Stops the recording in progress, keeping what was recorded.
 pub async fn stop(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<StatusCode> {
     user.require("streamers.manage")?;
@@ -451,7 +461,7 @@ pub async fn stop(State(app): State<AppState>, user: CurrentUser, Path(id): Path
     }
     let ended = app.recorder.stop(&app.db, id, std::time::Duration::from_secs(30)).await;
     tracing::info!(id, by = %user.username, "recording stopped by hand");
-    crate::audit::record(&app, &user, "recording.stop", id.to_string()).await;
+    crate::audit::record(&app, &user, "recording.stop", login_of(&app, id).await).await;
     // Still closing after half a minute: it will end on its own.
     Ok(if ended { StatusCode::NO_CONTENT } else { StatusCode::ACCEPTED })
 }

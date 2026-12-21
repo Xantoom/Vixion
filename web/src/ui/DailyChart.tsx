@@ -43,6 +43,7 @@ export function DailyChart({ label, today, values, format, empty }: ChartProps) 
 					<ChevronLeft size={16} />
 				</IconButton>
 				<div className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+					<span className="font-medium">{label}</span>
 					<span className="text-fg-muted">{date(index)} UTC</span>
 					<strong className="ms-auto text-end [overflow-wrap:anywhere]">{reading}</strong>
 				</div>
@@ -86,7 +87,7 @@ export function DailyChart({ label, today, values, format, empty }: ChartProps) 
 					}}
 					onPointerMove={inspect}
 					onPointerDown={inspect}
-					className="relative cursor-crosshair touch-pan-y h-44 sm:h-56 flex border-line border-y focus-visible:outline-2 focus-visible:outline-accent"
+					className="relative cursor-crosshair touch-pan-y h-36 sm:h-48 flex border-line border-y focus-visible:outline-2 focus-visible:outline-accent"
 				>
 					{[25, 50, 75].map((y) => (
 						<span
@@ -98,7 +99,7 @@ export function DailyChart({ label, today, values, format, empty }: ChartProps) 
 					{values.map((v, i) => (
 						<div
 							key={date(i)}
-							className={`relative flex-1 flex items-end justify-center ${index === i ? 'bg-accent-soft before:absolute before:inset-x-0 before:top-0 before:border-t-2 before:border-accent' : ''}`}
+							className={`relative flex-1 flex items-end justify-center ${index === i ? 'bg-accent-soft' : ''}`}
 						>
 							<span
 								className={`max-w-16 ${last > 30 ? '' : 'rounded-t-xs'} ${v === null ? 'border-control-border border-t border-dashed' : index === i ? 'bg-accent' : 'bg-[var(--x-series-1)]'}`}

@@ -11,12 +11,10 @@ import {
 	MessageSquareOff,
 	MessageSquareText,
 	AudioLines,
-	CalendarDays,
 	Download,
 	FileJson,
 	FileText,
 	FileVideo,
-	Gamepad2,
 	ListVideo,
 	Maximize,
 	Minimize,
@@ -47,6 +45,7 @@ import { formatClock, formatPercent, formatNumber, formatDate, formatDuration, f
 import { resumeAt } from '@/lib/progress';
 import { streamQuery } from '@/lib/queries';
 import { useCan, useRouteParams } from '@/lib/session';
+import { shortTitle } from '@/lib/streamTitle';
 import { boxArt } from '@/lib/twitch';
 import { ChatPanel } from '@/player/ChatPanel';
 import { type Clock, createClock, useClock } from '@/player/clock';
@@ -1153,15 +1152,6 @@ function PlayerButton({
 	);
 }
 
-function Fact({ icon, children, className = '' }: { icon: ReactNode; children: ReactNode; className?: string }) {
-	return (
-		<span className={`inline-flex items-center gap-1.5 whitespace-nowrap ${className}`}>
-			<span className="opacity-75">{icon}</span>
-			{children}
-		</span>
-	);
-}
-
 /** Who and what, laid over the top of the picture. */
 function StreamOverlay({
 	clock,
@@ -1206,7 +1196,7 @@ function StreamOverlay({
 				</Link>
 				<div className="min-w-0 flex-1">
 					<h1 className="text-sm @md:text-md @2xl:text-xl truncate font-bold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
-						{clip ? t.moments.clip + ' · ' + clip.title : stream.title || t.stream.untitled}
+						{clip ? t.moments.clip + ' · ' + clip.title : shortTitle(stream.title || t.stream.untitled)}
 					</h1>
 					<div className="text-sm mt-0.5 flex @md:flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
 						<Link
@@ -1219,19 +1209,9 @@ function StreamOverlay({
 						<span className="x-tabular shrink-0 @min-[25rem]:hidden">
 							<PlayheadTime clock={clock} scrub={scrub} />
 						</span>
-						{stream.game ? (
-							<Fact icon={<Gamepad2 size={15} />} className="@max-md:hidden">
-								{stream.game}
-							</Fact>
-						) : null}
-						<Fact icon={<CalendarDays size={15} />} className="@max-md:hidden">
-							{formatDate(stream.started_at)}
-						</Fact>
-						{quality ? (
-							<Fact icon={<MonitorPlay size={15} />} className="@max-2xl:hidden">
-								{quality}
-							</Fact>
-						) : null}
+						{stream.game ? <span className="@max-md:hidden whitespace-nowrap">{stream.game}</span> : null}
+						<span className="@max-md:hidden whitespace-nowrap">{formatDate(stream.started_at)}</span>
+						{quality ? <span className="@max-2xl:hidden whitespace-nowrap">{quality}</span> : null}
 					</div>
 					{stream.error ? (
 						<p className="text-sm text-on-dark-danger mt-1">

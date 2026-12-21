@@ -95,14 +95,6 @@
 		line-height: 1.35;
 		overflow-wrap: anywhere;
 	}
-	.metric-value {
-		display: block;
-		font-size: var(--x-text-3xl);
-		font-weight: var(--x-weight-bold);
-		line-height: var(--x-leading-tight);
-		font-variant-numeric: tabular-nums;
-		overflow-wrap: anywhere;
-	}
 	.reading-note {
 		max-inline-size: 68ch;
 	}
@@ -220,6 +212,14 @@
 }
 .timeline-thumb {
 	opacity: 0;
+}
+/* How busy the chat was, only while looking for a moment: at rest the picture stays clear. */
+.seek-activity {
+	opacity: 0;
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+	.seek-track:is(:hover, :focus-visible, [data-dragging]) & {
+		opacity: 0.6;
+	}
 }
 .seek-track:is(:hover, :focus-visible, [data-dragging]) .timeline-thumb {
 	opacity: 1;
@@ -465,12 +465,16 @@ body:has(.studio) .x-toaster {
 
 /* Move facts beside the identity when the directory runs out of columns. */
 .access-table {
+	border: 0;
+	border-radius: 0;
+	background: none;
 	container-type: inline-size;
 	max-block-size: min(65dvh, 48rem);
 	scroll-padding-block-start: calc(2 * var(--x-space-6) + var(--x-space-4));
 }
 .access-table .x-table {
 	& th {
+		background: var(--x-bg);
 		z-index: 1;
 	}
 	& th > button {
@@ -599,7 +603,7 @@ body:has(.studio) .x-toaster {
 		display: flex;
 		align-items: center;
 		gap: var(--x-space-4);
-		padding: 4px;
+		padding: var(--x-space-1);
 		@media (width >= 64rem) {
 			flex-direction: column;
 			align-items: start;
@@ -622,7 +626,9 @@ body:has(.studio) .x-toaster {
 			min-inline-size: 0;
 		}
 		@media (width >= 80rem) {
-			&[data-few='1'],
+			&[data-few='1'] {
+				grid-template-columns: minmax(0, 1fr);
+			}
 			&[data-few='2'] {
 				grid-template-columns: repeat(2, minmax(0, 1fr));
 			}
@@ -936,6 +942,13 @@ body:has(.studio) .x-toaster {
 		align-items: start;
 		gap: var(--x-space-3);
 	}
+	/* On a phone, what is on air keeps the whole width. */
+	@media (width < 40rem) {
+		.wall > li[data-on-air] .tile {
+			display: flex;
+			align-items: stretch;
+		}
+	}
 	/* All the words open the stream; the links among them stay above. */
 	.tile-link {
 		position: absolute;
@@ -1127,16 +1140,6 @@ header .x-badge {
 		background-color: var(--x-bg);
 		padding-block: var(--x-space-3);
 		margin-block: calc(-1 * var(--x-space-3));
-	}
-}
-
-@container (width >= 68rem) {
-	.settings-fields {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		align-items: start;
-		& > :only-child {
-			grid-column: 1 / -1;
-		}
 	}
 }
 

@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import {
 	Button,
 	NumberField,
-	Options,
+	Tabs,
 	Select,
 	SettingRow,
 	Settings as SettingsList,
@@ -186,105 +186,92 @@ function Editor({ data }: { data: SettingsResponse }) {
 		}
 		await save(edits);
 	};
-	const tabs: { value: View; label: string }[] = [
-		{ value: 'recording', label: s.recording },
-		{ value: 'storage', label: t.stats.storage },
-		{ value: 'server', label: s.server },
-		{ value: 'alerts', label: s.alerts },
+	const tabs: { id: View; label: string }[] = [
+		{ id: 'recording', label: s.recording },
+		{ id: 'storage', label: t.stats.storage },
+		{ id: 'server', label: s.server },
+		{ id: 'alerts', label: s.alerts },
 	];
-	return (
-		<div className={`max-w-[44rem] flex flex-col gap-6 ${view === 'alerts' ? '' : '@min-[68rem]:max-w-[91rem]'}`}>
-			{dialog}
-			<div className="max-sm:hidden">
-				<Options
-					name="settings"
-					legend={s.title}
-					value={view}
-					onChange={(v) => void changeView(v)}
-					options={tabs}
-				/>
-			</div>
-			<select
-				aria-label={s.title}
-				className="x-select sm:hidden"
-				value={view}
-				onChange={(e) => void changeView(e.target.value as View)}
-			>
-				{tabs.map((tab) => (
-					<option key={tab.value} value={tab.value}>
-						{tab.label}
-					</option>
-				))}
-			</select>
-			<form
-				onSubmit={(e) => {
-					e.preventDefault();
-					void apply();
-				}}
-				className="flex flex-col gap-6"
-			>
-				<fieldset disabled={busy} className="settings-fields grid grid-cols-[minmax(0,1fr)] gap-10 min-w-0">
-					{view === 'recording' ? (
-						<Recording draft={draft} set={set} active={data.server.recording} />
-					) : view === 'server' ? (
-						<Server draft={draft} set={set} server={data.server} />
-					) : view === 'alerts' ? (
-						<Notifications draft={draft} set={set} />
-					) : (
-						<>
-							<Storage
-								draft={draft}
-								set={set}
-								preview={preview.data}
-								pending={pending}
-								excessive={excessive}
-							/>
-							{preview.error ? (
-								<p role="alert" className="text-danger">
-									{preview.error.message}{' '}
-									<Button onClick={() => void preview.refetch()}>{t.common.retry}</Button>
-								</p>
-							) : null}
-						</>
-					)}
-				</fieldset>
-				{dirty ? (
-					<div className="sticky bottom-4 bg-raised ring-1 ring-line rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
-						<span className="text-fg-muted text-sm">{t.common.unsaved}</span>
-						<div className="flex gap-2 ms-auto">
-							<Button
-								variant="ghost"
-								disabled={busy}
-								onClick={() => {
-									setEdits({});
-								}}
-							>
-								{t.common.cancel}
-							</Button>
-							<Button
-								type="submit"
-								variant="primary"
-								busy={busy}
-								disabled={storage && (!estimate || excessive || !!preview.error)}
-							>
-								{t.common.save}
-							</Button>
-						</div>
+	const form = (
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				void apply();
+			}}
+			className="flex flex-col gap-6"
+		>
+			<fieldset disabled={busy} className="grid grid-cols-[minmax(0,1fr)] gap-10 min-w-0">
+				{view === 'recording' ? (
+					<Recording draft={draft} set={set} />
+				) : view === 'server' ? (
+					<Server draft={draft} set={set} server={data.server} />
+				) : view === 'alerts' ? (
+					<Notifications draft={draft} set={set} />
+				) : (
+					<>
+						<Storage
+							draft={draft}
+							set={set}
+							preview={preview.data}
+							pending={pending}
+							excessive={excessive}
+						/>
+						{preview.error ? (
+							<p role="alert" className="text-danger">
+								{preview.error.message}{' '}
+								<Button onClick={() => void preview.refetch()}>{t.common.retry}</Button>
+							</p>
+						) : null}
+					</>
+				)}
+			</fieldset>
+			{dirty ? (
+				<div className="sticky bottom-4 bg-raised ring-1 ring-line rounded-md p-3 flex flex-wrap items-center justify-between gap-2">
+					<span className="text-fg-muted text-sm">{t.common.unsaved}</span>
+					<div className="flex gap-2 ms-auto">
+						<Button
+							variant="ghost"
+							disabled={busy}
+							onClick={() => {
+								setEdits({});
+							}}
+						>
+							{t.common.cancel}
+						</Button>
+						<Button
+							type="submit"
+							variant="primary"
+							busy={busy}
+							disabled={storage && (!estimate || excessive || !!preview.error)}
+						>
+							{t.common.save}
+						</Button>
 					</div>
-				) : applied ? (
-					<p
-						role="status"
-						className="sticky bottom-4 self-end bg-raised ring-1 ring-line rounded-md p-3 text-sm pointer-events-none"
-					>
-						{t.common.saved}
-					</p>
-				) : null}
-			</form>
+				</div>
+			) : applied ? (
+				<p
+					role="status"
+					className="sticky bottom-4 self-end bg-raised ring-1 ring-line rounded-md p-3 text-sm pointer-events-none"
+				>
+					{t.common.saved}
+				</p>
+			) : null}
+		</form>
+	);
+	return (
+		<div className="max-w-[44rem]">
+			{dialog}
+			<Tabs
+				label={s.title}
+				value={view}
+				onChange={(next) => void changeView(next as View)}
+				tabs={tabs.map((tab) => ({ ...tab, panel: form }))}
+			/>
 		</div>
 	);
 }
 
-function Recording({ draft, set, active }: Controls & { active: number }) {
+function Recording({ draft, set }: Controls) {
 	const t = useT();
 	const s = t.settings;
 	const caps = [...new Set([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32, 64, 100, draft.max_recordings])].sort(
@@ -320,14 +307,6 @@ function Recording({ draft, set, active }: Controls & { active: number }) {
 								</option>
 							))}
 						</select>
-					)}
-				</SettingRow>
-				<SettingRow label={t.stats.recording}>
-					{() => (
-						<span className="x-tabular">
-							{formatNumber(active)}
-							{draft.max_recordings ? ' / ' + draft.max_recordings : ''}
-						</span>
 					)}
 				</SettingRow>
 			</SettingsList>
@@ -395,12 +374,6 @@ function Storage({
 				<h2 className="text-md">{s.disk}</h2>
 				{disk && preview ? (
 					<>
-						<div className="flex gap-2 flex-wrap justify-between items-end">
-							<p className="metric-value">{formatBytes(preview.bytes)}</p>
-							<span className="text-fg-muted text-sm">
-								{t.stats.diskFree(formatBytes(disk.free), formatBytes(disk.total))}
-							</span>
-						</div>
 						<div className="flex h-3 bg-raised-2 overflow-hidden rounded-xs" aria-hidden>
 							<div className="bg-accent" style={{ width: (100 * preview.bytes) / disk.total + '%' }} />
 							<div
@@ -412,9 +385,14 @@ function Storage({
 							/>
 						</div>
 						<div className="flex justify-between gap-2 flex-wrap text-sm text-fg-muted">
-							<span>{t.stats.usedByVixion}</span>
 							<span>
-								{s.protected} · {formatBytes(preview.protected)}
+								{t.stats.usedByVixion}{' '}
+								<strong className="font-medium text-fg">{formatBytes(preview.bytes)}</strong>
+							</span>
+							<span>{t.stats.diskFree(formatBytes(disk.free), formatBytes(disk.total))}</span>
+							<span>
+								{s.protected}{' '}
+								<strong className="font-medium text-fg">{formatBytes(preview.protected)}</strong>
 							</span>
 						</div>
 					</>
@@ -433,19 +411,6 @@ function Storage({
 							framed
 							onChange={(days) => {
 								set({ retention_days: days ?? 0 });
-							}}
-						/>
-					)}
-				</SettingRow>
-				<SettingRow label={s.days} description={s.daysHint}>
-					{(control) => (
-						<NumberField
-							{...control}
-							min={0}
-							max={3650}
-							value={draft.retention_days}
-							onChange={(retention_days) => {
-								set({ retention_days });
 							}}
 						/>
 					)}
@@ -681,22 +646,24 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 			</SettingsList>
 			<PlaybackCheck origin={server.playback} />
 
-			<section className="flex flex-col gap-3">
-				<h2 className="text-md">{s.network}</h2>
-				<p className="text-fg-muted text-sm">{s.startup}</p>
-				<dl className="divide-line divide-y text-sm">
-					{network.map(([label, value]) => (
-						<div key={label} className="flex justify-between gap-2 flex-wrap py-3">
-							<dt>{label}</dt>
-							<dd className="text-fg-muted [overflow-wrap:anywhere] x-tabular">{value}</dd>
-						</div>
-					))}
-				</dl>
-			</section>
 			<SettingsList title={s.paths} level={2}>
 				<SettingRow label={s.configFolder}>{() => <FolderFact folder={server.config} />}</SettingRow>
 				<SettingRow label={s.recordingsFolder}>{() => <FolderFact folder={server.recordings} />}</SettingRow>
 			</SettingsList>
+			<details className="x-accordion">
+				<summary>{s.network}</summary>
+				<div>
+					<p className="text-fg-muted text-sm">{s.startup}</p>
+					<dl className="divide-line divide-y text-sm">
+						{network.map(([label, value]) => (
+							<div key={label} className="flex justify-between gap-2 flex-wrap py-3">
+								<dt>{label}</dt>
+								<dd className="text-fg-muted [overflow-wrap:anywhere] x-tabular">{value}</dd>
+							</div>
+						))}
+					</dl>
+				</div>
+			</details>
 		</>
 	);
 }

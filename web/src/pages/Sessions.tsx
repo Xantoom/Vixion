@@ -34,6 +34,9 @@ function deviceName(agent: string) {
 	return [browser, system].filter(Boolean).join(' · ') || agent;
 }
 
+/** Fewer than this are seen at a glance: nothing to search. */
+const WORTH_FILTERING = 9;
+
 export function Sessions({ all }: { all: boolean }) {
 	const me = useMe();
 	const t = useT();
@@ -103,7 +106,7 @@ export function Sessions({ all }: { all: boolean }) {
 	return (
 		<div className="flex flex-col gap-6 min-w-0">
 			{dialog}
-			{all ? (
+			{all && query.data.length >= WORTH_FILTERING ? (
 				<SearchField
 					clearLabel={t.common.clearSearch}
 					value={search}

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChartColumn, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Options } from 'xantoom-design/react';
+import { Tabs } from 'xantoom-design/react';
 import { useLocale, useT } from '@/i18n';
 import { type Stats, api } from '@/lib/api';
 import { compareNames, formatBytes, formatDuration, formatNumber } from '@/lib/format';
@@ -52,71 +52,59 @@ export function StatsPage() {
 	if (!can) return <NotFound forbidden />;
 	const error = current.error ?? history.error;
 	const report = current.data && history.data ? { data: current.data, history: history.data, days } : null;
-	return (
-		<div className="flex flex-col gap-6">
-			<div className="flex flex-wrap gap-3 justify-between items-center border-b border-line pb-4">
-				<Options
-					legend={t.stats.title}
-					name="scope"
-					value={scope}
-					onChange={setScope}
-					options={[
-						{ value: 'channels', label: t.stats.channels },
-						{ value: 'viewer', label: t.stats.viewer },
-						{ value: 'server', label: t.stats.server },
-					]}
-				/>
-				<div className="flex gap-2 flex-wrap max-w-full">
-					{scope === 'channels' && current.data ? (
-						<select
-							aria-label={t.stats.channel}
-							className="x-select w-auto max-w-full"
-							value={channel}
-							onChange={(e) => {
-								setChannel(Number(e.target.value));
-							}}
-						>
-							<option value={0}>{t.stats.all}</option>
-							{[...current.data.streamers]
-								.sort((a, b) => compareNames(a.display_name, b.display_name))
-								.map((s) => (
-									<option key={s.id} value={s.id}>
-										{s.display_name}
-									</option>
-								))}
-						</select>
-					) : null}
-					{scope === 'viewer' && me.admin ? (
-						<select
-							className="x-select w-auto max-w-full"
-							aria-label={t.stats.account}
-							value={viewer}
-							onChange={(e) => {
-								setAccount(Number(e.target.value));
-							}}
-						>
-							{history.data?.users.map((u) => (
-								<option key={u.id} value={u.id}>
-									{u.name}
-								</option>
-							))}
-						</select>
-					) : null}
+	const body = (
+		<div className="flex flex-col gap-10">
+			{/* On the tabs' line when there is room beside them. */}
+			<div className="flex gap-2 flex-wrap max-w-full lg:absolute lg:end-0 lg:top-0">
+				{scope === 'channels' && current.data ? (
 					<select
-						className="x-select w-auto"
-						aria-label={t.stats.period}
-						value={days}
+						aria-label={t.stats.channel}
+						className="x-select w-auto max-w-full"
+						value={channel}
 						onChange={(e) => {
-							setDays(Number(e.target.value));
+							setChannel(Number(e.target.value));
 						}}
 					>
-						{[7, 30, 90, 365].map((n) => (
-							<option key={n} value={n}>
-								{t.common.days(n)}
+						<option value={0}>{t.stats.all}</option>
+						{[...current.data.streamers]
+							.sort((a, b) => compareNames(a.display_name, b.display_name))
+							.map((s) => (
+								<option key={s.id} value={s.id}>
+									{s.display_name}
+								</option>
+							))}
+					</select>
+				) : null}
+				{scope === 'viewer' && me.admin ? (
+					<select
+						className="x-select w-auto max-w-full"
+						aria-label={t.stats.account}
+						value={viewer}
+						onChange={(e) => {
+							setAccount(Number(e.target.value));
+						}}
+					>
+						{history.data?.users.map((u) => (
+							<option key={u.id} value={u.id}>
+								{u.name}
 							</option>
 						))}
 					</select>
-				</div>
+				) : null}
+				<select
+					className="x-select w-auto"
+					aria-label={t.stats.period}
+					value={days}
+					onChange={(e) => {
+						setDays(Number(e.target.value));
+					}}
+				>
+					{[7, 30, 90, 365].map((n) => (
+						<option key={n} value={n}>
+							{t.common.days(n)}
+						</option>
+					))}
+				</select>
 			</div>
 			{error ? (
 				<LoadFailure
@@ -138,6 +126,22 @@ export function StatsPage() {
 			)}
 		</div>
 	);
+	return (
+		<div className="relative">
+			<Tabs
+				label={t.stats.title}
+				value={scope}
+				onChange={(next) => {
+					setScope(next as Scope);
+				}}
+				tabs={[
+					{ id: 'channels', label: t.stats.channels, panel: body },
+					{ id: 'viewer', label: t.stats.viewer, panel: body },
+					{ id: 'server', label: t.stats.server, panel: body },
+				]}
+			/>
+		</div>
+	);
 }
 
 interface Metric {
@@ -145,16 +149,6 @@ interface Metric {
 	format: Formatter;
 	values: (number | null)[];
 	total: number | null;
-}
-
-/** Name the measure before its value, including when a chart has no samples. */
-function MetricHeading({ label, value }: { label: string; value: string }) {
-	return (
-		<div className="flex flex-col gap-1">
-			<h2 className="text-md [overflow-wrap:anywhere]">{label}</h2>
-			<p className="metric-value">{value}</p>
-		</div>
-	);
 }
 
 function Trends({
@@ -175,22 +169,8 @@ function Trends({
 	const metric = metrics[index] ?? metrics[0];
 	if (!metric) return null;
 	return (
-		<section className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
-			<div className="flex flex-col min-w-0 gap-3">
-				<MetricHeading
-					label={metric.label}
-					value={metric.total == null ? t.noSample : metric.format(metric.total)}
-				/>
-				<DailyChart
-					values={metric.values}
-					today={today}
-					label={metric.label}
-					format={metric.format}
-					empty={empty}
-				/>
-				<p className="reading-note text-fg-muted text-sm">{hint}</p>
-			</div>
-			<div role="group" aria-label={t.metric} className="flex flex-col gap-1">
+		<section className="grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-10">
+			<div role="group" aria-label={t.metric} className="-mx-3 flex flex-col">
 				{metrics.map((m, i) => (
 					<button
 						type="button"
@@ -199,15 +179,24 @@ function Trends({
 						onClick={() => {
 							setIndex(i);
 						}}
-						className="group flex flex-wrap items-center text-start gap-2 text-sm rounded-sm px-3 py-2.5 hover:bg-raised aria-pressed:bg-accent-soft aria-pressed:ring-1 aria-pressed:ring-accent aria-pressed:font-medium"
+						className="flex flex-wrap items-center text-start gap-2 text-sm rounded-sm px-3 py-2 hover:bg-hover aria-pressed:bg-accent-soft"
 					>
-						<ChartColumn size={16} className="shrink-0 text-fg-faint group-aria-pressed:text-accent" />
 						<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{m.label}</span>
 						<strong className="x-tabular font-medium whitespace-nowrap">
 							{m.total === null ? '—' : m.format(m.total)}
 						</strong>
 					</button>
 				))}
+			</div>
+			<div className="flex flex-col min-w-0 gap-3">
+				<DailyChart
+					values={metric.values}
+					today={today}
+					label={metric.label}
+					format={metric.format}
+					empty={empty}
+				/>
+				<p className="reading-note text-fg-muted text-sm">{hint}</p>
 			</div>
 		</section>
 	);
@@ -308,7 +297,7 @@ function Channels({ history, data, days, channel, selection }: Report & { channe
 						hint={t.archives}
 						empty={t.noArchives}
 					/>
-					<div className="grid gap-10 sm:grid-cols-2 @min-[68rem]:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] @min-[68rem]:gap-6 @min-[80rem]:gap-10 border-t border-line pt-6">
+					<div className="grid gap-10 sm:grid-cols-2 @min-[68rem]:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] @min-[68rem]:gap-6 @min-[80rem]:gap-10">
 						<Details
 							title={names.get(channel) ?? t.all}
 							rows={[
@@ -330,17 +319,6 @@ function Channels({ history, data, days, channel, selection }: Report & { channe
 								(r) => r.duration_ms,
 							)}
 						/>
-						{!channel ? (
-							<Ranking
-								title={t.perStreamer}
-								measure={t.watchTime}
-								rows={rank(
-									rows,
-									(r) => names.get(r.id) ?? String(r.id),
-									(r) => r.duration_ms,
-								)}
-							/>
-						) : null}
 						<Ranking
 							title={t.hour}
 							rows={rank(
@@ -375,9 +353,18 @@ function Viewing({ history: h, data, days }: Omit<Report, 'selection'>) {
 	}
 	return (
 		<>
-			<div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
-				<section className="flex flex-col gap-3">
-					<MetricHeading label={t.viewingTime} value={duration(ms)} />
+			<div className="grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-10">
+				<Details
+					title={t.viewer}
+					rows={[
+						[t.viewingTime, duration(ms)],
+						[t.activeDays, formatNumber(active)],
+						[t.perDay, active ? duration(ms / active) : '—'],
+						[t.opened, formatNumber(h.library.opened)],
+						[t.finished, formatNumber(h.library.finished)],
+					]}
+				/>
+				<section className="flex min-w-0 flex-col gap-3">
 					{ms ? (
 						<DailyChart
 							values={values}
@@ -393,18 +380,9 @@ function Viewing({ history: h, data, days }: Omit<Report, 'selection'>) {
 						{t.viewingHint} {t.categoriesHint}
 					</p>
 				</section>
-				<Details
-					title={t.viewer}
-					rows={[
-						[t.activeDays, formatNumber(active)],
-						[t.perDay, active ? duration(ms / active) : '—'],
-						[t.opened, formatNumber(h.library.opened)],
-						[t.finished, formatNumber(h.library.finished)],
-					]}
-				/>
 			</div>
 			{ms ? (
-				<div className="grid gap-10 sm:grid-cols-2 @min-[68rem]:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] @min-[68rem]:gap-6 @min-[80rem]:gap-10 border-t border-line pt-6">
+				<div className="grid gap-10 sm:grid-cols-2 @min-[68rem]:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] @min-[68rem]:gap-6 @min-[80rem]:gap-10">
 					<Ranking
 						title={t.byChannel}
 						rows={rank(
@@ -479,7 +457,7 @@ function Server({ history: h, days, data, selection }: Report) {
 				hint={t.serverHint + ' ' + t.viewersHint}
 				empty={t.noData}
 			/>
-			<div className="grid gap-10 sm:grid-cols-2 border-t border-line pt-6">
+			<div className="grid gap-10 sm:grid-cols-2">
 				<Details
 					title={t.now}
 					rows={[
@@ -507,11 +485,11 @@ function Storage({ data, pace }: { data: Stats; pace: number | null }) {
 
 	return (
 		<div className="min-w-0 flex flex-col gap-4">
-			<section className="bg-raised ring-line flex flex-col gap-6 rounded-md p-4 sm:p-6 ring-1">
+			<section className="flex flex-col gap-4">
 				<div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-					<MetricHeading label={t.stats.space} value={formatBytes(data.bytes)} />
+					<h2 className="text-md">{t.stats.space}</h2>
 					{disk.total > 0 ? (
-						<span className="text-sm text-fg-faint x-tabular pb-1">
+						<span className="text-sm text-fg-faint x-tabular">
 							{t.stats.diskFree(formatBytes(disk.free), formatBytes(disk.total))}
 						</span>
 					) : null}
@@ -576,39 +554,35 @@ function Archives({ data, channel }: { data: Stats; channel: number }) {
 	return streamers.length ? (
 		<ListSection
 			title={t.stats.allTime}
-			count={formatNumber(sum(streamers, (s) => s.streams))}
 			actions={
 				<span className="text-sm text-fg-muted x-tabular">
 					{duration(sum(streamers, (s) => s.duration_ms))} · {formatBytes(sum(streamers, (s) => s.bytes))}
 				</span>
 			}
 		>
-			<ul className="divide-line divide-y">
+			<ul className="divide-line divide-y text-sm">
 				{streamers.map((streamer) => (
 					<li key={streamer.id}>
 						<Link
 							to="/$login"
 							params={{ login: streamer.login }}
-							className="hover:bg-raised flex min-h-18 items-center gap-3 px-3 sm:px-6 py-4"
+							className="hover:bg-hover x-tabular -mx-3 grid grid-cols-[2rem_minmax(0,1fr)_5rem] items-center gap-x-3 rounded-sm px-3 py-2 md:grid-cols-[2rem_minmax(0,1fr)_7rem_7rem_minmax(0,2fr)_5rem] md:gap-x-6"
 						>
-							<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} />
-							<span className="flex min-w-0 flex-1 flex-col gap-1">
-								<span className="text-sm truncate font-medium">{streamer.display_name}</span>
-								<span className="text-sm text-fg-faint x-tabular flex flex-wrap gap-x-3">
-									<span className="whitespace-nowrap">{t.streamers.streams(streamer.streams)}</span>
-									<span className="whitespace-nowrap">{duration(streamer.duration_ms)}</span>
-								</span>
+							<Avatar src={streamer.avatar_url} name={streamer.display_name} size={32} />
+							<span className="min-w-0">
+								<span className="block truncate font-medium">{streamer.display_name}</span>
+								<span className="text-fg-muted md:hidden">{duration(streamer.duration_ms)}</span>
 							</span>
-							{/* The size, and a bar against the biggest streamer. */}
-							<span className="flex w-20 flex-none flex-col items-end gap-2 sm:w-48">
-								<span className="text-sm x-tabular font-medium">{formatBytes(streamer.bytes)}</span>
-								<span className="bg-raised-2 h-1.5 w-full overflow-hidden rounded-xs">
-									<span
-										className="bg-accent block h-full rounded-xs"
-										style={{ width: `${(streamer.bytes / biggest) * 100}%` }}
-									/>
-								</span>
+							<span className="text-fg-muted max-md:hidden">{t.streamers.streams(streamer.streams)}</span>
+							<span className="text-fg-muted max-md:hidden">{duration(streamer.duration_ms)}</span>
+							{/* Against the biggest streamer. */}
+							<span className="bg-raised-2 h-1 overflow-hidden rounded-xs max-md:hidden">
+								<span
+									className="bg-accent block h-full"
+									style={{ width: `${(streamer.bytes / biggest) * 100}%` }}
+								/>
 							</span>
+							<span className="text-end font-medium">{formatBytes(streamer.bytes)}</span>
 						</Link>
 					</li>
 				))}

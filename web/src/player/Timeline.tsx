@@ -26,7 +26,7 @@ const Activity = memo(function Activity({ counts }: { counts: number[] }) {
 			aria-label={t.moments.activity}
 			preserveAspectRatio="none"
 			viewBox={`0 0 ${counts.length} 24`}
-			className="pointer-events-none absolute bottom-1/2 h-6 w-full text-on-dark-accent opacity-80"
+			className="seek-activity pointer-events-none absolute bottom-1/2 h-6 w-full text-white"
 		>
 			<path d={bars} stroke="currentColor" strokeWidth="0.84" fill="none" />
 		</svg>
