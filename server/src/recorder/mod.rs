@@ -8,7 +8,7 @@ pub mod keepsake;
 mod merge;
 pub mod retention;
 pub mod rules;
-mod session;
+pub(crate) mod session;
 pub mod storage;
 
 use std::collections::HashMap;

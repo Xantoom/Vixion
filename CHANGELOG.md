@@ -23,6 +23,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
   to expire.
 - Deleted recordings stay in a trash for 24 hours, where they can be restored or deleted for good. The trash is emptied
   first when space runs out. Automatic expiry still deletes directly.
+- Optional notifications when a recorded channel goes live, when a broadcast is over (with its length, size, chat
+  participants and peak viewers) and before recordings nobody watched expire. They use the webhook set for alerts.
+- Moments sum up a recording: chat participants, file size, time missing from the video and time spent in each category.
 - The database is saved every day in `backups/`, in the data folder. The last three copies are kept.
 - Each recording folder has an `info.json` with the channel, titles, categories, dates and chapters. It is added to
   existing recordings at startup. Playback history is no longer erased after 90 days.

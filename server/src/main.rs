@@ -13,6 +13,7 @@ mod error;
 mod logs;
 mod media;
 mod media_server;
+mod notices;
 mod recorder;
 mod settings;
 mod statistics;

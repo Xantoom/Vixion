@@ -16,7 +16,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Button, buttonProps, IconButton, Menu, MenuItem, useConfirm } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
-import { api } from '@/lib/api';
+import { api, type StreamDetail } from '@/lib/api';
 import { formatClock, formatDateTime, formatNumber } from '@/lib/format';
 import { useMe } from '@/lib/session';
 import { usePrefs } from '@/stores/prefs';
@@ -25,6 +25,7 @@ import { LoadFailure } from '@/ui/States';
 import { ChatSearch } from './ChatSearch';
 import type { Clock as Playhead } from './clock';
 import { clipUrl, type Moment, parseTime, peaks, timeText } from './moments';
+import { Summary } from './Summary';
 import { ViewerCurve } from './ViewerCurve';
 
 export function useMoments(id: number, hasChat: boolean) {
@@ -40,20 +41,24 @@ export function useMoments(id: number, hasChat: boolean) {
 		enabled: hasChat,
 		staleTime: Infinity,
 	});
+	const chatters = useQuery({
+		queryKey: ['chatters', id],
+		queryFn: async () => api.get<number>(base + '/chatters'),
+		enabled: hasChat,
+		staleTime: Infinity,
+	});
 	const viewers = useQuery({
 		queryKey: ['viewers', id],
 		queryFn: async () => api.get<[number, number][]>(base + '/viewers'),
 		staleTime: Infinity,
 	});
-	return { saved, activity, viewers };
+	return { saved, activity, viewers, chatters };
 }
 
 interface Props {
-	id: number;
-	duration: number;
+	stream: StreamDetail;
 	clock: Playhead;
 	data: ReturnType<typeof useMoments>;
-	hasChat: boolean;
 	onSeek: (ms: number) => void;
 	onClip: (moment: Moment) => void;
 	/** Set for those who may download. */
@@ -91,18 +96,9 @@ function ChatWidthMenu() {
 	);
 }
 
-export function ReplayPanel({
-	id,
-	duration,
-	clock,
-	data,
-	hasChat,
-	onSeek,
-	onClip,
-	download,
-	expiresSoon,
-	children,
-}: Props) {
+export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, expiresSoon, children }: Props) {
+	const { id, duration_ms: duration } = stream;
+	const hasChat = stream.chat_messages > 0;
 	const t = useT();
 	const chatButton = useRef<HTMLButtonElement>(null);
 	const [tab, setTab] = useState<'chat' | 'search' | 'moments'>(
@@ -273,6 +269,7 @@ export function ReplayPanel({
 							</section>
 						) : null}
 						<ViewerCurve points={data.viewers.data ?? []} duration={duration} onSeek={onSeek} />
+						<Summary stream={stream} chatters={data.chatters.data} />
 						<section>
 							<h3 className="text-sm mb-2">{t.moments.saved}</h3>
 							{expiresSoon && data.saved.data?.some((item) => item.end_ms !== null) ? (

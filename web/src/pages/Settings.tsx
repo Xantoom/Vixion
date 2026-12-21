@@ -575,6 +575,26 @@ function Notifications({ draft, set }: Controls) {
 					/>
 				)}
 			</SettingRow>
+			{(
+				[
+					['notify_start', t.settings.notifyStart, undefined],
+					['notify_end', t.settings.notifyEnd, t.settings.notifyEndHint],
+					['notify_expiring', t.settings.notifyExpiring, t.settings.notifyExpiringHint],
+				] as const
+			).map(([key, label, hint]) => (
+				<SettingRow key={key} label={label} description={hint}>
+					{(control) => (
+						<Switch
+							{...control}
+							checked={draft[key]}
+							disabled={draft.webhook_level === 'off'}
+							onChange={(on) => {
+								set({ [key]: on });
+							}}
+						/>
+					)}
+				</SettingRow>
+			))}
 		</SettingsList>
 	);
 }
@@ -671,7 +691,7 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 function FolderFact({ folder }: { folder: Folder }) {
 	const t = useT();
 	return (
-		<span className="min-w-0 max-w-full flex flex-col items-end gap-1 [overflow-wrap:anywhere]">
+		<span className="min-w-0 max-w-[min(100%,18rem)] flex flex-col items-end gap-1 text-end [overflow-wrap:anywhere]">
 			<code className="font-mono">{folder.path}</code>
 			{folder.source ? (
 				<span className="text-sm text-fg-faint">

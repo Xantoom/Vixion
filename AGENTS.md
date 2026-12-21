@@ -33,6 +33,7 @@ cargo test --profile ci --locked
   `rules.rs` holds per-channel rules. `server/src/twitch`: Twitch API, Usher playlists, chat.
 - `server/src/media`, `media_server.rs`, `tls.rs`: playback files and the separate HTTPS media port.
 - `server/src/api`, `auth.rs`, `crypto.rs`, `audit.rs`: the JSON API, sessions, permissions and audit log.
+- `server/src/notices.rs`: optional messages about broadcasts and coming expiry, through the alerts' webhook.
 - `server/src/alerts.rs`, `logs.rs`, `system.rs`, `settings.rs`: alerts and webhooks, logs, disk and system state.
 - `web/src`: the UI, in English and French.
 

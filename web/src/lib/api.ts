@@ -308,6 +308,9 @@ export interface Settings {
 	webhook_url: string;
 	webhook_level: 'warning' | 'error' | 'off';
 	webhook_kind: 'discord' | 'ntfy' | 'generic';
+	notify_start: boolean;
+	notify_end: boolean;
+	notify_expiring: boolean;
 	/** Where the Twitch token comes from; it is set in the configuration, never from the interface. */
 	twitch_token_source: 'config' | 'stored' | null;
 }

@@ -199,7 +199,7 @@ async fn merge_dir(app: &AppState, dir: &str) -> Result<(), AppError> {
                 tx.execute(
                     "UPDATE streams SET duration_ms = ?2, size_bytes = ?3, fps = ?4, ads_skipped_ms = ?5,
                      chat_messages = ?6, gaps = ?7, keep_forever = ?8, has_thumbnail = ?9, ended_at = ?10,
-                     status = ?11, error = ?12 WHERE id = ?1",
+                     status = ?11, error = ?12, chatters = NULL WHERE id = ?1",
                     rusqlite::params![
                         row.id,
                         progress.duration_ms,

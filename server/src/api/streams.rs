@@ -645,6 +645,58 @@ pub async fn activity(
     Ok(Json(activity_counts(&lines, located.duration_ms)))
 }
 
+/// How many people wrote in a finished recording's chat: counted once, then read from its row.
+pub async fn count_chatters(app: &AppState, id: i64) -> AppResult<i64> {
+    let known: Option<i64> = app
+        .db
+        .read(move |conn| Ok(conn.query_row("SELECT chatters FROM streams WHERE id = ?1", [id], |row| row.get(0))?))
+        .await?;
+    if let Some(known) = known {
+        return Ok(known);
+    }
+    // One chat is read whole at a time.
+    static COUNTING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _counting = COUNTING.lock().await;
+    let located = locate(app, id).await?;
+    let lines = timed_chat(id, &located).await?;
+    let path = located.dir.join(storage::CHAT_FILE);
+    let count = tokio::task::spawn_blocking(move || distinct_authors(&path, &lines))
+        .await
+        .map_err(|error| AppError::internal(error.to_string()))?;
+    if located.status != "recording" {
+        app.db
+            .write(move |conn| Ok(conn.execute("UPDATE streams SET chatters = ?2 WHERE id = ?1", [id, count])?))
+            .await?;
+    }
+    Ok(count)
+}
+
+fn distinct_authors(path: &std::path::Path, lines: &[Entry]) -> i64 {
+    #[derive(Deserialize)]
+    struct Author<'a> {
+        k: &'a str,
+        #[serde(default)]
+        u: &'a str,
+    }
+    let mut seen = std::collections::HashSet::<Box<str>>::new();
+    read_lines(path, lines, |_, line| {
+        if let Ok(author) = serde_json::from_slice::<Author<'_>>(line)
+            && matches!(author.k, "m" | "a")
+            && !author.u.is_empty()
+            && !seen.contains(author.u)
+        {
+            seen.insert(author.u.into());
+        }
+        true
+    });
+    i64::try_from(seen.len()).unwrap_or(i64::MAX)
+}
+
+pub async fn chatters(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<Json<i64>> {
+    user.require("streams.view")?;
+    count_chatters(&app, id).await.map(Json)
+}
+
 /// Viewers on Twitch during the broadcast: (video ms, viewers), about once a minute.
 pub async fn viewers(
     State(app): State<AppState>,

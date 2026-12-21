@@ -1003,9 +1003,7 @@ function Studio({
 				<div className="border-line flex h-full min-h-0 flex-col border-t">
 					<ReplayPanel
 						data={moments}
-						id={stream.id}
-						duration={stream.duration_ms}
-						hasChat={stream.chat_messages > 0}
+						stream={stream}
 						clock={clock}
 						onSeek={seekToMs}
 						onClip={playClip}

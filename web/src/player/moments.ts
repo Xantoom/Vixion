@@ -51,6 +51,16 @@ export function peaks(counts: number[], durationMs: number) {
 	return chosen.sort((a, b) => a - b);
 }
 
+/** How long each category was on, longest first. */
+export function categories(chapters: { at_ms: number; game: string | null }[], durationMs: number) {
+	const played = new Map<string, number>();
+	for (const [i, { at_ms, game }] of chapters.entries()) {
+		const ms = Math.max(0, (chapters[i + 1]?.at_ms ?? durationMs) - at_ms);
+		if (game) played.set(game, (played.get(game) ?? 0) + ms);
+	}
+	return [...played].sort((a, b) => b[1] - a[1]);
+}
+
 /** The viewers' curve as an SVG path in a 1000 × 100 box, held flat at both ends, with its peak and mean. */
 export function curve(points: [number, number][], durationMs: number) {
 	const first = points[0];

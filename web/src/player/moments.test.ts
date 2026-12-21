@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { clipUrl, curve, parseTime, peaks, timeText } from './moments';
+import { categories, clipUrl, curve, parseTime, peaks, timeText } from './moments';
 
 test('clip times round trip across hours and preserve fractional seconds', () => {
 	for (const ms of [0, 874, 59999, 60000, 3601001, 90123045]) expect(parseTime(timeText(ms))).toBe(ms);
@@ -34,4 +34,17 @@ test('a clip downloads from the recording, cut to its times and named after it',
 	expect(clipUrl(url, clip)).toBe(
 		'http://vixion.test/media/1/2/3/abc/zerator_2026-12-21_Live_Ete_le_1_4.mp4?dl=1&from=1000&to=9000',
 	);
+});
+
+test('categories add up across chapters, longest first', () => {
+	const chapters = [
+		{ at_ms: 0, game: 'Just Chatting' },
+		{ at_ms: 1000, game: 'Fortnite' },
+		{ at_ms: 9000, game: 'Just Chatting' },
+		{ at_ms: 9500, game: null },
+	];
+	expect(categories(chapters, 12_000)).toEqual([
+		['Fortnite', 8000],
+		['Just Chatting', 1500],
+	]);
 });

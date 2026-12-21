@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/011_viewers.sql"),
     include_str!("../migrations/012_rules.sql"),
     include_str!("../migrations/013_trash.sql"),
+    include_str!("../migrations/014_notices.sql"),
 ];
 
 const READERS: usize = 3;

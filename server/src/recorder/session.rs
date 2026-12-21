@@ -19,6 +19,7 @@ use crate::db::now_ms;
 use crate::media::fmp4::Writer;
 use crate::media::mp4read::{self, Init};
 use crate::media::{Segment, ts};
+use crate::notices;
 use crate::twitch::api::TwitchError;
 use crate::twitch::chat;
 use crate::twitch::hls::{self, Variant};
@@ -369,6 +370,7 @@ pub async fn run(
         return Ended::Done;
     }
     app.alerts.resolve("storage").await;
+    let begins = earlier.is_none();
 
     let (chat_stop, chat_stop_rx) = watch::channel(false);
     let rooms = keepsake::Rooms::default();
@@ -404,6 +406,9 @@ pub async fn run(
         chat_count,
         ads_ms: 0,
     };
+    if begins {
+        notices::started(app, &broadcast).await;
+    }
     let failure = session.follow(&mut source, &mut stop).await;
     let complete = failure.is_none() && !*stop.borrow();
     session.finish_part(failure).await;
@@ -423,6 +428,9 @@ pub async fn run(
     // Only a broadcast that ended by itself may be too short: not one stopped or cut by an error.
     if complete && broadcast.rules.min_minutes > 0 {
         drop_if_short(app, &session.folder, broadcast.rules.min_minutes).await;
+    }
+    if complete {
+        notices::ended(app, &broadcast.display_name, &session.folder).await;
     }
     Ended::Done
 }
@@ -734,7 +742,8 @@ impl Session<'_> {
                     .optional()?;
                 if status.is_some() {
                     tx.execute(
-                        "UPDATE streams SET status = 'recording', ended_at = NULL, error = NULL, trashed_at = NULL WHERE id = ?1",
+                        "UPDATE streams SET status = 'recording', ended_at = NULL, error = NULL, trashed_at = NULL,
+                         chatters = NULL WHERE id = ?1",
                         [row],
                     )?;
                 }

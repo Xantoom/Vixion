@@ -115,6 +115,16 @@ impl Alerts {
         self.notify(level, kind, message);
     }
 
+    /// Sends a notice someone asked for: nothing is wrong, so it isn't stored with the alerts.
+    pub fn tell(&self, kind: &'static str, message: String) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            if this.settings.get().await.can_notify() {
+                this.post(Level::Info, kind, &message).await;
+            }
+        });
+    }
+
     /// Closes the open alert of `kind`, if any.
     pub async fn resolve(&self, kind: &str) {
         let kind = kind.to_owned();
@@ -171,13 +181,21 @@ impl Alerts {
 
     async fn send(&self, level: Level, kind: &str, message: &str) {
         let settings = self.settings.get().await;
-        if settings.webhook_url.is_empty() || !level.should_send(settings.webhook_level) {
-            return;
+        if !settings.webhook_url.is_empty() && level.should_send(settings.webhook_level) {
+            self.post(level, kind, message).await;
         }
-        let title = format!("Vixion {}", level.as_str());
+    }
+
+    async fn post(&self, level: Level, kind: &str, message: &str) {
+        let settings = self.settings.get().await;
+        let title = if level == Level::Info { "Vixion".to_owned() } else { format!("Vixion {}", level.as_str()) };
         let request = match settings.webhook_kind {
             WebhookKind::Discord => {
-                self.http.post(&settings.webhook_url).json(&json!({ "content": format!("**{title}**: {message}") }))
+                // Titles come from Twitch: an "@everyone" in one must not ping anybody.
+                self.http.post(&settings.webhook_url).json(&json!({
+                    "content": format!("**{title}**: {message}").chars().take(2000).collect::<String>(),
+                    "allowed_mentions": { "parse": [] },
+                }))
             }
             WebhookKind::Ntfy => self
                 .http

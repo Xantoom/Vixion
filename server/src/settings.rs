@@ -50,6 +50,11 @@ pub struct Settings {
     pub webhook_url: String,
     pub webhook_kind: WebhookKind,
     pub webhook_level: WebhookLevel,
+    /// Notices beyond alerts, sent to the same webhook: a broadcast starting, its end summed up, and
+    /// unwatched recordings about to expire.
+    pub notify_start: bool,
+    pub notify_end: bool,
+    pub notify_expiring: bool,
     /// Where the Twitch token comes from: `config` (environment or argument), `stored` (saved from
     /// the interface by an earlier version), or none. The token itself is only sent on request.
     #[serde(skip_deserializing)]
@@ -73,6 +78,9 @@ impl Default for Settings {
             webhook_url: String::new(),
             webhook_kind: WebhookKind::Discord,
             webhook_level: WebhookLevel::Warning,
+            notify_start: false,
+            notify_end: false,
+            notify_expiring: false,
             twitch_token_source: None,
         }
     }
@@ -84,6 +92,11 @@ pub fn valid_height(height: u32) -> bool {
 }
 
 impl Settings {
+    /// Whether there is somewhere to send notifications, and they are on.
+    pub fn can_notify(&self) -> bool {
+        !self.webhook_url.is_empty() && self.webhook_level != WebhookLevel::Off
+    }
+
     pub fn can_start(&self, running: usize) -> bool {
         !self.recording_paused && (self.max_recordings == 0 || running < self.max_recordings as usize)
     }

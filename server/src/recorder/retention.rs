@@ -185,6 +185,7 @@ pub async fn sweep(app: &AppState) -> AppResult<()> {
     }
     keep_last(app, None).await?;
     empty_trash(app).await?;
+    crate::notices::expiring(app).await?;
     backup(app).await;
     check_disk(app, true).await
 }

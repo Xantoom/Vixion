@@ -58,7 +58,8 @@
   actor. Successful sign-ins, sign-outs and session revocations are recorded from the upgrade onward. The audit
   log preserves actor names when accounts are deleted. Earlier entries with an already deleted actor remain anonymous.
 - **Small**: one static binary of a few megabytes, a few megabytes of memory at rest. Logs, alerts, and webhooks
-  (Discord, ntfy or JSON) when something needs attention.
+  (Discord, ntfy or JSON) when something needs attention. The same webhook can also announce broadcasts that start or
+  end, and recordings about to expire unwatched.
 
 English and French. Phones, tablets, desktops and TVs.
 
