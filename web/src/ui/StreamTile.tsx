@@ -4,10 +4,19 @@ import { useT } from '@/i18n';
 import { shortTitle, titleParts } from '@/lib/streamTitle';
 import { boxArt } from '@/lib/twitch';
 
-/** What a tile says of the channel behind the picture. */
+/** The channel a tile belongs to. */
 export interface TileChannel {
 	login: string;
 	name: string;
+}
+
+/** What a tile opens: its channel, a recording, a page of Twitch, or nothing. */
+export type TileTarget = 'channel' | 'nothing' | { recording: number; hash?: string } | { href: string };
+
+/** Choosing several tiles: whether this one is, and changing that. */
+export interface Choice {
+	chosen: boolean;
+	toggle: () => void;
 }
 
 /**
@@ -15,26 +24,36 @@ export interface TileChannel {
  * it; the channel, the category and every mention in the title open their own page.
  */
 export function StreamTile({
-	recording,
+	opens,
 	channel,
+	own = false,
 	title,
 	game,
 	gameArt,
 	note,
+	flags,
+	menu,
+	choice,
 	src,
 	fallback,
 	marks,
 	layout = 'under',
 	eager = false,
 }: {
-	/** The recording it opens; a live broadcast opens its channel. */
-	recording?: number;
+	opens: TileTarget;
 	channel: TileChannel;
+	/** On its channel's page, which already names it. */
+	own?: boolean;
 	title: string;
 	game: string | null;
 	gameArt: string | null;
 	/** Beside the channel's name: when it was. */
 	note?: ReactNode;
+	/** What sets it apart: expiring, kept, seen. */
+	flags?: ReactNode;
+	/** The button that opens its actions. */
+	menu?: ReactNode;
+	choice?: Choice | null | undefined;
 	src: string | null;
 	/** Shown when there is no picture, or it fails to load. */
 	fallback: ReactNode;
@@ -45,22 +64,45 @@ export function StreamTile({
 }) {
 	const t = useT();
 	const [failed, setFailed] = useState<string | null>(null);
-	const label = title || (recording ? t.stream.untitled : channel.name);
-	const cover = game ? (gameArt ?? boxArt(game, 144)) : undefined;
+	const label = title || (opens === 'channel' ? channel.name : t.stream.untitled);
 	const open = (props: { className: string; 'aria-hidden'?: true; tabIndex?: number }, children?: ReactNode) =>
-		recording ? (
-			<Link to="/$login/$id" params={{ login: channel.login, id: String(recording) }} {...props}>
+		opens === 'nothing' ? (
+			children ? (
+				<div className={props.className}>{children}</div>
+			) : null
+		) : opens === 'channel' ? (
+			<Link to="/$login" params={{ login: channel.login }} {...props}>
 				{children}
 			</Link>
+		) : 'href' in opens ? (
+			<a href={opens.href} target="_blank" rel="noreferrer" {...props}>
+				{children}
+			</a>
 		) : (
-			<Link to="/$login" params={{ login: channel.login }} {...props}>
+			<Link
+				to="/$login/$id"
+				params={{ login: channel.login, id: String(opens.recording) }}
+				hash={opens.hash ?? ''}
+				{...props}
+			>
 				{children}
 			</Link>
 		);
 	return (
-		<article className="tile" data-layout={layout}>
+		<article className="tile" data-layout={layout} data-chosen={choice?.chosen ? '' : undefined}>
+			{choice ? (
+				<label className="tile-choice">
+					<input
+						type="checkbox"
+						className="x-checkbox"
+						aria-label={t.selection.item(label)}
+						checked={choice.chosen}
+						onChange={choice.toggle}
+					/>
+				</label>
+			) : null}
 			{open(
-				{ className: 'tile-picture' },
+				{ className: 'tile-picture', ...(choice ? { tabIndex: -1 } : {}) },
 				<>
 					<span className="sr-only">{label} </span>
 					{src && failed !== src ? (
@@ -70,6 +112,7 @@ export function StreamTile({
 							width={640}
 							height={360}
 							loading={eager ? 'eager' : 'lazy'}
+							decoding="async"
 							referrerPolicy="no-referrer"
 							onError={() => {
 								setFailed(src);
@@ -81,7 +124,7 @@ export function StreamTile({
 					{marks}
 				</>,
 			)}
-			<div className="tile-words">
+			<div className="tile-words" inert={!!choice}>
 				<div className="tile-text">
 					<h3 className="tile-title">
 						{/* The words open the same page, for the mouse only: the picture is the link one tabs to. */}
@@ -101,12 +144,16 @@ export function StreamTile({
 							),
 						)}
 					</h3>
-					<p className="tile-line">
-						<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
-							{channel.name}
-						</Link>
-						{note ? <span className="tile-note">{note}</span> : null}
-					</p>
+					{own && !note ? null : (
+						<p className="tile-line">
+							{own ? null : (
+								<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
+									{channel.name}
+								</Link>
+							)}
+							{note ? <span className="tile-note">{note}</span> : null}
+						</p>
+					)}
 					{game ? (
 						<p className="tile-line">
 							<Link
@@ -114,13 +161,15 @@ export function StreamTile({
 								search={{ game }}
 								className="tile-inner tile-game"
 								data-tip={game}
-								data-tip-poster={cover}
+								data-tip-poster={gameArt ?? boxArt(game, 144)}
 							>
 								{game}
 							</Link>
 						</p>
 					) : null}
+					{flags}
 				</div>
+				{menu ? <div className="tile-menu">{menu}</div> : null}
 			</div>
 		</article>
 	);

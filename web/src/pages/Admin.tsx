@@ -53,16 +53,10 @@ export function AdminLayout() {
 	usePageTitle(current ? labels[current.to] : t.nav.admin);
 	if (pages.length === 0) return <NotFound forbidden />;
 	return (
-		<div
-			data-admin
-			className="mx-auto grid max-w-[120rem] grid-cols-[minmax(0,1fr)] gap-x-10 px-2 min-[22rem]:px-4 pt-3 pb-16 sm:px-6 sm:pt-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-10"
-		>
-			<nav
-				aria-label={t.nav.admin}
-				className="mb-4 sm:mb-6 lg:[@media(height>=24rem)]:sticky lg:top-24 lg:self-start"
-			>
-				<p className="mb-3 px-3 text-md font-bold max-lg:hidden">{t.nav.admin}</p>
-				<ul className="flex gap-1 lg:flex-col">
+		<div data-admin className="railed mx-auto max-w-[120rem] px-2 min-[22rem]:px-4 pt-3 pb-16 sm:px-6 sm:pt-6">
+			<nav aria-label={t.nav.admin} className="rail">
+				<p className="wall-title font-bold max-lg:hidden">{t.nav.admin}</p>
+				<ul className="flex gap-1 lg:grid lg:-mx-3">
 					{pages.map((page) => (
 						<li key={page.to} className="min-w-0 max-sm:flex-1">
 							<Link

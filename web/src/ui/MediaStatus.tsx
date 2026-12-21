@@ -1,16 +1,4 @@
-import {
-	BookmarkCheck,
-	CircleCheck,
-	CircleDot,
-	CirclePause,
-	CircleStop,
-	ClockAlert,
-	Hourglass,
-	Radio,
-	SkipForward,
-	TriangleAlert,
-	VideoOff,
-} from 'lucide-react';
+import { CircleDot, CirclePause, CircleStop, Hourglass, Radio, SkipForward, VideoOff } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
 import { formatBytes, formatClock, formatDateTime, formatQuality } from '@/lib/format';
@@ -36,13 +24,9 @@ const capture = {
 	paused: [VideoOff, undefined],
 } as const;
 
-export function CaptureBadge({ streamer }: { streamer: Captured }) {
-	return <RecordingBadge state={captureState(streamer)} />;
-}
-
 type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
 export const captureState = ({ recording, stopped, monitored }: Captured) =>
-	recording?.state ?? (stopped ? 'stopped' : monitored ? 'paused' : 'disabled');
+	recording?.state ?? (!monitored ? 'disabled' : stopped ? 'stopped' : 'paused');
 
 /** On a live picture: how long it has been recorded, or in words why it isn't. The tooltip explains it. */
 export function CaptureMark({ streamer }: { streamer: Captured }) {
@@ -88,39 +72,38 @@ export function expiresSoon(stream: Pick<StreamSummary, 'keep_forever' | 'expire
 }
 
 type Archive = Pick<StreamSummary, 'keep_forever' | 'expires_at' | 'status'>;
-export function ArchiveBadges({ stream, finished, now }: { stream: Archive; finished: boolean; now: number }) {
+/** What sets a recording apart, in words under it: failed, expiring, kept or seen. */
+export function RecordingFlags({
+	stream,
+	finished,
+	now,
+	trashed = false,
+}: {
+	stream: Archive;
+	finished: boolean;
+	now: number;
+	/** It has its own last day there. */
+	trashed?: boolean;
+}) {
 	const t = useT();
 	if (stream.status === 'recording') return null;
-	const expires = expiresSoon(stream, now);
-	const failed = stream.status === 'failed';
-	if (!stream.keep_forever && expires === null && !finished && !failed) return null;
+	const expires = trashed ? null : expiresSoon(stream, now);
+	const flags: [string, string][] = [];
+	if (stream.status === 'failed') flags.push(['danger', t.stream.failed]);
+	if (trashed && stream.expires_at) flags.push(['warning', t.trash.until(formatDateTime(stream.expires_at))]);
+	if (expires !== null)
+		flags.push(['warning', expires <= now ? t.stream.expired : t.stream.expires(formatDateTime(expires))]);
+	if (stream.keep_forever && !trashed) flags.push(['muted', t.stream.kept]);
+	if (finished) flags.push(['muted', t.library.finished]);
+	if (!flags.length) return null;
 	return (
-		<span className="archive-flags flex flex-wrap gap-1.5">
-			{failed ? (
-				<span className="x-badge" data-tone="danger">
-					<TriangleAlert aria-hidden />
-					{t.stream.failed}
+		<p className="tile-flags">
+			{flags.map(([tone, words]) => (
+				<span key={words} data-tone={tone}>
+					{words}
 				</span>
-			) : null}
-			{stream.keep_forever ? (
-				<span className="x-badge" data-tone="accent">
-					<BookmarkCheck aria-hidden />
-					{t.stream.kept}
-				</span>
-			) : null}
-			{expires !== null ? (
-				<span className="x-badge" data-tone="warning">
-					<ClockAlert aria-hidden />
-					{expires <= now ? t.stream.expired : t.stream.expires(formatDateTime(expires))}
-				</span>
-			) : null}
-			{finished ? (
-				<span className="x-badge" data-tone="success">
-					<CircleCheck aria-hidden />
-					{t.library.finished}
-				</span>
-			) : null}
-		</span>
+			))}
+		</p>
 	);
 }
 

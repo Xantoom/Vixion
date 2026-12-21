@@ -102,6 +102,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
+- The library and the streamer pages share the home page's layout: what to choose at the side, pictures in the rest.
+  Each recording has one menu for everything that can be done with it.
+- Recording a streamer is turned on and off on their page, without opening the settings.
 - The home page starts from the streamers: all of them at the side, recorded or not, with what each is doing. Beside
   them, what is being recorded right now, the recordings to finish and the latest ones, arranged to fill the page
   whatever there is to show. Live streamers wear a red ring and a Live badge. Categories show

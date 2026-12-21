@@ -223,6 +223,11 @@ export const fr: Messages = {
 		twitchDown: 'Twitch ne répond pas',
 	},
 	streamer: {
+		willRecord: 'Ses prochains streams seront enregistrés.',
+		wontRecord: 'Ses streams ne sont pas enregistrés.',
+		offTitle: (name) => `Ne plus enregistrer ${name} ?`,
+		offLead: 'L’enregistrement en cours s’arrête aussi. Ce qui est déjà enregistré est gardé.',
+		off: 'Arrêter et désactiver',
 		keepRow: 'Conserver les streams',
 		keepGeneral: (length) => `Par défaut (${length})`,
 		keepPresets: { 7: '1 semaine', 30: '1 mois', 90: '3 mois', 365: '1 an' },
@@ -247,7 +252,7 @@ export const fr: Messages = {
 				? '1 enregistrement dépasse cette limite et sera supprimé dans l’heure.'
 				: `${n} enregistrements dépassent cette limite et seront supprimés dans l’heure.`,
 		cut: 'Couper',
-		removeKeep: 'Pour les garder, coupez plutôt « Enregistrer ses streams ».',
+		removeKeep: 'Pour les garder, désactivez plutôt « Enregistrer ses streams ».',
 		settings: 'Paramètres',
 		settingsTitle: (name) => `Paramètres de ${name}`,
 		liveNow: 'Stream en cours',
@@ -268,6 +273,7 @@ export const fr: Messages = {
 		openTwitch: 'Ouvrir sur Twitch',
 	},
 	stream: {
+		actions: 'Actions sur ce stream',
 		expires: (date) => `Expire le ${date}`,
 		keep: 'Conserver le stream',
 		kept: 'Stream conservé',

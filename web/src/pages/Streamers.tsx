@@ -53,7 +53,7 @@ export function StreamersPage() {
 			) : (
 				<div className="x-stack" data-gap="10">
 					{error ? <LoadFailure error={error} retry={() => void refetch()} busy={isFetching} /> : null}
-					<div className="home">
+					<div className="railed">
 						<StreamerAside on={on} off={off} />
 						<HomeWall recorded={recorded} anyOn={on.length > 0} now={dataUpdatedAt} />
 					</div>

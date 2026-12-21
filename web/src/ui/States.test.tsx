@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { en } from '@/i18n/en';
 import { ApiError, type StreamSummary } from '@/lib/api';
-import { ArchiveBadges, CaptureBadge, RecordingBadge, WatchProgress } from './MediaStatus';
+import { captureState, RecordingBadge, RecordingFlags, WatchProgress } from './MediaStatus';
 import { LoadFailure, NoMatches } from './States';
 
 const languages = Object.getOwnPropertyDescriptor(navigator, 'languages');
@@ -37,11 +37,10 @@ test('empty filter results offer a reset instead of a retry', () => {
 });
 
 test('live status stays separate from stopped, disabled or pending capture', () => {
-	const badge = (monitored: boolean, stopped: boolean) =>
-		renderToStaticMarkup(<CaptureBadge streamer={{ monitored, stopped, recording: null }} />);
-	expect(badge(true, true)).toContain(en.streamers.stopped);
-	expect(badge(false, false)).toContain(en.streamers.disabled);
-	expect(badge(true, false)).toContain(en.streamers.paused);
+	const state = (monitored: boolean, stopped: boolean) => captureState({ monitored, stopped, recording: null });
+	expect(state(true, true)).toBe('stopped');
+	expect(state(false, false)).toBe('disabled');
+	expect(state(true, false)).toBe('paused');
 	for (const state of ['waiting', 'ad', 'recording'] as const) {
 		expect(renderToStaticMarkup(<RecordingBadge state={state} />)).toContain(en.streamers[state]);
 	}
@@ -51,7 +50,7 @@ test('only unprotected archives warn in the final 48 hours', () => {
 	const hour = 3600000;
 	const stream = { status: 'done', expires_at: 48 * hour, keep_forever: false } as const;
 	const flags = (overrides: Partial<StreamSummary>) =>
-		renderToStaticMarkup(<ArchiveBadges now={0} finished={false} stream={{ ...stream, ...overrides }} />);
+		renderToStaticMarkup(<RecordingFlags now={0} finished={false} stream={{ ...stream, ...overrides }} />);
 	expect(flags({})).toContain('Expires');
 	expect(flags({ expires_at: stream.expires_at + 1 })).toBe('');
 	expect(flags({ expires_at: null })).toBe('');

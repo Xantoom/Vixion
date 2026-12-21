@@ -220,6 +220,11 @@ export const en = {
 		twitchDown: 'Twitch isn’t answering',
 	},
 	streamer: {
+		willRecord: 'Upcoming broadcasts will be recorded.',
+		wontRecord: 'These broadcasts are not recorded.',
+		offTitle: (name: string) => `Stop recording ${name}?`,
+		offLead: 'The recording in progress stops too. What is already recorded is kept.',
+		off: 'Stop and turn off',
 		keepRow: 'Keep recordings',
 		keepGeneral: (length: string) => `Default (${length})`,
 		keepPresets: { 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' } as Record<number, string>,
@@ -265,6 +270,7 @@ export const en = {
 		openTwitch: 'Open on Twitch',
 	},
 	stream: {
+		actions: 'Actions on this recording',
 		expires: (date: string) => `Expires ${date}`,
 		keep: 'Keep this stream',
 		kept: 'Stream kept',

@@ -3,12 +3,12 @@ import { Link } from '@tanstack/react-router';
 import { ChevronRight, Eye, Film } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { useT } from '@/i18n';
-import { api, type LibraryItem, type LibraryPage, type Streamer } from '@/lib/api';
-import { formatClock, formatDuration, formatNumber, formatRelative, formatShort } from '@/lib/format';
+import { api, type LibraryPage, type Streamer } from '@/lib/api';
+import { formatNumber, formatRelative, formatShort } from '@/lib/format';
 import { type Block, homeLines, type Kind, rows } from '@/lib/homeLayout';
-import { resumeAt, watched } from '@/lib/progress';
 import { useMe } from '@/lib/session';
-import { CaptureMark, WatchProgress } from '@/ui/MediaStatus';
+import { CaptureMark } from '@/ui/MediaStatus';
+import { RecordingTile } from '@/ui/RecordingTile';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, LoadFailure } from '@/ui/States';
 import { StreamTile, TileMark } from '@/ui/StreamTile';
@@ -73,7 +73,7 @@ export function HomeWall({
 				))
 			: { resume, latest }[of].slice(from, from + count).map((item, at) => (
 					<li key={item.id} style={span(at)}>
-						<RecordingTile item={item} layout={layout} />
+						<RecordingTile item={item} channel={{ login: item.login, name: item.name }} layout={layout} />
 					</li>
 				));
 	};
@@ -144,6 +144,7 @@ function NowTile({ streamer, minute, layout }: { streamer: Streamer; minute: num
 	const { live } = streamer;
 	return (
 		<StreamTile
+			opens="channel"
 			layout={layout}
 			eager
 			channel={{ login: streamer.login, name: streamer.display_name }}
@@ -169,40 +170,6 @@ function NowTile({ streamer, minute, layout }: { streamer: Streamer; minute: num
 						</TileMark>
 					)}
 					<CaptureMark streamer={streamer} />
-				</>
-			}
-		/>
-	);
-}
-
-function RecordingTile({ item, layout }: { item: LibraryItem; layout: Layout }) {
-	const t = useT();
-	const seen = resumeAt(item);
-	return (
-		<StreamTile
-			layout={layout}
-			recording={item.id}
-			channel={{ login: item.login, name: item.name }}
-			title={item.title}
-			game={item.game}
-			gameArt={item.game_art_url}
-			note={
-				seen > 0
-					? t.library.left(formatDuration(item.duration_ms - seen * 1000))
-					: formatRelative(item.started_at)
-			}
-			src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
-			fallback={<Film size={24} />}
-			marks={
-				<>
-					<TileMark
-						end
-						tip={t.library.length(formatDuration(item.duration_ms))}
-						detail={seen > 0 ? t.library.seenUntil(formatClock(seen)) : undefined}
-					>
-						{formatClock(item.duration_ms / 1000)}
-					</TileMark>
-					<WatchProgress value={watched(item)} />
 				</>
 			}
 		/>

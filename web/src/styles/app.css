@@ -154,25 +154,7 @@
 	}
 }
 
-/* Confirm a saved choice without moving the button or its neighbours. */
-.media-actions button[aria-pressed] > svg {
-	transition: opacity var(--x-duration-fast) var(--x-ease-out);
-	opacity: 0.84;
-}
-.media-actions button[aria-pressed='true'] > svg {
-	opacity: 1;
-}
 @media (prefers-reduced-motion: no-preference) {
-	.media-actions button[aria-pressed] > svg {
-		transition-property: opacity, scale;
-		transform-origin: center;
-	}
-	.media-actions button[aria-pressed='true'] > svg {
-		scale: 1.12;
-	}
-	.media-actions button:active:not(:disabled) > svg {
-		scale: 0.9;
-	}
 	.media-press:active:not(:disabled) {
 		scale: 0.97;
 	}
@@ -284,8 +266,7 @@
 	.studio > aside > div,
 	.player-fade,
 	.timeline-thumb,
-	.volume-range,
-	.media-actions button[aria-pressed] > svg {
+	.volume-range {
 		transition-duration: 100ms;
 	}
 }
@@ -326,9 +307,6 @@
 	.playback-cue {
 		transition-duration: 100ms;
 	}
-}
-.media-actions button[aria-busy='true'] > svg {
-	opacity: 0;
 }
 
 /* The volume beside the speaker: a thin bar, filled up to the level. */
@@ -586,14 +564,71 @@ body:has(.studio) .x-toaster {
 		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
 		text-transform: uppercase;
 	}
-	/* The streamers at the side, their pictures in the rest; on a narrow screen the streamers slide along the top. */
-	.home {
+	/* Every page but the player: at the side, where one is and what can be chosen; the rest for the content. */
+	.railed {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
 		gap: var(--x-space-6);
 		@media (width >= 64rem) {
 			grid-template-columns: 15rem minmax(0, 1fr);
 			gap: var(--x-space-10);
+		}
+	}
+	.rail {
+		display: grid;
+		align-content: start;
+		gap: var(--x-space-4);
+		min-inline-size: 0;
+		@media (width >= 64rem) and (height >= 36rem) {
+			position: sticky;
+			inset-block-start: 5.5rem;
+			align-self: start;
+		}
+	}
+	.rail-links {
+		display: grid;
+		gap: var(--x-space-1);
+		/* The words line up with the title above. */
+		margin-inline: calc(-1 * var(--x-space-3));
+	}
+	.who {
+		gap: var(--x-space-6);
+	}
+	.who-name {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-4);
+		padding: 4px;
+		@media (width >= 64rem) {
+			flex-direction: column;
+			align-items: start;
+		}
+	}
+	.who-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--x-space-2);
+		@media (width >= 64rem) {
+			display: grid;
+		}
+	}
+	/* Pictures side by side, as many as fit. The few of a short page share its width. */
+	.wall {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+		gap: var(--x-space-6) var(--x-space-4);
+		& > li {
+			min-inline-size: 0;
+		}
+		@media (width >= 80rem) {
+			&[data-few='1'],
+			&[data-few='2'] {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+			&[data-few='3'] {
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+			}
 		}
 	}
 	.streamer-aside {
@@ -814,6 +849,46 @@ body:has(.studio) .x-toaster {
 		font-size: var(--x-text-sm);
 		line-height: 1.4;
 	}
+	@media (width < 40rem) {
+		.wall > li:not([data-on-air]) .tile {
+			display: grid;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			align-items: start;
+			gap: var(--x-space-3);
+		}
+	}
+	/* What is said under a tile only when it matters: colour for what is lost soon. */
+	.tile-flags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 var(--x-space-3);
+		color: var(--x-fg-muted);
+		& [data-tone='warning'] {
+			color: var(--x-warning);
+		}
+		& [data-tone='danger'] {
+			color: var(--x-danger);
+		}
+	}
+	.tile-menu {
+		position: relative;
+		z-index: 2;
+		flex: none;
+		/* The dots line up with the title and the picture's edge. */
+		margin: calc(-1 * var(--x-space-2)) calc(-1 * var(--x-space-2)) 0 0;
+	}
+	/* Choosing several: the whole tile is the box to tick. */
+	.tile-choice {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		cursor: pointer;
+		padding: var(--x-space-2);
+	}
+	.tile[data-chosen] .tile-picture {
+		outline: 3px solid var(--x-accent);
+		outline-offset: 2px;
+	}
 	.tile-text {
 		display: grid;
 		flex: 1;
@@ -1028,14 +1103,6 @@ header .x-badge {
 }
 
 /* Add a column only when every recording still has room for its title and actions. */
-.library-results {
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 37rem), 1fr));
-	& > li {
-		min-inline-size: 0;
-		border-block-end: 1px solid var(--x-line);
-	}
-}
-
 /* What is chosen, and what to do with it, stays in reach at every size while scrolling the list. */
 .selection-bar {
 	position: sticky;

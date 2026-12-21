@@ -1,24 +1,29 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { Film, Heart, History, Clock, Bookmark, Play, ClockAlert, ListChecks, Trash2 } from 'lucide-react';
+import { Film, Heart, History, Clock, Bookmark, Play, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
+import { SearchField, Button, IconButton } from 'xantoom-design/react';
 import { useT } from '@/i18n';
-import { api, type LibraryItem, type LibraryPage as LibraryList, type StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDate, formatDateTime } from '@/lib/format';
-import { resumeAt, watched } from '@/lib/progress';
+import { api, type LibraryPage as LibraryList, type StreamSummary } from '@/lib/api';
 import { useCan, useMe } from '@/lib/session';
-import { LibraryActions } from '@/ui/LibraryActions';
 import { ActiveFilters, type Filters, LibraryFilters, parseFilters } from '@/ui/LibraryFilters';
-import { ArchiveBadges, WatchProgress } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
+import { RecordingTile } from '@/ui/RecordingTile';
 import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
-import { TrashActions } from '@/ui/TrashActions';
 
 const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history', 'trash'] as const;
 type View = (typeof views)[number];
+const icons = {
+	all: Film,
+	resume: Play,
+	favorites: Heart,
+	later: Clock,
+	moments: Bookmark,
+	history: History,
+	trash: Trash2,
+};
 
 type Search = { view?: View } & Filters;
 
@@ -26,128 +31,6 @@ type Search = { view?: View } & Filters;
 export function librarySearch(search: Record<string, unknown>): Search {
 	const view = views.find((item) => item === search.view);
 	return { ...(view && view !== 'all' ? { view } : {}), ...parseFilters(search) };
-}
-
-/** Choosing several recordings: whether this one is, and changing that. */
-interface Choice {
-	chosen: boolean;
-	toggle: () => void;
-}
-
-function Row({
-	item,
-	now,
-	moments = false,
-	trashed = false,
-	choice,
-	onGame,
-}: {
-	now: number;
-	item: LibraryItem;
-	moments?: boolean;
-	trashed?: boolean;
-	choice?: Choice | null;
-	onGame?: (game: string) => void;
-}) {
-	const t = useT();
-	const progress = watched(item);
-	const resume = resumeAt(item);
-	const title = item.title || t.stream.untitled;
-	// The title holds the only link (or the checkbox), stretched over the row: the category can be pressed beside it.
-	const stretched = 'after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none';
-	return (
-		<li className={`flex items-center gap-x-4 gap-y-2 ${choice ? '' : 'max-sm:flex-wrap'} @container py-4`}>
-			{choice ? (
-				<input
-					type="checkbox"
-					className="flex-none"
-					id={`choose-${item.id}`}
-					aria-label={t.selection.item(title)}
-					checked={choice.chosen}
-					onChange={choice.toggle}
-				/>
-			) : null}
-			<div
-				className={`group relative flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-accent max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2`}
-			>
-				<div
-					className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted w-28 sm:w-36 @min-[41rem]:w-44`}
-				>
-					{item.has_thumbnail ? (
-						<img
-							className="absolute size-full object-cover"
-							src={`/api/streams/${item.id}/thumbnail`}
-							loading="lazy"
-							alt=""
-						/>
-					) : (
-						<Film size={20} />
-					)}
-					<WatchProgress value={progress} />
-				</div>
-				<div className={`min-w-0 flex-1 flex flex-col gap-1 max-[28rem]:contents`}>
-					<p className="col-span-full row-start-1 recording-title line-clamp-2">
-						{choice ? (
-							<label htmlFor={`choose-${item.id}`} className={`cursor-pointer ${stretched}`}>
-								{title}
-							</label>
-						) : trashed ? (
-							title
-						) : (
-							<Link
-								to="/$login/$id"
-								params={{ login: item.login, id: String(item.id) }}
-								data-tip={title}
-								data-tip-sub={item.name + ' · ' + formatClock(item.duration_ms / 1000)}
-								hash={moments ? 'moments' : ''}
-								className={`group-hover:text-accent ${stretched}`}
-							>
-								{title}
-							</Link>
-						)}
-					</p>
-					<div className="min-w-0 flex gap-x-3 gap-y-1 flex-wrap items-baseline text-sm text-fg-muted">
-						<span className="truncate">{item.name}</span>
-						<span className="x-tabular whitespace-nowrap">
-							{resume > 0 ? `${formatClock(resume)} / ` : ''}
-							{formatClock(item.duration_ms / 1000)}
-						</span>
-						<span>{formatDate(item.started_at, false)}</span>
-						<span className="x-tabular whitespace-nowrap">{formatBytes(item.size_bytes)}</span>
-						{item.game && onGame && !choice ? (
-							<button
-								type="button"
-								className="relative z-1 min-w-0 truncate rounded-xs hover:text-accent hover:underline"
-								data-tip={t.filters.game(item.game)}
-								onClick={() => {
-									onGame(item.game ?? '');
-								}}
-							>
-								{item.game}
-							</button>
-						) : (
-							<span className="truncate">{item.game}</span>
-						)}
-					</div>
-					<div className="col-span-full empty:hidden">
-						{trashed ? (
-							<span className="x-badge" data-tone="warning">
-								<ClockAlert aria-hidden />
-								{t.trash.until(formatDateTime(item.expires_at ?? now))}
-							</span>
-						) : (
-							<ArchiveBadges now={now} stream={item} finished={progress === 1} />
-						)}
-					</div>
-				</div>
-			</div>
-			{choice ? null : (
-				<div className="ms-auto">
-					{trashed ? <TrashActions stream={item} /> : <LibraryActions stream={item} showWatched />}
-				</div>
-			)}
-		</li>
-	);
 }
 
 export function LibraryPage() {
@@ -205,141 +88,162 @@ export function LibraryPage() {
 		trash: { icon: Trash2, title: t.trash.empty, hint: t.trash.hint },
 	}[view];
 	return (
-		<div className="mx-auto max-w-[120rem] px-4 pt-6 pb-16 sm:px-6 sm:pt-10 x-stack" data-gap="6">
-			<h1 className="page-title">{t.library.title}</h1>
-			{chosen ? (
-				<SelectionBar
-					chosen={chosen}
-					shown={items}
-					trashed={view === 'trash'}
-					choose={setChosen}
-					close={() => {
-						setChosen(null);
-					}}
-				/>
-			) : null}
-			<div className={chosen ? 'hidden' : 'library-toolbar x-cluster'}>
-				<Options
-					className="max-xl:hidden"
-					name="library-view"
-					legend={t.library.title}
-					value={view}
-					options={options}
-					onChange={setView}
-				/>
-				<select
-					aria-label={t.library.title}
-					className="x-select w-auto max-w-full xl:hidden"
-					value={view}
-					onChange={(event) => {
-						setView(event.target.value as View);
-					}}
-				>
-					{options.map(({ value, label }) => (
-						<option key={value} value={value}>
-							{label}
-						</option>
-					))}
-				</select>
-				<SearchField
-					clearLabel={t.common.clearSearch}
-					maxLength={128}
-					className="flex-[1_1_14rem] min-w-0 xl:max-w-md xl:ms-auto"
-					placeholder={t.library.search}
-					label={t.library.search}
-					value={search}
-					onChange={setSearch}
-				/>
-				<LibraryFilters value={filters} trashed={view === 'trash'} change={change} />
-				{(canKeep || canDelete) && items.length > 0 ? (
-					<IconButton
-						label={t.selection.start}
-						variant={undefined}
-						onClick={() => {
-							setChosen([]);
+		<div className="railed mx-auto max-w-[120rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
+			<div className="rail max-lg:contents">
+				<h1 className="wall-title max-lg:sr-only">{t.library.title}</h1>
+				<nav aria-label={t.library.title} className="max-lg:hidden">
+					<ul className="rail-links">
+						{options.map(({ value, label }) => {
+							const Icon = icons[value];
+							return (
+								<li key={value}>
+									<Link
+										to="/-/library"
+										search={librarySearch({ ...filters, view: value })}
+										replace
+										className="x-navlink"
+										aria-current={value === view ? 'page' : undefined}
+										onClick={() => {
+											setChosen(null);
+										}}
+									>
+										<Icon size={18} />
+										{label}
+									</Link>
+								</li>
+							);
+						})}
+					</ul>
+				</nav>
+			</div>
+			<div className="x-stack min-w-0" data-gap="6">
+				{chosen ? (
+					<SelectionBar
+						chosen={chosen}
+						shown={items}
+						trashed={view === 'trash'}
+						choose={setChosen}
+						close={() => {
+							setChosen(null);
+						}}
+					/>
+				) : null}
+				<div className={chosen ? 'hidden' : 'library-toolbar x-cluster'}>
+					<select
+						aria-label={t.library.title}
+						className="x-select w-auto max-w-full max-sm:flex-1 lg:hidden"
+						value={view}
+						onChange={(event) => {
+							setView(event.target.value as View);
 						}}
 					>
-						<ListChecks />
-					</IconButton>
-				) : null}
-			</div>
-			<ActiveFilters value={filters} change={change} />
-			<p role="status" className="x-visually-hidden">
-				{items.length > 0 && !list.isFetching && !list.error && q === search.trim()
-					? t.library.shown(items.length)
-					: ''}
-			</p>
-			{list.isPending ? (
-				<PageLoading layout="rows" label={t.states.library} />
-			) : items.length ? (
-				<ul className="library-results grid gap-x-10">
-					{items.map((item) => (
-						<Row
-							key={item.id}
-							item={item}
-							now={list.dataUpdatedAt}
-							moments={view === 'moments'}
-							trashed={view === 'trash'}
-							onGame={(game) => {
-								change({ game });
-							}}
-							choice={
-								chosen && {
-									chosen: chosen.some(({ id }) => id === item.id),
-									toggle: () => {
-										setChosen(
-											chosen.some(({ id }) => id === item.id)
-												? chosen.filter(({ id }) => id !== item.id)
-												: [...chosen, item],
-										);
-									},
-								}
-							}
-						/>
-					))}
-				</ul>
-			) : list.error ? null : q || filters.game || filters.days || filters.expiring ? (
-				<NoMatches
-					title={t.channel.noMatches}
-					reset={() => {
-						setSearch('');
-						setQ('');
-						change({ game: undefined, days: undefined, expiring: undefined });
-					}}
-				/>
-			) : (
-				<EmptyState {...empty}>
-					{view === 'all' ? (
-						<Link className="x-button" to="/">
-							{t.nav.streamers}
-						</Link>
-					) : (
-						<Button
+						{options.map(({ value, label }) => (
+							<option key={value} value={value}>
+								{label}
+							</option>
+						))}
+					</select>
+					<SearchField
+						clearLabel={t.common.clearSearch}
+						maxLength={128}
+						className="flex-[1_1_14rem] min-w-0 max-sm:order-last max-sm:basis-full lg:max-w-md lg:me-auto"
+						placeholder={t.library.search}
+						label={t.library.search}
+						value={search}
+						onChange={setSearch}
+					/>
+					<LibraryFilters value={filters} trashed={view === 'trash'} change={change} />
+					{(canKeep || canDelete) && items.length > 0 ? (
+						<IconButton
+							label={t.selection.start}
+							variant={undefined}
 							onClick={() => {
-								setView('all');
+								setChosen([]);
 							}}
 						>
-							{t.library.all}
-						</Button>
-					)}
-				</EmptyState>
-			)}
-			{list.error ? (
-				<LoadFailure
-					error={list.error}
-					busy={list.isFetching}
-					retry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())}
-				/>
-			) : list.hasNextPage ? (
-				<Button
-					className="self-center"
-					busy={list.isFetchingNextPage}
-					disabled={list.isFetching}
-					onClick={() => void list.fetchNextPage()}
-				>
-					{t.library.more}
-				</Button>
-			) : null}
+							<ListChecks />
+						</IconButton>
+					) : null}
+				</div>
+				<ActiveFilters value={filters} change={change} />
+				<p role="status" className="x-visually-hidden">
+					{items.length > 0 && !list.isFetching && !list.error && q === search.trim()
+						? t.library.shown(items.length)
+						: ''}
+				</p>
+				{list.isPending ? (
+					<PageLoading layout="channels" label={t.states.library} />
+				) : items.length ? (
+					<ul className="wall">
+						{items.map((item) => (
+							<li key={item.id}>
+								<RecordingTile
+									item={item}
+									channel={{ login: item.login, name: item.name }}
+									now={list.dataUpdatedAt}
+									menu
+									moments={view === 'moments'}
+									trashed={view === 'trash'}
+									size={filters.sort === 'largest'}
+									choice={
+										chosen && {
+											chosen: chosen.some(({ id }) => id === item.id),
+											toggle: () => {
+												setChosen(
+													chosen.some(({ id }) => id === item.id)
+														? chosen.filter(({ id }) => id !== item.id)
+														: [...chosen, item],
+												);
+											},
+										}
+									}
+								/>
+							</li>
+						))}
+					</ul>
+				) : list.error ? null : q || filters.game || filters.days || filters.expiring ? (
+					<NoMatches
+						title={t.channel.noMatches}
+						reset={() => {
+							setSearch('');
+							setQ('');
+							change({ game: undefined, days: undefined, expiring: undefined });
+						}}
+					/>
+				) : (
+					<EmptyState {...empty}>
+						{view === 'all' ? (
+							<Link className="x-button" to="/">
+								{t.nav.streamers}
+							</Link>
+						) : (
+							<Button
+								onClick={() => {
+									setView('all');
+								}}
+							>
+								{t.library.all}
+							</Button>
+						)}
+					</EmptyState>
+				)}
+				{list.error ? (
+					<LoadFailure
+						error={list.error}
+						busy={list.isFetching}
+						retry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())}
+					/>
+				) : list.hasNextPage ? (
+					<Button
+						className="self-center"
+						busy={list.isFetchingNextPage}
+						disabled={list.isFetching}
+						onClick={() => void list.fetchNextPage()}
+					>
+						{t.library.more}
+					</Button>
+				) : null}
+			</div>
 		</div>
 	);
 }
