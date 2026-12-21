@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
-import { formatDateTime } from '@/lib/format';
+import { formatBytes, formatClock, formatDateTime, formatQuality } from '@/lib/format';
+import { TileMark } from './Tile';
 
 export function LiveBadge() {
 	const t = useT();
@@ -35,10 +36,42 @@ const capture = {
 	paused: [VideoOff, undefined],
 } as const;
 
-export function CaptureBadge({ streamer }: { streamer: Pick<Streamer, 'recording' | 'stopped' | 'monitored'> }) {
-	const state =
-		streamer.recording?.state ?? (streamer.stopped ? 'stopped' : streamer.monitored ? 'paused' : 'disabled');
-	return <RecordingBadge state={state} />;
+export function CaptureBadge({ streamer }: { streamer: Captured }) {
+	return <RecordingBadge state={captureState(streamer)} />;
+}
+
+type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
+const captureState = ({ recording, stopped, monitored }: Captured) =>
+	recording?.state ?? (stopped ? 'stopped' : monitored ? 'paused' : 'disabled');
+
+/** On a live picture: how long it has been recorded, or a crossed-out camera when it isn't. */
+export function CaptureMark({ streamer }: { streamer: Captured }) {
+	const t = useT();
+	const state = captureState(streamer);
+	const { recording } = streamer;
+	const Icon = recording ? capture[state][0] : VideoOff;
+	const running = state === 'recording' && recording;
+	return (
+		<TileMark end>
+			<Icon aria-hidden data-tone={running ? 'success' : undefined} />
+			<span className="sr-only">{t.streamers[state]} </span>
+			{running ? formatClock(recording.duration_ms / 1000) : null}
+		</TileMark>
+	);
+}
+
+/** The same in words, for the picture's tooltip: « Enregistrement · 1080p60 H264 · 1,3 Go ». */
+export function useCaptureSummary() {
+	const t = useT();
+	return (streamer: Captured) => {
+		const { recording } = streamer;
+		const state = captureState(streamer);
+		const details =
+			recording && state === 'recording'
+				? [formatQuality(recording.height, recording.fps, recording.codec), formatBytes(recording.bytes)]
+				: [];
+		return [t.streamers[state], ...details].filter(Boolean).join(' · ');
+	};
 }
 
 export function RecordingBadge({ state }: { state: keyof typeof capture }) {

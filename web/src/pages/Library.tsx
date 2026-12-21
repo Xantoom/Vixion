@@ -26,6 +26,7 @@ import { usePageTitle } from '@/ui/pageNavigation';
 import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
+import { Tile, TileMark } from '@/ui/Tile';
 import { TrashActions } from '@/ui/TrashActions';
 
 type Item = StreamSummary & { login: string; name: string };
@@ -53,7 +54,6 @@ interface Choice {
 function Row({
 	item,
 	now,
-	compact = false,
 	moments = false,
 	trashed = false,
 	choice,
@@ -61,7 +61,6 @@ function Row({
 }: {
 	now: number;
 	item: Item;
-	compact?: boolean;
 	moments?: boolean;
 	trashed?: boolean;
 	choice?: Choice | null;
@@ -74,9 +73,7 @@ function Row({
 	// The title holds the only link (or the checkbox), stretched over the row: the category can be pressed beside it.
 	const stretched = 'after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none';
 	return (
-		<li
-			className={`flex items-center gap-x-4 gap-y-2 ${choice ? '' : 'max-sm:flex-wrap'} ${compact ? 'py-3' : '@container py-4'}`}
-		>
+		<li className={`flex items-center gap-x-4 gap-y-2 ${choice ? '' : 'max-sm:flex-wrap'} @container py-4`}>
 			{choice ? (
 				<input
 					type="checkbox"
@@ -88,10 +85,10 @@ function Row({
 				/>
 			) : null}
 			<div
-				className={`group relative flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-accent ${compact ? '' : 'max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2'}`}
+				className={`group relative flex flex-1 items-center gap-3 sm:gap-4 min-w-0 rounded-sm has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-accent max-sm:basis-full max-[28rem]:grid max-[28rem]:grid-cols-[auto_minmax(0,1fr)] max-[28rem]:gap-y-2`}
 			>
 				<div
-					className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted ${compact ? 'w-28' : 'w-28 sm:w-36 @min-[41rem]:w-44'}`}
+					className={`relative grid aspect-video flex-none place-items-center overflow-hidden rounded-sm bg-raised-2 text-fg-muted w-28 sm:w-36 @min-[41rem]:w-44`}
 				>
 					{item.has_thumbnail ? (
 						<img
@@ -105,7 +102,7 @@ function Row({
 					)}
 					<WatchProgress value={progress} />
 				</div>
-				<div className={`min-w-0 flex-1 flex flex-col gap-1 ${compact ? '' : 'max-[28rem]:contents'}`}>
+				<div className={`min-w-0 flex-1 flex flex-col gap-1 max-[28rem]:contents`}>
 					<p className="col-span-full row-start-1 recording-title line-clamp-2">
 						{choice ? (
 							<label htmlFor={`choose-${item.id}`} className={`cursor-pointer ${stretched}`}>
@@ -132,42 +129,36 @@ function Row({
 							{resume > 0 ? `${formatClock(resume)} / ` : ''}
 							{formatClock(item.duration_ms / 1000)}
 						</span>
-						{compact ? null : (
-							<>
-								<span>{formatDate(item.started_at, false)}</span>
-								<span className="x-tabular whitespace-nowrap">{formatBytes(item.size_bytes)}</span>
-								{item.game && onGame && !choice ? (
-									<button
-										type="button"
-										className="relative z-1 min-w-0 truncate rounded-xs hover:text-accent hover:underline"
-										data-tip={t.filters.game(item.game)}
-										onClick={() => {
-											onGame(item.game ?? '');
-										}}
-									>
-										{item.game}
-									</button>
-								) : (
-									<span className="truncate">{item.game}</span>
-								)}
-							</>
+						<span>{formatDate(item.started_at, false)}</span>
+						<span className="x-tabular whitespace-nowrap">{formatBytes(item.size_bytes)}</span>
+						{item.game && onGame && !choice ? (
+							<button
+								type="button"
+								className="relative z-1 min-w-0 truncate rounded-xs hover:text-accent hover:underline"
+								data-tip={t.filters.game(item.game)}
+								onClick={() => {
+									onGame(item.game ?? '');
+								}}
+							>
+								{item.game}
+							</button>
+						) : (
+							<span className="truncate">{item.game}</span>
 						)}
 					</div>
-					{compact ? null : (
-						<div className="col-span-full empty:hidden">
-							{trashed ? (
-								<span className="x-badge" data-tone="warning">
-									<ClockAlert aria-hidden />
-									{t.trash.until(formatDateTime(item.expires_at ?? now))}
-								</span>
-							) : (
-								<ArchiveBadges now={now} stream={item} finished={progress === 1} />
-							)}
-						</div>
-					)}
+					<div className="col-span-full empty:hidden">
+						{trashed ? (
+							<span className="x-badge" data-tone="warning">
+								<ClockAlert aria-hidden />
+								{t.trash.until(formatDateTime(item.expires_at ?? now))}
+							</span>
+						) : (
+							<ArchiveBadges now={now} stream={item} finished={progress === 1} />
+						)}
+					</div>
 				</div>
 			</div>
-			{compact || choice ? null : (
+			{choice ? null : (
 				<div className="ms-auto">
 					{trashed ? <TrashActions stream={item} /> : <LibraryActions stream={item} showWatched />}
 				</div>
@@ -179,27 +170,54 @@ function Row({
 export function ContinueWatching() {
 	const t = useT();
 	const me = useMe();
-	const { data, dataUpdatedAt } = useQuery({
+	const { data } = useQuery({
 		queryKey: ['library', me.id, 'home'],
-		queryFn: async () => api.get<Page>('/library?view=resume&limit=3'),
+		queryFn: async () => api.get<Page>('/library?view=resume&limit=6'),
 		staleTime: 0,
 	});
 	if (!data?.items.length) return null;
 	return (
 		<section>
-			<h2 className="section-title mb-1">
+			<h2 className="wall-title mb-3">
 				<Link
 					to="/-/library"
 					search={{ view: 'resume' }}
-					className="inline-flex items-center gap-1 min-h-11 rounded-sm text-fg hover:text-accent"
+					className="inline-flex items-center gap-1 rounded-sm hover:text-accent"
 				>
 					{t.library.resume}
 					<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
 				</Link>
 			</h2>
-			<ul className="grid gap-x-6 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))]">
+			<ul className="wall">
 				{data.items.map((item) => (
-					<Row key={item.id} item={item} now={dataUpdatedAt} compact />
+					<li key={item.id}>
+						<Tile
+							src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
+							fallback={<Film size={24} />}
+							marks={
+								<>
+									<TileMark end>{formatClock(item.duration_ms / 1000)}</TileMark>
+									<WatchProgress value={watched(item)} />
+								</>
+							}
+						>
+							<div className="tile-words">
+								<div className="min-w-0">
+									<h3 className="tile-name">
+										<Link
+											className="tile-link"
+											to="/$login/$id"
+											params={{ login: item.login, id: String(item.id) }}
+											data-tip={item.title || t.stream.untitled}
+										>
+											{item.title || t.stream.untitled}
+										</Link>
+									</h3>
+									<p className="tile-note">{item.name}</p>
+								</div>
+							</div>
+						</Tile>
+					</li>
 				))}
 			</ul>
 		</section>

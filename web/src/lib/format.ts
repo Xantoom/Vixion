@@ -130,3 +130,8 @@ export function formatQuality(height: number | null, fps: number | null, codec: 
 	if (codec) parts.push(codec.toUpperCase().replace('H265', 'HEVC'));
 	return parts.join(' ');
 }
+
+/** A number where only its size matters: « 29 k », « 1,2 M ». */
+export function formatShort(value: number): string {
+	return numberFormat({ notation: 'compact' }).format(value);
+}

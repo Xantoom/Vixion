@@ -22,19 +22,22 @@ export function PageLoading({
 }) {
 	const t = useT();
 	const connected = useSyncExternalStore(subscribe, online);
-	const rows = layout === 'rows' || layout === 'channels';
 	return (
 		<div className={`x-loading ${layout === 'screen' ? 'min-h-[80dvh]' : ''}`} role="status">
 			<div className="flex flex-col items-center gap-3 text-sm text-fg-muted w-full">
 				{connected ? (
 					<>
-						{rows ? (
+						{layout === 'channels' ? (
+							<div aria-hidden className="wall w-full">
+								{[0, 1, 2, 3].map((n) => (
+									<span key={n} className="x-skeleton aspect-video w-full rounded-md" />
+								))}
+							</div>
+						) : layout === 'rows' ? (
 							<div aria-hidden className="flex flex-col w-full">
 								{[0, 1, 2].map((n) => (
 									<div key={n} className="flex gap-4 items-center border-b border-line py-4">
-										<span
-											className={`x-skeleton shrink-0 ${layout === 'channels' ? 'size-11 rounded-full' : 'aspect-video w-28 sm:w-44'}`}
-										/>
+										<span className="x-skeleton shrink-0 aspect-video w-28 sm:w-44" />
 										<div className="flex flex-1 flex-col gap-2">
 											<span className={`x-skeleton ${n === 1 ? 'w-2/3' : 'w-1/2'}`} />
 											<span className="x-skeleton w-1/3 text-xs" />

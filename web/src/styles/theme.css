@@ -33,6 +33,9 @@
 	--on-dark-accent: #ffb08f;
 	--on-dark-ok: #63dda3;
 	--on-dark-danger: #ff6b57;
+	--on-dark-live: #ff4d57;
+	/* Behind the few words written on a picture. */
+	--picture-mark: rgb(0 0 0 / 0.78);
 }
 
 /* Keep both explicit preferences available to the contrast checker.

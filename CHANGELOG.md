@@ -102,6 +102,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
+- The home page is a wall of pictures: what each live channel shows right now, with its viewers and how long it has been
+  recorded on the picture, then the recordings to resume, then the faces of the channels that are offline.
+
 - The built-in HTTPS port accepts post-quantum key exchange (X25519MLKEM768), and TLS now relies on AWS-LC instead of
   ring.
 
@@ -121,7 +124,6 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Light and dark themes distinguish panels, fields and status labels more clearly. Charts use a
   contrasting accent for selected values, and system contrast preferences strengthen focus and text.
 
-- The home page groups live channels first, with recording status, game and viewer count, then lists offline channels in compact rows.
 - The interface follows the Xantoom design system 0.30.0: the main button wears the logo's yellow-to-pink gradient,
   switches and playback progress its pink, and the Catppuccin grounds are those of the other Xantoom apps.
 - Text follows the browser's zoom alone: large screens no longer scale it up on their own.
