@@ -60,7 +60,7 @@ import { boxArt } from '@/lib/twitch';
 import { Avatar } from '@/ui/Avatar';
 import { FormDialog } from '@/ui/FormDialog';
 import { LibraryActions } from '@/ui/LibraryActions';
-import { ArchiveBadges, CaptureBadge, RecordingBadge, LiveBadge, WatchProgress } from '@/ui/MediaStatus';
+import { ArchiveBadges, CaptureBadge, RecordingBadge, WatchProgress } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
@@ -313,7 +313,13 @@ function Hero({ data, name }: { data: Page; name: string }) {
 			<div className="mx-auto flex max-w-[120rem] flex-col gap-4 px-4 pt-6 sm:px-6">
 				<div className="flex flex-wrap items-start justify-between gap-4 sm:flex-nowrap sm:gap-6">
 					<div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-6">
-						<Avatar src={avatar} name={name} size={112} live={live} className="max-sm:!size-12" />
+						<Avatar
+							src={avatar}
+							name={name}
+							size={112}
+							live={live}
+							className="max-sm:[--on-air-size:4rem]"
+						/>
 						<div className="flex min-w-0 flex-col gap-2">
 							<h1 className="x-display max-sm:text-xl flex flex-wrap items-center gap-x-3 gap-y-2">
 								<a
@@ -330,7 +336,6 @@ function Hero({ data, name }: { data: Page; name: string }) {
 										<BadgeCheck size={28} className="text-accent" aria-label={t.channel.partner} />
 									</span>
 								) : null}
-								{live ? <LiveBadge /> : null}
 							</h1>
 							<div className="text-sm text-fg-muted flex flex-wrap items-center gap-x-4 gap-y-2">
 								{profile ? (

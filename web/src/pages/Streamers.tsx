@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Search, Tv } from 'lucide-react';
+import { Eye, Search, Tv } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { Button } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import type { Streamer } from '@/lib/api';
-import { compareNames, formatNumber, formatRelative, formatShort } from '@/lib/format';
+import { compareNames, formatBytes, formatNumber, formatQuality, formatRelative, formatShort } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
+import { shortTitle } from '@/lib/streamTitle';
 import { Avatar } from '@/ui/Avatar';
-import { CaptureMark } from '@/ui/MediaStatus';
+import { CaptureMark, captureState } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, LoadFailure } from '@/ui/States';
@@ -22,12 +23,11 @@ export function StreamersPage() {
 	usePageTitle(t.nav.streamers);
 	const canManage = useCan('streamers.manage');
 	const { data, dataUpdatedAt, isPending, error, refetch, isFetching } = useQuery(streamersQuery);
-	const [live, offline] = useMemo(() => {
-		const sorted = (data ?? []).toSorted((a, b) => compareNames(a.display_name, b.display_name));
-		return [
-			sorted.filter((s) => s.live || s.recording).toSorted((a, b) => weight(b) - weight(a)),
-			sorted.filter((s) => !s.live && !s.recording),
-		] as const;
+	const [channels, recorded] = useMemo(() => {
+		const sorted = (data ?? [])
+			.toSorted((a, b) => compareNames(a.display_name, b.display_name))
+			.toSorted((a, b) => audience(b) - audience(a));
+		return [sorted, sorted.filter((streamer) => streamer.recording)] as const;
 	}, [data]);
 
 	return (
@@ -53,17 +53,28 @@ export function StreamersPage() {
 			) : (
 				<div className="x-stack" data-gap="10">
 					{error ? <LoadFailure error={error} retry={() => void refetch()} busy={isFetching} /> : null}
-					{live.length > 0 ? (
+					<ul className="faces" aria-label={t.streamers.title}>
+						{channels.map((streamer) => (
+							<li key={streamer.id}>
+								<Face streamer={streamer} />
+							</li>
+						))}
+					</ul>
+					{recorded.length > 0 ? (
 						<section className="x-stack">
-							<h2 className="wall-title">{t.streamers.live}</h2>
-							<ul className="wall" data-lead={live.length > 2 ? '' : undefined}>
-								{live.map((streamer, index) => (
+							<h2 className="wall-title">{t.streamers.now}</h2>
+							<ul
+								className="wall"
+								data-lead={recorded.length > 3 ? '' : undefined}
+								data-few={recorded.length > 3 ? undefined : recorded.length}
+							>
+								{recorded.map((streamer, index) => (
 									<li key={streamer.id}>
-										<LiveTile
+										<RecordedNow
 											streamer={streamer}
 											minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
-											lead={index === 0 && live.length > 2}
-											eager={index < 6}
+											lead={index === 0 || recorded.length <= 3}
+											alone={recorded.length === 1}
 										/>
 									</li>
 								))}
@@ -71,18 +82,6 @@ export function StreamersPage() {
 						</section>
 					) : null}
 					<HomeRecordings />
-					{offline.length > 0 ? (
-						<section className="x-stack">
-							<h2 className="wall-title">{t.streamers.offline}</h2>
-							<ul className="faces">
-								{offline.map((streamer) => (
-									<li key={streamer.id}>
-										<OfflineFace streamer={streamer} />
-									</li>
-								))}
-							</ul>
-						</section>
-					) : null}
 				</div>
 			)}
 		</div>
@@ -90,34 +89,40 @@ export function StreamersPage() {
 }
 
 /**
- * What comes first: channels being recorded, then the most watched. Audiences count by steps, so that two close
- * channels don't swap places at every refresh.
+ * Who comes first: channels on air, the most watched before. Audiences count by steps, so that two close channels
+ * don't swap places at every refresh.
  */
-const weight = ({ recording, live }: Streamer) =>
-	(recording ? 100 : 0) + Math.round(Math.log2((live?.viewers ?? 0) + 1));
+const audience = ({ live }: Streamer) => (live ? 1 + Math.round(Math.log2((live.viewers ?? 0) + 1)) : 0);
 
 /** Twitch draws a new picture of a broadcast every five minutes. */
 const PICTURE_LASTS = 5 * 60_000;
 
-const LiveTile = memo(function LiveTile({
+/** A broadcast being recorded: what it shows right now. It opens the channel: it plays once it is over. */
+const RecordedNow = memo(function RecordedNow({
 	streamer,
 	minute,
 	lead,
-	eager,
+	alone,
 }: {
 	streamer: Streamer;
 	/** Changes when Twitch has a newer picture. */
 	minute: number;
 	lead: boolean;
-	eager: boolean;
+	/** The only one: there is room beside it for more about the recording. */
+	alone: boolean;
 }) {
 	const t = useT();
-	const { live } = streamer;
+	const { live, recording } = streamer;
 	return (
 		<StreamTile
 			lead={lead}
-			eager={eager}
-			channel={{ login: streamer.login, name: streamer.display_name, avatar: streamer.avatar_url }}
+			eager
+			channel={{
+				login: streamer.login,
+				name: streamer.display_name,
+				avatar: streamer.avatar_url,
+				live: live !== null,
+			}}
 			title={live?.title ?? ''}
 			game={live?.game ?? null}
 			gameArt={live?.game_art_url ?? null}
@@ -129,51 +134,71 @@ const LiveTile = memo(function LiveTile({
 			fallback={<Avatar src={streamer.avatar_url} name={streamer.display_name} size={72} />}
 			marks={
 				<>
-					{live ? (
+					{live?.viewers == null ? null : (
 						<TileMark
-							tip={t.streamers.liveSince(formatRelative(live.since))}
-							detail={live.viewers == null ? undefined : t.channel.viewers(formatNumber(live.viewers))}
+							tip={t.channel.viewers(formatNumber(live.viewers))}
+							detail={t.streamers.liveSince(formatRelative(live.since))}
 						>
-							<span className="tile-live" aria-hidden />
-							<span className="sr-only">{t.streamers.live} </span>
-							{live.viewers != null ? (
-								<>
-									<span aria-hidden>{formatShort(live.viewers)}</span>
-									<span className="sr-only">{t.channel.viewers(formatNumber(live.viewers))}</span>
-								</>
-							) : null}
+							<Eye aria-hidden />
+							<span aria-hidden>{formatShort(live.viewers)}</span>
+							<span className="sr-only">{t.channel.viewers(formatNumber(live.viewers))}</span>
 						</TileMark>
-					) : null}
+					)}
 					<CaptureMark streamer={streamer} />
 				</>
 			}
-		/>
+		>
+			{alone && recording && recording.bytes > 0 ? (
+				<dl className="tile-facts">
+					<div>
+						<dt>{t.streamers.quality}</dt>
+						<dd>{formatQuality(recording.height, recording.fps, recording.codec)}</dd>
+					</div>
+					<div>
+						<dt>{t.streamers.size}</dt>
+						<dd>{formatBytes(recording.bytes)}</dd>
+					</div>
+					<div>
+						<dt>{t.streamers.messages}</dt>
+						<dd>{formatNumber(recording.chat_messages)}</dd>
+					</div>
+				</dl>
+			) : null}
+		</StreamTile>
 	);
 });
 
-/** A channel that isn't live: its face, faded when nothing records it. */
-function OfflineFace({ streamer }: { streamer: Streamer }) {
+/** A followed channel: ringed in red on air, faded when nothing records it. */
+function Face({ streamer }: { streamer: Streamer }) {
 	const t = useT();
+	const { live, monitored, last_stream_at: last } = streamer;
+	const off = !monitored && !live;
 	return (
 		<Link
 			to="/$login"
 			params={{ login: streamer.login }}
 			className="face"
-			data-off={streamer.monitored ? undefined : ''}
-			data-tip={streamer.monitored ? t.streamers.monitoredTip : t.streamers.offTip}
+			data-off={off ? '' : undefined}
+			data-tip={
+				live
+					? shortTitle(live.title ?? '') || streamer.display_name
+					: monitored
+						? t.streamers.monitoredTip
+						: t.streamers.offTip
+			}
 			data-tip-sub={
-				streamer.last_stream_at ? t.channel.lastLive(formatRelative(streamer.last_stream_at)) : undefined
+				live
+					? t.streamers.explain[captureState(streamer)]
+					: last
+						? t.channel.lastLive(formatRelative(last))
+						: undefined
 			}
 		>
-			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={64} />
+			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={72} live={live !== null} />
 			<span className="flex max-w-full flex-col text-center">
 				<span className="tile-name">{streamer.display_name}</span>
 				<span className="tile-note">
-					{streamer.monitored
-						? streamer.last_stream_at
-							? formatRelative(streamer.last_stream_at)
-							: t.channel.notWatched
-						: t.streamers.off}
+					{live ? live.game : off ? t.streamers.off : last ? formatRelative(last) : t.channel.notWatched}
 				</span>
 			</span>
 		</Link>

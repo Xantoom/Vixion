@@ -10,6 +10,7 @@ export interface TileChannel {
 	login: string;
 	name: string;
 	avatar: string | null;
+	live?: boolean | undefined;
 }
 
 /**
@@ -28,6 +29,7 @@ export function StreamTile({
 	marks,
 	lead = false,
 	eager = false,
+	children,
 }: {
 	/** The recording it opens; a live broadcast opens its channel. */
 	recording?: number;
@@ -41,8 +43,10 @@ export function StreamTile({
 	/** Shown when there is no picture, or it fails to load. */
 	fallback: ReactNode;
 	marks?: ReactNode;
-	/** The large one that opens a wall. */
+	/** Large: the one that opens a wall, or one of the few in it. */
 	lead?: boolean;
+	/** More about it, under the category. */
+	children?: ReactNode;
 	eager?: boolean;
 }) {
 	const t = useT();
@@ -85,7 +89,13 @@ export function StreamTile({
 				</>,
 			)}
 			<div className="tile-words">
-				<Avatar src={channel.avatar} name={channel.name} size={lead ? 48 : 36} className="tile-face" />
+				<Avatar
+					src={channel.avatar}
+					name={channel.name}
+					size={lead ? 64 : 36}
+					live={channel.live}
+					className="tile-face"
+				/>
 				<div className="tile-text">
 					<h3 className="tile-title">
 						{/* The words open the same page, for the mouse only: the picture is the link one tabs to. */}
@@ -124,6 +134,7 @@ export function StreamTile({
 							</Link>
 						</p>
 					) : null}
+					{children}
 				</div>
 				{lead && cover ? <img className="tile-cover" src={cover} alt="" width={144} height={192} /> : null}
 			</div>

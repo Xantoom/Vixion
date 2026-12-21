@@ -41,7 +41,7 @@ export function CaptureBadge({ streamer }: { streamer: Captured }) {
 }
 
 type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
-const captureState = ({ recording, stopped, monitored }: Captured) =>
+export const captureState = ({ recording, stopped, monitored }: Captured) =>
 	recording?.state ?? (stopped ? 'stopped' : monitored ? 'paused' : 'disabled');
 
 /** On a live picture: how long it has been recorded, or in words why it isn't. The tooltip explains it. */

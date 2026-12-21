@@ -102,8 +102,8 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
-- The home page is built around pictures: one broadcast leads (recorded and most watched first), the others stand beside
-  it, then come the recordings to watch, begun ones first, and the offline channels. Categories show
+- The home page is built around pictures: the followed channels, ringed in red with a Live badge
+  while on air, what is being recorded right now, then the recordings to watch, begun ones first. Categories show
   their cover, and every mark on a picture says in its tooltip what it means.
 - Titles in lists lose chat commands, hashtags and emoji, and long ones keep their first sections. A `@name` in a title
   opens that channel.

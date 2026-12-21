@@ -577,12 +577,69 @@ body:has(.studio) .x-toaster {
 				grid-row: span 2;
 			}
 		}
+		/* Up to three share the width of the page: large pictures instead of a hole beside small ones. */
+		&[data-few] {
+			grid-template-columns: minmax(0, 1fr);
+			@media (width >= 48rem) {
+				&:is([data-few='2'], [data-few='3']) {
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+				}
+				@media (width >= 66rem) {
+					&[data-few='3'] {
+						grid-template-columns: repeat(3, minmax(0, 1fr));
+					}
+				}
+				&[data-few='1'] .tile {
+					display: grid;
+					grid-template-columns: repeat(2, minmax(0, 1fr));
+					align-items: start;
+					gap: var(--x-space-6);
+					& .tile-words {
+						gap: var(--x-space-4);
+						padding-block-start: var(--x-space-2);
+					}
+					& .tile-title {
+						font-size: var(--x-text-xl);
+						-webkit-line-clamp: 3;
+					}
+					& .tile-cover {
+						inline-size: min(9rem, 24%);
+					}
+				}
+			}
+		}
 		/* Five fill four columns exactly, whatever the width. */
 		&[data-lead]:has(> li:last-child:nth-child(5)) {
 			@media (width >= 86rem) {
 				grid-template-columns: repeat(4, minmax(0, 1fr));
 			}
 		}
+	}
+	/* On air, as on Twitch: a red ring set apart from the picture, the badge across its lower edge. */
+	.on-air {
+		position: relative;
+		display: inline-grid;
+		flex: none;
+		justify-items: center;
+		& > .x-avatar {
+			inline-size: var(--on-air-size, var(--_size));
+			outline: 2px solid var(--live-fill);
+			outline-offset: 2px;
+		}
+	}
+	.on-air-badge {
+		position: absolute;
+		inset-block-end: -0.5rem;
+		padding-inline: 0.25rem;
+		border-radius: var(--x-radius-xs);
+		background: var(--live-fill);
+		color: var(--color-white);
+		font-size: var(--x-text-xs);
+		font-weight: var(--x-weight-bold);
+		line-height: 1.4;
+		white-space: nowrap;
+		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
+		text-transform: uppercase;
 	}
 	.wall-title {
 		font-size: var(--x-text-lg);
@@ -649,13 +706,6 @@ body:has(.studio) .x-toaster {
 			}
 		}
 	}
-	/* Red means live, and only live. */
-	.tile-live {
-		inline-size: 0.5rem;
-		block-size: 0.5rem;
-		border-radius: 50%;
-		background: var(--on-dark-live);
-	}
 	/* The green mark and its running time say it alone where there is no room. */
 	.tile-mark-words {
 		@container (width < 20rem) {
@@ -675,6 +725,10 @@ body:has(.studio) .x-toaster {
 		line-height: 1.4;
 	}
 	.tile-face {
+		/* The ring stands outside the picture. */
+		&.on-air {
+			margin: 4px;
+		}
 		/* Two to a row, the words need the whole width. */
 		@media (width < 40rem) {
 			.tile:not([data-lead]) & {
@@ -723,6 +777,24 @@ body:has(.studio) .x-toaster {
 	.tile-mention {
 		color: var(--x-accent);
 	}
+	.tile-facts {
+		display: none;
+		@media (width >= 48rem) {
+			display: flex;
+			flex-wrap: wrap;
+			gap: var(--x-space-2) var(--x-space-6);
+			margin-block-start: var(--x-space-4);
+			font-size: var(--x-text-sm);
+		}
+		& dt {
+			color: var(--x-fg-muted);
+		}
+		& dd {
+			margin: 0;
+			font-weight: var(--x-weight-medium);
+			font-variant-numeric: tabular-nums;
+		}
+	}
 	.tile-cover {
 		flex: none;
 		inline-size: 3.75rem;
@@ -761,17 +833,34 @@ body:has(.studio) .x-toaster {
 			outline-offset: -2px;
 		}
 	}
+	/* The channels, on one line that scrolls on a phone and wraps where there is room. */
 	.faces {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
-		gap: var(--x-space-4) var(--x-space-2);
+		display: flex;
+		gap: var(--x-space-3);
+		@media (width < 40rem) {
+			margin-inline: calc(-1 * var(--x-space-4));
+			padding-inline: var(--x-space-4);
+			scroll-padding-inline: var(--x-space-4);
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+		@media (width >= 40rem) {
+			flex-wrap: wrap;
+			gap: var(--x-space-4);
+			/* The first face, not the room around its name, lines up with the page. */
+			margin-inline-start: calc(-1 * var(--x-space-3));
+		}
+		& > li {
+			flex: none;
+			inline-size: 6.5rem;
+		}
 	}
 	.face {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: var(--x-space-2);
-		padding-block: var(--x-space-2);
+		gap: var(--x-space-3);
+		padding-block: var(--x-space-1);
 		border-radius: var(--x-radius-md);
 		font-size: var(--x-text-sm);
 		line-height: 1.4;
