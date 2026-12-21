@@ -162,7 +162,6 @@ export const en = {
 		paused: 'Not recorded',
 		stopped: 'Recording stopped',
 		disabled: 'Capture disabled',
-		lastLiveTip: 'Last live',
 		streams: (n: number) => (n === 1 ? '1 recording' : `${n} recordings`),
 	},
 	search: {

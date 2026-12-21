@@ -51,7 +51,8 @@ export function StreamersPage() {
 				<div className="x-stack" data-gap="10">
 					{error ? <LoadFailure error={error} retry={() => void refetch()} busy={isFetching} /> : null}
 					{live.length > 0 ? (
-						<section aria-label={t.streamers.live}>
+						<section className="x-stack">
+							<h2 className="wall-title">{t.streamers.live}</h2>
 							<ul className="wall">
 								{live.map((streamer, index) => (
 									<li key={streamer.id}>
@@ -130,7 +131,7 @@ const LiveTile = memo(function LiveTile({
 			}
 		>
 			<div className="tile-words">
-				<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} />
+				<Avatar src={streamer.avatar_url} name={streamer.display_name} size={36} className="max-sm:!size-7" />
 				<div className="min-w-0">
 					<h3 className="tile-name">
 						<Link
@@ -143,6 +144,7 @@ const LiveTile = memo(function LiveTile({
 							{streamer.display_name}
 						</Link>
 					</h3>
+					{live?.title ? <p className="tile-title">{live.title}</p> : null}
 					{live?.game ? <p className="tile-note">{live.game}</p> : null}
 				</div>
 			</div>
@@ -160,14 +162,14 @@ function OfflineFace({ streamer }: { streamer: Streamer }) {
 			className="face"
 			data-off={streamer.monitored ? undefined : ''}
 			data-tip={streamer.monitored ? t.streamers.streams(streamer.stream_count) : t.streamers.disabled}
-			data-tip-sub={
-				streamer.last_stream_at
-					? `${t.streamers.lastLiveTip} · ${formatRelative(streamer.last_stream_at)}`
-					: undefined
-			}
 		>
 			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={64} />
-			<span className="tile-name max-w-full">{streamer.display_name}</span>
+			<span className="flex max-w-full flex-col text-center">
+				<span className="tile-name">{streamer.display_name}</span>
+				{streamer.last_stream_at ? (
+					<span className="tile-note">{formatRelative(streamer.last_stream_at)}</span>
+				) : null}
+			</span>
 			{streamer.monitored ? null : <span className="sr-only">{t.streamers.disabled}</span>}
 		</Link>
 	);

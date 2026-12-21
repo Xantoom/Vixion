@@ -103,7 +103,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 ### Changed
 
 - The home page is a wall of pictures: what each live channel shows right now, with its viewers and how long it has been
-  recorded on the picture, then the recordings to resume, then the faces of the channels that are offline.
+  recorded on the picture, its title and category under it; then the recordings to resume and the offline channels.
 
 - The built-in HTTPS port accepts post-quantum key exchange (X25519MLKEM768), and TLS now relies on AWS-LC instead of
   ring.

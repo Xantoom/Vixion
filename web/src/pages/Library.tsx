@@ -203,7 +203,7 @@ export function ContinueWatching() {
 						>
 							<div className="tile-words">
 								<div className="min-w-0">
-									<h3 className="tile-name">
+									<h3 className="tile-title font-medium">
 										<Link
 											className="tile-link"
 											to="/$login/$id"
@@ -213,7 +213,7 @@ export function ContinueWatching() {
 											{item.title || t.stream.untitled}
 										</Link>
 									</h3>
-									<p className="tile-note">{item.name}</p>
+									<p className="tile-note">{[item.name, item.game].filter(Boolean).join(' · ')}</p>
 								</div>
 							</div>
 						</Tile>

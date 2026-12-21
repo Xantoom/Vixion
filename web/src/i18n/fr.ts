@@ -165,7 +165,6 @@ export const fr: Messages = {
 		paused: 'Non enregistré',
 		stopped: 'Enregistrement arrêté',
 		disabled: 'Capture désactivée',
-		lastLiveTip: 'Dernier stream',
 		streams: (n) => (n <= 1 ? `${n} stream` : `${n} streams`),
 	},
 	search: {

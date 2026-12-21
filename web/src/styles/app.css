@@ -583,6 +583,7 @@ body:has(.studio) .x-toaster {
 	}
 	.tile-picture {
 		position: relative;
+		container-type: inline-size;
 		display: grid;
 		place-items: center;
 		aspect-ratio: 16 / 9;
@@ -635,9 +636,18 @@ body:has(.studio) .x-toaster {
 		border-radius: 50%;
 		background: var(--on-dark-live);
 	}
+	.tile-mark-words {
+		@container (width < 16rem) {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+	}
 	.tile-words {
 		display: flex;
-		align-items: center;
+		align-items: start;
 		gap: var(--x-space-3);
 		@media (width < 40rem) {
 			gap: var(--x-space-2);
@@ -646,10 +656,19 @@ body:has(.studio) .x-toaster {
 	.tile-name {
 		overflow: hidden;
 		font-size: var(--x-text-sm);
-		font-weight: var(--x-weight-medium);
+		font-weight: var(--x-weight-bold);
 		line-height: 1.35;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.tile-title {
+		display: -webkit-box;
+		overflow: hidden;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		font-size: var(--x-text-sm);
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 	}
 	.tile-note {
 		overflow: hidden;
@@ -679,7 +698,7 @@ body:has(.studio) .x-toaster {
 	}
 	.faces {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
 		gap: var(--x-space-4) var(--x-space-2);
 	}
 	.face {

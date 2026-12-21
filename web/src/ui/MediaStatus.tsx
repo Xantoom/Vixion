@@ -54,7 +54,10 @@ export function CaptureMark({ streamer }: { streamer: Captured }) {
 	return (
 		<TileMark end>
 			<Icon aria-hidden data-tone={running ? 'success' : undefined} />
-			<span className="sr-only">{t.streamers[state]} </span>
+			{/* In words where the picture is wide enough for them. */}
+			<span className={running ? 'sr-only' : 'tile-mark-words'}>
+				{recording ? t.streamers[state] : t.streamers.paused}{' '}
+			</span>
 			{running ? formatClock(recording.duration_ms / 1000) : null}
 		</TileMark>
 	);
