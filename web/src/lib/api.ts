@@ -395,3 +395,10 @@ export interface Alert {
 	created_at: number;
 	resolved: boolean;
 }
+
+/** A recording outside its channel's page: it says whose it is. */
+export type LibraryItem = StreamSummary & { login: string; name: string; avatar_url: string | null };
+export interface LibraryPage {
+	items: LibraryItem[];
+	more: boolean;
+}

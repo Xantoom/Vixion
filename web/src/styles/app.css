@@ -560,26 +560,6 @@ body:has(.studio) .x-toaster {
 
 /* The wall: pictures side by side, without frames. Two to a row on a phone, larger as the screen allows. */
 @layer components {
-	.wall {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(max(9rem, min(20rem, 50% - 1rem)), 1fr));
-		gap: var(--x-space-6) var(--x-space-3);
-		@media (width >= 40rem) {
-			column-gap: var(--x-space-4);
-		}
-		& > li {
-			min-inline-size: 0;
-		}
-		/* One or two share the width: large pictures instead of a hole beside small ones. */
-		&[data-few] {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		@media (width >= 48rem) {
-			&[data-few='2'] {
-				grid-template-columns: repeat(2, minmax(0, 1fr));
-			}
-		}
-	}
 	/* On air, as on Twitch: a red ring set apart from the picture, the badge across its lower edge. */
 	.on-air {
 		position: relative;
@@ -606,52 +586,109 @@ body:has(.studio) .x-toaster {
 		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
 		text-transform: uppercase;
 	}
-	/* What is recorded and what is being watched, beside the list of streamers; under one another when narrow. */
-	.home {
+	/* Recordings to finish, on one line: as many as fit, the title leads to the others. */
+	.continue {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--x-space-10);
-		@media (width >= 66rem) {
-			grid-template-columns: minmax(0, 1fr) 20rem;
+		gap: var(--x-space-4);
+		@media (width >= 48rem) {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			& > :nth-child(n + 3) {
+				display: none;
+			}
 		}
-		/* On a wide screen both groups stand side by side, which keeps the pictures to a sensible height. */
-		@media (width >= 100rem) {
-			&:has(.streamer-groups > :nth-child(2)) {
-				grid-template-columns: minmax(0, 1fr) 40rem;
+		@media (width >= 80rem) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			& > :nth-child(3) {
+				display: block;
+			}
+		}
+		@media (width >= 110rem) {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			& > :nth-child(4) {
+				display: block;
 			}
 		}
 	}
-	.streamer-groups {
+	.streamer-rows {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-		align-content: start;
 		gap: var(--x-space-10);
-		& ul {
-			margin-block-start: var(--x-space-2);
+	}
+	/* Who at the side, their broadcasts on one line: every row shares the same columns. */
+	.streamer-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-4);
+		@media (width >= 64rem) {
+			grid-template-columns: 14rem minmax(0, 1fr);
 		}
 	}
-	.streamer-row {
+	.streamer-who {
 		display: flex;
 		align-items: center;
-		gap: var(--x-space-3);
-		font-size: var(--x-text-sm);
-		line-height: 1.4;
-	}
-	.streamer-link {
-		display: flex;
-		flex: 1;
-		align-items: center;
+		align-self: start;
 		gap: var(--x-space-4);
 		min-inline-size: 0;
 		/* Room for the ring, and for the badge under it. */
-		padding: var(--x-space-3) 4px;
+		padding: 4px 4px var(--x-space-2);
 		border-radius: var(--x-radius-sm);
-		& .tile-name {
-			transition: color var(--x-duration-base) var(--x-ease-out);
+	}
+	:is(.streamer-who, .streamer-face) .tile-name {
+		transition: color var(--x-duration-base) var(--x-ease-out);
+	}
+	:is(.streamer-who, .streamer-face):hover .tile-name {
+		color: var(--x-accent);
+	}
+	/* On a phone the line slides under the finger; from a tablet up it holds what fits. */
+	.streamer-strip {
+		display: grid;
+		gap: var(--x-space-4);
+		@media (width < 40rem) {
+			grid-auto-flow: column;
+			grid-auto-columns: 64%;
+			margin-inline: calc(-1 * var(--x-space-4));
+			padding: 4px var(--x-space-4);
+			overflow-x: auto;
+			scroll-snap-type: x proximity;
+			scroll-padding-inline: var(--x-space-4);
+			scrollbar-width: none;
+			& > li {
+				scroll-snap-align: start;
+			}
 		}
-		&:hover .tile-name {
-			color: var(--x-accent);
+		@media (width >= 40rem) {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+			& > :nth-child(n + 4) {
+				display: none;
+			}
 		}
+		@media (width >= 80rem) {
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			& > :nth-child(4) {
+				display: block;
+			}
+		}
+		@media (width >= 100rem) {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+			& > :nth-child(-n + 6) {
+				display: block;
+			}
+		}
+	}
+	.streamer-faces {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--x-space-4);
+		/* The first ring lines up with the headings, whatever room the names take. */
+		margin-inline-start: calc(-1 * var(--x-space-2));
+	}
+	.streamer-face {
+		display: grid;
+		justify-items: center;
+		gap: var(--x-space-3);
+		inline-size: 5.5rem;
+		padding-block: 4px;
+		border-radius: var(--x-radius-sm);
+		font-size: var(--x-text-sm);
 	}
 	.wall-title {
 		font-size: var(--x-text-lg);
@@ -736,18 +773,6 @@ body:has(.studio) .x-toaster {
 		font-size: var(--x-text-sm);
 		line-height: 1.4;
 	}
-	.tile-face {
-		/* The ring stands outside the picture. */
-		&.on-air {
-			margin: 4px;
-		}
-		/* Two to a row, the words need the whole width. */
-		@media (width < 40rem) {
-			.tile:not([data-lead]) & {
-				display: none;
-			}
-		}
-	}
 	.tile-text {
 		display: grid;
 		flex: 1;
@@ -789,24 +814,11 @@ body:has(.studio) .x-toaster {
 	.tile-mention {
 		color: var(--x-accent);
 	}
-	.tile-cover {
-		flex: none;
-		inline-size: 3.75rem;
-		block-size: auto;
-		aspect-ratio: 3 / 4;
-		border-radius: var(--x-radius-xs);
-		object-fit: cover;
-	}
-	.tile[data-lead] {
-		& .tile-words {
-			font-size: var(--x-text-md);
-		}
-		& .tile-title {
-			@media (width >= 40rem) {
-				font-size: var(--x-text-lg);
-				line-height: 1.3;
-			}
-		}
+	.tile[data-layout='beside'] {
+		display: grid;
+		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+		align-items: start;
+		gap: var(--x-space-3);
 	}
 	/* All the words open the stream; the links among them stay above. */
 	.tile-link {

@@ -3,14 +3,11 @@ import { type ReactNode, useState } from 'react';
 import { useT } from '@/i18n';
 import { shortTitle, titleParts } from '@/lib/streamTitle';
 import { boxArt } from '@/lib/twitch';
-import { Avatar } from './Avatar';
 
 /** What a tile says of the channel behind the picture. */
 export interface TileChannel {
 	login: string;
 	name: string;
-	avatar: string | null;
-	live?: boolean | undefined;
 }
 
 /**
@@ -27,7 +24,7 @@ export function StreamTile({
 	src,
 	fallback,
 	marks,
-	lead = false,
+	layout,
 	eager = false,
 }: {
 	/** The recording it opens; a live broadcast opens its channel. */
@@ -42,8 +39,8 @@ export function StreamTile({
 	/** Shown when there is no picture, or it fails to load. */
 	fallback: ReactNode;
 	marks?: ReactNode;
-	/** Large: the one that opens a wall, or one of the few in it. */
-	lead?: boolean;
+	/** `own`: in its channel's row, which already names it. `beside`: the words at the side of the picture. */
+	layout: 'own' | 'beside';
 	eager?: boolean;
 }) {
 	const t = useT();
@@ -61,7 +58,7 @@ export function StreamTile({
 			</Link>
 		);
 	return (
-		<article className="tile" data-lead={lead ? '' : undefined}>
+		<article className="tile" data-layout={layout}>
 			{open(
 				{ className: 'tile-picture' },
 				<>
@@ -73,7 +70,6 @@ export function StreamTile({
 							width={640}
 							height={360}
 							loading={eager ? 'eager' : 'lazy'}
-							fetchPriority={lead ? 'high' : 'auto'}
 							referrerPolicy="no-referrer"
 							onError={() => {
 								setFailed(src);
@@ -86,13 +82,6 @@ export function StreamTile({
 				</>,
 			)}
 			<div className="tile-words">
-				<Avatar
-					src={channel.avatar}
-					name={channel.name}
-					size={lead ? 64 : 36}
-					live={channel.live}
-					className="tile-face"
-				/>
 				<div className="tile-text">
 					<h3 className="tile-title">
 						{/* The words open the same page, for the mouse only: the picture is the link one tabs to. */}
@@ -112,27 +101,29 @@ export function StreamTile({
 							),
 						)}
 					</h3>
-					<p className="tile-line">
-						<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
-							{channel.name}
-						</Link>
-						{note ? <span className="tile-note">{note}</span> : null}
-					</p>
+					{layout === 'beside' ? (
+						<p className="tile-line">
+							<Link to="/$login" params={{ login: channel.login }} className="tile-inner tile-name">
+								{channel.name}
+							</Link>
+							{note ? <span className="tile-note">{note}</span> : null}
+						</p>
+					) : null}
 					{game ? (
 						<p className="tile-line">
 							<Link
 								to="/-/library"
 								search={{ game }}
 								className="tile-inner tile-game"
-								data-tip={lead ? undefined : game}
-								data-tip-poster={lead ? undefined : cover}
+								data-tip={game}
+								data-tip-poster={cover}
 							>
 								{game}
 							</Link>
 						</p>
 					) : null}
+					{note && layout === 'own' ? <p className="tile-note">{note}</p> : null}
 				</div>
-				{lead && cover ? <img className="tile-cover" src={cover} alt="" width={144} height={192} /> : null}
 			</div>
 		</article>
 	);

@@ -1,22 +1,11 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
-import {
-	Film,
-	Heart,
-	History,
-	Clock,
-	Bookmark,
-	Play,
-	ChevronRight,
-	ClockAlert,
-	ListChecks,
-	Trash2,
-} from 'lucide-react';
+import { Film, Heart, History, Clock, Bookmark, Play, ClockAlert, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
-import { api, type StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDate, formatDateTime, formatDuration, formatRelative } from '@/lib/format';
+import { api, type LibraryItem, type LibraryPage as LibraryList, type StreamSummary } from '@/lib/api';
+import { formatBytes, formatClock, formatDate, formatDateTime } from '@/lib/format';
 import { resumeAt, watched } from '@/lib/progress';
 import { useCan, useMe } from '@/lib/session';
 import { LibraryActions } from '@/ui/LibraryActions';
@@ -26,14 +15,8 @@ import { usePageTitle } from '@/ui/pageNavigation';
 import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
-import { StreamTile, TileMark } from '@/ui/StreamTile';
 import { TrashActions } from '@/ui/TrashActions';
 
-type Item = StreamSummary & { login: string; name: string; avatar_url: string | null };
-interface Page {
-	items: Item[];
-	more: boolean;
-}
 const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history', 'trash'] as const;
 type View = (typeof views)[number];
 
@@ -60,7 +43,7 @@ function Row({
 	onGame,
 }: {
 	now: number;
-	item: Item;
+	item: LibraryItem;
 	moments?: boolean;
 	trashed?: boolean;
 	choice?: Choice | null;
@@ -167,67 +150,6 @@ function Row({
 	);
 }
 
-/** The recordings begun and not finished, on the home page: their progress shows on the picture. */
-export function ContinueWatching() {
-	const t = useT();
-	const me = useMe();
-	const { data } = useQuery({
-		queryKey: ['library', me.id, 'home'],
-		queryFn: async () => api.get<Page>('/library?view=resume&limit=6'),
-		staleTime: 0,
-	});
-	if (!data?.items.length) return null;
-	return (
-		<section className="x-stack">
-			<h2 className="wall-title">
-				<Link
-					to="/-/library"
-					search={{ view: 'resume' }}
-					className="inline-flex items-center gap-1 rounded-sm hover:text-accent"
-				>
-					{t.library.toWatch}
-					<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
-				</Link>
-			</h2>
-			<ul className="wall">
-				{data.items.map((item) => (
-					<li key={item.id}>
-						<RecordingTile item={item} />
-					</li>
-				))}
-			</ul>
-		</section>
-	);
-}
-
-function RecordingTile({ item }: { item: Item }) {
-	const t = useT();
-	return (
-		<StreamTile
-			recording={item.id}
-			channel={{ login: item.login, name: item.name, avatar: item.avatar_url }}
-			title={item.title}
-			game={item.game}
-			gameArt={item.game_art_url}
-			note={formatRelative(item.started_at)}
-			src={item.has_thumbnail ? `/api/streams/${item.id}/thumbnail` : null}
-			fallback={<Film size={24} />}
-			marks={
-				<>
-					<TileMark
-						end
-						tip={t.library.length(formatDuration(item.duration_ms))}
-						detail={resumeAt(item) > 0 ? t.library.seenUntil(formatClock(resumeAt(item))) : undefined}
-					>
-						{formatClock(item.duration_ms / 1000)}
-					</TileMark>
-					<WatchProgress value={watched(item)} />
-				</>
-			}
-		/>
-	);
-}
-
 export function LibraryPage() {
 	const t = useT();
 	usePageTitle(t.library.title);
@@ -268,7 +190,7 @@ export function LibraryPage() {
 		queryKey: ['library', me.id, 'list', view, q, query],
 		initialPageParam: 0,
 		queryFn: async ({ pageParam }) =>
-			api.get<Page>(`/library?view=${view}&q=${encodeURIComponent(q)}${query}&offset=${pageParam}`),
+			api.get<LibraryList>(`/library?view=${view}&q=${encodeURIComponent(q)}${query}&offset=${pageParam}`),
 		getNextPageParam: (last, _pages, offset) => (last.more ? offset + last.items.length : undefined),
 		staleTime: 0,
 	});

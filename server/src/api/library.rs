@@ -22,6 +22,8 @@ enum View {
     Favorites,
     Later,
     Moments,
+    /// The latest recordings of every streamer being recorded, for the home page.
+    Latest,
     /// Deleted less than a day ago, for those who may delete.
     Trash,
 }
@@ -73,7 +75,7 @@ const EXPIRING_MS: i64 = 48 * 3_600_000;
 
 fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     let condition = match filter.view {
-        View::All | View::Trash => "1",
+        View::All | View::Latest | View::Trash => "1",
         View::Resume => "l.position_ms BETWEEN 10000 AND s.duration_ms - 20000",
         View::History => "l.watched_at IS NOT NULL",
         View::Favorites => "l.favorite = 1",
@@ -84,6 +86,12 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     let from = match filter.view {
         View::All | View::Moments => SUMMARY_FROM,
         View::Trash => TRASH_FROM,
+        View::Latest => {
+            "streamers r JOIN shown_streams s ON r.monitored = 1 AND s.id IN (
+                SELECT id FROM shown_streams WHERE streamer_id = r.id AND status != 'recording'
+                ORDER BY started_at DESC, part DESC, id DESC LIMIT 6)
+             LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2"
+        }
         _ => "library l JOIN shown_streams s ON s.id = l.stream_id AND l.user_id = ?2",
     };
     let order = match filter.view {
@@ -98,7 +106,11 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
     };
     let now = now_ms();
     let since = if filter.days == 0 { 0 } else { now - i64::from(filter.days) * 86_400_000 };
-    let limit = filter.limit.unwrap_or(24).clamp(1, 48);
+    // Already bounded by the number of streamers, and a page would leave some of them without any.
+    let limit = match filter.view {
+        View::Latest => u32::MAX - 1,
+        _ => u32::from(filter.limit.unwrap_or(24).clamp(1, 48)),
+    };
     let mut statement = conn.prepare_cached(&format!(
         "SELECT {SUMMARY_COLUMNS}, st.login, st.display_name, st.avatar_url
          FROM {from} JOIN streamers st ON s.streamer_id = st.id
@@ -125,8 +137,8 @@ fn page(conn: &Connection, user: i64, filter: &Filter) -> AppResult<Page> {
         Ok(Item { stream: summary_from_row(row)?, login: row.get(24)?, name: row.get(25)?, avatar_url: row.get(26)? })
     })?;
     let mut items = rows.collect::<Result<Vec<_>, _>>()?;
-    let more = items.len() > usize::from(limit);
-    items.truncate(usize::from(limit));
+    let more = items.len() > limit as usize;
+    items.truncate(limit as usize);
     Ok(Page { items, more })
 }
 
@@ -256,6 +268,9 @@ mod tests {
         assert_eq!(count(1, View::History), 0);
         assert_eq!(count(1, View::Favorites), 1);
         assert_eq!(count(1, View::Later), 1);
+        assert_eq!(count(1, View::Latest), 2);
+        conn.execute("UPDATE streamers SET monitored=0", []).unwrap();
+        assert_eq!(count(1, View::Latest), 0);
         let filter = Filter { q: "ALICE".into(), limit: Some(1), ..Filter::default() };
         assert!(page(&conn, 1, &filter).unwrap().more);
         assert!(!page(&conn, 1, &Filter { offset: 1, ..filter }).unwrap().more);
