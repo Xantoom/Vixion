@@ -1,7 +1,11 @@
 //! The JSON API the interface talks to, under `/api`.
 
+mod access;
 mod account;
 mod admin;
+mod library;
+mod moments;
+mod storage_preview;
 mod streamers;
 pub(crate) mod streams;
 
@@ -20,6 +24,8 @@ pub fn router() -> Router<AppState> {
         .route("/auth/login", post(account::login))
         .route("/auth/logout", post(account::logout))
         .route("/me", get(account::me).patch(account::update_me))
+        .route("/library", get(library::list))
+        .route("/library/{id}", patch(library::update))
         .route("/streamers", get(streamers::list).post(streamers::add))
         .route("/streamers/{id}", patch(streamers::update).delete(streamers::remove))
         .route("/channels/{login}", get(streamers::channel))
@@ -28,12 +34,21 @@ pub fn router() -> Router<AppState> {
         .route("/streamers/{id}/resume", post(streamers::resume))
         .route("/streams/{id}", get(streams::detail).patch(streams::update).delete(streams::remove))
         .route("/streams/{id}/chat", get(streams::chat_window))
+        .route("/streams/{id}/chat/search", get(streams::search_chat))
+        .route("/streams/{id}/chat/activity", get(streams::activity))
+        .route("/streams/{id}/moments", get(moments::list).post(moments::create))
+        .route("/streams/{id}/moments/{moment}", axum::routing::put(moments::edit).delete(moments::remove))
         .route("/streams/{id}/chat-assets", get(streamers::chat_assets))
         .route("/streams/{id}/chat.json", get(streams::chat_json))
         .route("/streams/{id}/chat.ass", get(streams::chat_ass))
         .route("/streams/{id}/thumbnail", get(streams::thumbnail))
         .route("/stats", get(admin::stats))
-        .route("/settings", get(admin::get_settings).put(admin::put_settings))
+        .route("/stats/history", get(crate::statistics::history))
+        .route("/settings", get(admin::get_settings).put(admin::put_settings).patch(admin::put_settings))
+        .route("/settings/storage", get(storage_preview::preview))
+        .route("/sessions", get(access::sessions))
+        .route("/sessions/revoke", post(access::revoke))
+        .route("/audit", get(access::audit))
         .route("/users", get(admin::list_users).post(admin::create_user))
         .route("/users/{id}", patch(admin::update_user).delete(admin::delete_user))
         .route("/roles", get(admin::list_roles).post(admin::create_role))

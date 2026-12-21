@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { Button } from 'xantoom-design/react';
+import { LoadFailure } from '@/ui/States';
 import { browserLocale, useT } from './i18n';
-import { api, setUnauthorizedHandler } from './lib/api';
+import { ApiError, api, setUnauthorizedHandler } from './lib/api';
 import { setProgressOwner } from './lib/progress';
 import { meQuery } from './lib/session';
-import { LoginPage, SetupPage } from './pages/Auth';
+import { AccessHeader, LoginPage, SetupPage } from './pages/Auth';
 import { preloadPages, router } from './router';
 import { usePrefs } from './stores/prefs';
 import { PageLoading } from './ui/Spinner';
@@ -56,15 +56,28 @@ export function App() {
 
 	let page;
 	if (setup.isPending || (setup.data?.needed === false && me.isPending)) {
-		page = <PageLoading />;
-	} else if (setup.isError) {
 		page = (
-			<div className="grid min-h-dvh place-items-center p-6 text-center">
-				<div className="flex flex-col items-center gap-4">
-					<p className="text-sm text-fg-muted">{t.common.offline}</p>
-					<Button onClick={() => void setup.refetch()}>{t.common.retry}</Button>
-				</div>
-			</div>
+			<main>
+				<PageLoading layout="screen" label={t.states.startup} />
+			</main>
+		);
+	} else if (
+		setup.isError ||
+		(!setup.data?.needed && me.isError && !me.data && !(me.error instanceof ApiError && me.error.status === 401))
+	) {
+		const failed = setup.isError ? setup : me;
+		page = (
+			<>
+				<AccessHeader />
+				<main id="main">
+					<LoadFailure
+						full
+						error={failed.error}
+						busy={failed.isFetching}
+						retry={() => void failed.refetch()}
+					/>
+				</main>
+			</>
 		);
 	} else if (setup.data?.needed) {
 		page = <SetupPage />;
@@ -77,7 +90,7 @@ export function App() {
 	return (
 		<>
 			{page}
-			<Toasts />
+			<Toasts owner={me.data?.id} />
 		</>
 	);
 }

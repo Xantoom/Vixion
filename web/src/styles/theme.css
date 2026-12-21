@@ -1,0 +1,58 @@
+:root {
+	/* Keep the shared Catppuccin page grounds. Lift cards and menus a step above panels. */
+	--x-surface: light-dark(#f5f6fa, #202235);
+	--x-raised: light-dark(#ffffff, #292c40);
+	--x-line: light-dark(#b6bbcb, #434760);
+	--x-line-strong: light-dark(#878da3, #606781);
+	--x-control-border: light-dark(#676d85, #8b93af);
+	--x-fg: light-dark(#202238, #e1e6fa);
+	--x-fg-muted: light-dark(#434860, #bbc3df);
+	--x-fg-faint: light-dark(#535870, #a9b1ce);
+
+	/* Plum labels in daylight, rose at night. Keep the sunset fill for primary actions. */
+	--x-accent: light-dark(#81255e, #ffc1df);
+	--x-on-accent: light-dark(#ffffff, #181926);
+	--x-chosen: color-mix(in srgb, var(--x-accent) 12%, transparent);
+	--x-chosen-edge: color-mix(in srgb, var(--x-accent) 65%, transparent);
+	--x-success: light-dark(#106242, #88e2b9);
+	--x-warning: light-dark(#754504, #ffd08a);
+	--x-danger: light-dark(#a41237, #ffa1b4);
+	--x-info: light-dark(#174da6, #a4c6ff);
+	--x-series-1: light-dark(#385fa8, #91b6f9);
+	--live: light-dark(#b51428, #ff727a);
+	/* Under the white « Live » of a label, in either theme. */
+	--live-fill: #cc1729;
+	/* Twitch's own badge colours in the chat. */
+	--twitch-moderator: #00ad03;
+	--twitch-vip: #e005b9;
+	/* Under white words (a delete button, a failed mark): the light red is too pale for them in the dark. */
+	--danger-fill: light-dark(#c4321f, #d0392a);
+	--tip-bg: light-dark(#202238, #10111d);
+	--tip-ink: #f5f6fa;
+	/* On what is dark in either theme (the player, tooltips, toasts): the dark theme's values. */
+	--on-dark-accent: #ffb08f;
+	--on-dark-ok: #63dda3;
+	--on-dark-danger: #ff6b57;
+}
+
+/* Keep both explicit preferences available to the contrast checker.
+   With no preference the foundation follows the device. */
+[data-theme='light'] {
+	color-scheme: light;
+}
+
+[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+/* Honour increased contrast independently of the selected colour scheme. */
+@media (prefers-contrast: more) {
+	:root {
+		--x-fg-muted: var(--x-fg);
+		--x-fg-faint: var(--x-fg);
+		--x-control-border: var(--x-fg);
+		--x-line: var(--x-line-strong);
+		--x-chosen-edge: var(--x-accent);
+		--x-ring: 3px solid var(--x-accent);
+	}
+}

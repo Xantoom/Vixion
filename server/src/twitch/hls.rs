@@ -105,19 +105,27 @@ fn codec_rank(codec: &str) -> u8 {
     }
 }
 
+// If Twitch offers only larger renditions, take the smallest one to avoid missing the broadcast.
+pub fn height_rank(height: u32, max_height: u32) -> (bool, u32) {
+    if max_height == 0 || height <= max_height { (true, height) } else { (false, u32::MAX - height) }
+}
+
 /// The best picture on offer: tallest, then smoothest, then the most efficient codec, then the
 /// highest bitrate. Audio-only variants never qualify, and the portrait layout of a dual-format
 /// broadcast only when there is nothing else.
-pub fn best_variant(variants: &[Variant], h264_only: bool) -> Option<&Variant> {
-    let landscape = variants.iter().any(|variant| variant.height > 0 && !variant.portrait);
+pub fn best_variant(variants: &[Variant], h264_only: bool, max_height: u32) -> Option<&Variant> {
+    let rank = |height| height_rank(height, max_height);
+    let landscape = variants
+        .iter()
+        .any(|variant| variant.height > 0 && !variant.portrait && (!h264_only || variant.video_codec() == "h264"));
     variants
         .iter()
         .filter(|variant| variant.height > 0)
         .filter(|variant| !(landscape && variant.portrait))
         .filter(|variant| !h264_only || variant.video_codec() == "h264")
         .max_by(|a, b| {
-            (a.height, a.fps.round() as u32, codec_rank(a.video_codec()), a.source, a.bandwidth).cmp(&(
-                b.height,
+            (rank(a.height), a.fps.round() as u32, codec_rank(a.video_codec()), a.source, a.bandwidth).cmp(&(
+                rank(b.height),
                 b.fps.round() as u32,
                 codec_rank(b.video_codec()),
                 b.source,
@@ -276,11 +284,11 @@ mod tests {
         let variants = parse_multivariant(playlist);
         assert_eq!(variants.len(), 3);
         assert!(variants[2].portrait && !variants[1].portrait);
-        let best = best_variant(&variants, false).expect("a variant");
+        let best = best_variant(&variants, false, 0).expect("a variant");
         assert_eq!(best.uri, "https://example.com/landscape.m3u8");
         // A portrait-only broadcast is still recorded.
         let portrait_only: Vec<_> = variants.into_iter().filter(|variant| variant.portrait).collect();
-        assert!(best_variant(&portrait_only, false).is_some());
+        assert!(best_variant(&portrait_only, false, 0).is_some());
     }
 
     #[test]
@@ -310,7 +318,9 @@ mod tests {
             #EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=2560x1440,CODECS=\"hvc1.2.4.L150,mp4a.40.2\",VIDEO=\"1440p60\",FRAME-RATE=60.000\nhttps://s/1440.m3u8\n\
             #EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,CODECS=\"avc1.4D401F,mp4a.40.2\",VIDEO=\"720p60\",FRAME-RATE=60.000\nhttps://s/720.m3u8\n";
         let variants = parse_multivariant(master);
-        assert_eq!(best_variant(&variants, false).map(|v| v.height), Some(1440));
-        assert_eq!(best_variant(&variants, true).map(|v| v.uri.as_str()), Some("https://s/1080.m3u8"));
+        assert_eq!(best_variant(&variants, false, 1080).map(|v| v.height), Some(1080));
+        assert_eq!(best_variant(&variants, false, 480).map(|v| v.height), Some(720));
+        assert_eq!(best_variant(&variants, false, 0).map(|v| v.height), Some(1440));
+        assert_eq!(best_variant(&variants, true, 0).map(|v| v.uri.as_str()), Some("https://s/1080.m3u8"));
     }
 }

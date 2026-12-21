@@ -86,18 +86,43 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
 pub async fn get_settings(State(app): State<AppState>, user: CurrentUser) -> AppResult<Json<serde_json::Value>> {
     user.require("settings.manage")?;
     let settings = app.settings.get().await;
-    Ok(Json(json!({ "settings": settings })))
+    let config = &app.config;
+    let tls = match &config.tls {
+        Some(crate::config::TlsSource::AcmeCloudflare { .. }) => "acme",
+        Some(crate::config::TlsSource::Files { .. }) => "files",
+        None => "off",
+    };
+    // Report the origin alone. A configured proxy URL can contain credentials or a query.
+    let origin = config
+        .media_public_url
+        .as_ref()
+        .and_then(|url| reqwest::Url::parse(url).ok())
+        .map(|url| url.origin().ascii_serialization());
+    Ok(Json(json!({ "settings": settings, "server":{
+        "version":env!("CARGO_PKG_VERSION"),"uptime_ms":now_ms()-app.started_at,"recording":app.recorder.live().len(),
+        "http":config.http_addr.to_string(),"video":config.media_addr.to_string(),"public_port":config.video_public_port(),
+        "media_host":config.media_domain,"origin":origin,"tls":tls,"ddns":config.ddns,"upnp":config.upnp,
+        "trust_proxy":config.trust_proxy,"log_json":config.log_json,
+        "config":system::folder(&config.data_dir),"recordings":system::folder(&config.streams_dir())
+    }})))
 }
 
 pub async fn put_settings(
     State(app): State<AppState>,
     user: CurrentUser,
-    Json(body): Json<Settings>,
+    Json(body): Json<serde_json::Map<String, serde_json::Value>>,
 ) -> AppResult<Json<Settings>> {
     user.require("settings.manage")?;
-    let saved = app.settings.update(body).await?;
+    let previous = serde_json::to_value(app.settings.get().await)?;
+    let fields = body
+        .iter()
+        .filter(|(key, value)| key.as_str() != "twitch_token_source" && previous.get(*key) != Some(*value))
+        .map(|(key, _)| key.clone())
+        .collect::<Vec<_>>();
+    let capacity = system::disk_space(&app.config.streams_dir()).map(|disk| disk.total);
+    let saved = app.settings.update(body, capacity).await?;
     tracing::info!(by = %user.username, "settings changed");
-    crate::audit::record(&app, &user, "settings.update", "").await;
+    crate::audit::record(&app, &user, "settings.update", fields.join(", ")).await;
     app.recorder.check_now();
     Ok(Json(saved))
 }
@@ -237,7 +262,7 @@ pub async fn create_user(
         })
         .await?;
     tracing::info!(%username, by = %user.username, "user created");
-    crate::audit::record(&app, &user, "user.create", &username).await;
+    crate::audit::record(&app, &user, "user.create", format!("{username} · role={role_id}")).await;
     Ok(StatusCode::CREATED)
 }
 
@@ -324,6 +349,24 @@ pub async fn update_user(
     }
     let demoting =
         target_admin && (body.role_id.is_some_and(|role| role != target_role) || body.disabled == Some(true));
+    let mut details = vec![target.username.clone()];
+    if let Some(role) = body.role_id {
+        details.push(format!("role={role}"));
+    }
+    if body.password.is_some() {
+        details.push("password reset".into());
+    }
+    if let Some(disabled) = body.disabled {
+        details.push(if disabled { "disabled" } else { "enabled" }.into());
+    }
+    for (permission, change) in body.overrides.iter().flatten() {
+        let value = match change {
+            Some(true) => "allow",
+            Some(false) => "deny",
+            None => "inherit",
+        };
+        details.push(format!("{permission}={value}"));
+    }
     let manager = user.clone();
     let hash = match body.password {
         Some(password) => {
@@ -376,7 +419,7 @@ pub async fn update_user(
         })
         .await?;
     tracing::info!(id, by = %user.username, "user changed");
-    crate::audit::record(&app, &user, "user.update", &target.username).await;
+    crate::audit::record(&app, &user, "user.update", details.join(" · ")).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -426,13 +469,13 @@ pub async fn list_roles(State(app): State<AppState>, user: CurrentUser) -> AppRe
                  FROM roles r ORDER BY r.builtin IS NULL, r.name COLLATE NOCASE",
             )?;
             let rows = statement.query_map([], |row| {
-                Ok(Role {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    builtin: row.get(2)?,
-                    permissions: serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default(),
-                    users: row.get(4)?,
-                })
+                let builtin: Option<String> = row.get(2)?;
+                let permissions = if builtin.as_deref() == Some("admin") {
+                    PERMISSIONS.iter().map(|p| (*p).to_owned()).collect()
+                } else {
+                    serde_json::from_str(&row.get::<_, String>(3)?).unwrap_or_default()
+                };
+                Ok(Role { id: row.get(0)?, name: row.get(1)?, builtin, permissions, users: row.get(4)? })
             })?;
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
         })
@@ -472,8 +515,8 @@ pub async fn create_role(
     let name = clean_name(body.name.as_deref().unwrap_or_default())?;
     let wanted = body.permissions.unwrap_or_default();
     require_within(&user, &wanted)?;
+    let audited = format!("{} · {}", name, wanted.join(", "));
     let permissions = clean_permissions(wanted)?;
-    let audited = name.clone();
     app.db
         .write(move |conn| {
             conn.execute(
@@ -508,33 +551,43 @@ pub async fn update_role(
     }
     let name = body.name.as_deref().map(clean_name).transpose()?;
     let permissions = body.permissions.map(clean_permissions).transpose()?;
-    app.db
+    let detail = app
+        .db
         .write(move |conn| {
-            let builtin: Option<String> =
-                conn.query_row("SELECT builtin FROM roles WHERE id = ?1", [id], |row| row.get(0))?;
+            let tx = conn.transaction()?;
+            let (builtin, previous): (Option<String>, String) =
+                tx.query_row("SELECT builtin,name FROM roles WHERE id=?1", [id], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let mut details = vec![previous];
             if let Some(name) = name {
                 if builtin.is_some() {
                     return Err(AppError::conflict("builtin", "built-in roles keep their name"));
                 }
-                conn.execute("UPDATE roles SET name = ?2 WHERE id = ?1", rusqlite::params![id, name])?;
+                details.push(name.clone());
+                tx.execute("UPDATE roles SET name = ?2 WHERE id = ?1", rusqlite::params![id, name])?;
             }
             if let Some(permissions) = permissions {
-                conn.execute("UPDATE roles SET permissions = ?2 WHERE id = ?1", rusqlite::params![id, permissions])?;
+                details.push(serde_json::from_str::<Vec<String>>(&permissions)?.join(", "));
+                tx.execute("UPDATE roles SET permissions = ?2 WHERE id = ?1", rusqlite::params![id, permissions])?;
             }
-            Ok(())
+            tx.commit()?;
+            Ok(details.join(" · "))
         })
         .await?;
-    crate::audit::record(&app, &user, "role.update", id.to_string()).await;
+    crate::audit::record(&app, &user, "role.update", detail).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Deletes a custom role; its users move to the built-in `user` role.
 pub async fn delete_role(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<StatusCode> {
     user.require("users.manage")?;
+    if !user.admin && id == user.role_id {
+        return Err(AppError::forbidden());
+    }
     let (_, current) = role_info(&app, id).await?;
     require_within(&user, &current)?;
     let manager = user.clone();
-    app.db
+    let name = app
+        .db
         .write(move |conn| {
             let tx = conn.transaction()?;
             // Its members move to the `user` role: whatever that gives them must be the manager's.
@@ -556,12 +609,13 @@ pub async fn delete_role(State(app): State<AppState>, user: CurrentUser, Path(id
                     gains_within(&manager, before, &permissions_of(&tx, member)?)?;
                 }
             }
+            let name: String = tx.query_row("SELECT name FROM roles WHERE id=?1", [id], |row| row.get(0))?;
             tx.execute("DELETE FROM roles WHERE id = ?1", [id])?;
             tx.commit()?;
-            Ok(())
+            Ok(name)
         })
         .await?;
-    crate::audit::record(&app, &user, "role.delete", id.to_string()).await;
+    crate::audit::record(&app, &user, "role.delete", name).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -571,8 +625,13 @@ pub async fn logs(State(app): State<AppState>, user: CurrentUser) -> AppResult<J
 }
 
 /// New log lines as they happen, as server-sent events.
-pub async fn logs_live(State(app): State<AppState>, user: CurrentUser) -> AppResult<impl IntoResponse> {
+pub async fn logs_live(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    headers: axum::http::HeaderMap,
+) -> AppResult<impl IntoResponse> {
     user.require("logs.view")?;
+    let hash = auth::session_hash(&headers).ok_or_else(AppError::unauthorized)?;
     let receiver = app.logs.subscribe();
     let stream = futures_util::stream::unfold(receiver, |mut receiver| async move {
         loop {
@@ -591,6 +650,15 @@ pub async fn logs_live(State(app): State<AppState>, user: CurrentUser) -> AppRes
     // first bytes, which left the console "disconnected" until the first keep-alive.
     let hello = futures_util::stream::once(async { Ok::<_, Infallible>(Event::default().comment("connected")) });
     let stream = futures_util::StreamExt::chain(hello, stream);
+    // A long-lived console would otherwise keep delivering logs after revocation.
+    let stream = futures_util::StreamExt::take_until(stream, async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            if !auth::user_from_session(&app, hash.clone()).await.is_ok_and(|actor| actor.can("logs.view")) {
+                break;
+            }
+        }
+    });
     Ok(([("x-accel-buffering", "no")], Sse::new(stream).keep_alive(KeepAlive::default())))
 }
 
@@ -606,5 +674,6 @@ pub async fn dismiss_alert(
 ) -> AppResult<StatusCode> {
     user.require("logs.view")?;
     app.alerts.dismiss(id).await?;
+    crate::audit::record(&app, &user, "alert.dismiss", id.to_string()).await;
     Ok(StatusCode::NO_CONTENT)
 }

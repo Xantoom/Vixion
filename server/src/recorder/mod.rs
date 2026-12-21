@@ -430,7 +430,7 @@ async fn handle(app: &AppState, streamer: &Watched, channel: &Channel) {
     });
     match (live, running) {
         (Some(stream), None) if streamer.monitored && !stopped_by_hand && !waiting => {
-            start(app, streamer.id, channel, stream.id.clone());
+            start(app, streamer.id, channel, stream.id.clone(), &app.settings.get().await);
         }
         (Some(stream), Some((recording, title, game))) if recording == stream.id => {
             let new_title = stream.title.clone().unwrap_or_default();
@@ -550,7 +550,13 @@ async fn chapter(app: &AppState, streamer_id: i64, title: String, game: Option<S
         .await;
 }
 
-fn start(app: &AppState, streamer_id: i64, channel: &Channel, twitch_stream_id: String) {
+fn start(
+    app: &AppState,
+    streamer_id: i64,
+    channel: &Channel,
+    twitch_stream_id: String,
+    settings: &crate::settings::Settings,
+) {
     let Some(stream) = channel.live() else { return };
     if app.recorder.closing.load(std::sync::atomic::Ordering::SeqCst) {
         return;
@@ -567,7 +573,7 @@ fn start(app: &AppState, streamer_id: i64, channel: &Channel, twitch_stream_id: 
     // Without the session in the list, nothing could stop it and the next round would start
     // another: a poisoned list starts nothing.
     let Ok(mut sessions) = app.recorder.sessions.lock() else { return };
-    if sessions.contains_key(&streamer_id) {
+    if sessions.contains_key(&streamer_id) || !settings.can_start(sessions.len()) {
         return;
     }
     sessions.insert(streamer_id, handle);

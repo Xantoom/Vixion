@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::db::{Db, now_ms};
 use crate::error::AppResult;
-use crate::settings::{SettingsStore, WebhookKind};
+use crate::settings::{SettingsStore, WebhookKind, WebhookLevel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -21,6 +21,14 @@ pub enum Level {
 }
 
 impl Level {
+    fn should_send(self, threshold: WebhookLevel) -> bool {
+        match threshold {
+            WebhookLevel::Off => false,
+            WebhookLevel::Error => self == Self::Error,
+            WebhookLevel::Warning => self != Self::Info,
+        }
+    }
+
     fn as_str(self) -> &'static str {
         match self {
             Self::Info => "info",
@@ -76,7 +84,10 @@ impl Alerts {
                     rusqlite::params![level.as_str(), stored_kind, stored_message, now_ms()],
                 )?;
                 // A year of alerts is plenty.
-                conn.execute("DELETE FROM alerts WHERE created_at < ?1", [now_ms() - 365 * 86_400_000])?;
+                conn.execute(
+                    "DELETE FROM alerts WHERE resolved = 1 AND created_at < ?1",
+                    [now_ms() - 365 * 86_400_000],
+                )?;
                 Ok(true)
             })
             .await
@@ -144,7 +155,9 @@ impl Alerts {
     pub async fn dismiss(&self, id: i64) -> AppResult<()> {
         self.db
             .write(move |conn| {
-                conn.execute("UPDATE alerts SET resolved = 1 WHERE id = ?1", [id])?;
+                if conn.execute("UPDATE alerts SET resolved = 1 WHERE id = ?1 AND resolved=0", [id])? == 0 {
+                    return Err(crate::error::AppError::not_found());
+                }
                 Ok(())
             })
             .await
@@ -158,7 +171,7 @@ impl Alerts {
 
     async fn send(&self, level: Level, kind: &str, message: &str) {
         let settings = self.settings.get().await;
-        if settings.webhook_url.is_empty() || level == Level::Info {
+        if settings.webhook_url.is_empty() || !level.should_send(settings.webhook_level) {
             return;
         }
         let title = format!("Vixion {}", level.as_str());
@@ -182,5 +195,20 @@ impl Alerts {
             Ok(response) => tracing::warn!(status = %response.status(), "the alert webhook refused the alert"),
             Err(error) => tracing::warn!(%error, "the alert webhook is unreachable"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webhook_threshold_preserves_existing_defaults() {
+        assert!(Level::Warning.should_send(WebhookLevel::default()));
+        assert!(Level::Error.should_send(WebhookLevel::default()));
+        assert!(!Level::Info.should_send(WebhookLevel::default()));
+        assert!(!Level::Warning.should_send(WebhookLevel::Error));
+        assert!(Level::Error.should_send(WebhookLevel::Error));
+        assert!(!Level::Error.should_send(WebhookLevel::Off));
     }
 }

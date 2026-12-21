@@ -4,7 +4,7 @@
  * accent (a warm pastel sunset, butter yellow to apricot to candy pink).
  *
  * Colours go by the design system's names (`bg-raised`, `text-fg-muted`, `border-line`) through its Tailwind bridge;
- * below are only the colours Vixion adds.
+ * theme.css holds the local colours and contrast adjustments.
  * The interface stays neutral and flat; colour only carries meaning: the accent marks what is active or primary,
  * red means live (and only live), amber means a recording will expire soon.
  */
@@ -14,36 +14,23 @@
 @import 'xantoom-design/components/actions.css';
 @import 'xantoom-design/components/forms.css';
 @import 'xantoom-design/components/content.css';
+@import 'xantoom-design/components/data.css';
 @import 'xantoom-design/components/feedback.css';
 @import 'xantoom-design/components/navigation.css';
+@import 'xantoom-design/components/site.css';
 @import 'xantoom-design/components/overlays.css';
 @import 'xantoom-design/components/extras.css';
 @import 'xantoom-design/themes/vixion.css';
 @import 'xantoom-design/tailwind.css';
 
-:root {
-	--live: light-dark(#e5262f, #ff4d55);
-	/* Under the white « Live » of a label, in either theme. */
-	--live-fill: #d9202a;
-	/* Twitch's own badge colours in the chat. */
-	--twitch-moderator: #00ad03;
-	--twitch-vip: #e005b9;
-	/* Under white words (a delete button, a failed mark): the light red is too pale for them in the dark. */
-	--danger-fill: light-dark(#c4321f, #d0392a);
-	--tip-bg: light-dark(#1d1d20, #0b0b0c);
-	--tip-ink: #f3f3f5;
-	/* On what is dark in either theme (the player, tooltips, toasts): the dark theme's values. */
-	--on-dark-accent: #ffb08f;
-	--on-dark-ok: #63dda3;
-	--on-dark-danger: #ff6b57;
-}
+@import './theme.css';
 
 @theme inline {
 	/* The design system's radii, set by the Vixion theme's knob. */
 	--radius-xs: calc(var(--x-radius-sm) / 2);
 
-	--color-raised-2: color-mix(in oklab, var(--x-raised) 92%, var(--x-fg));
-	--color-accent-soft: color-mix(in srgb, var(--x-fill-solid) 20%, transparent);
+	--color-raised-2: light-dark(var(--x-sunken-strong), color-mix(in oklab, var(--x-raised) 92%, var(--x-fg)));
+	--color-accent-soft: var(--x-chosen);
 	--color-live: var(--live);
 	--color-twitch-moderator: var(--twitch-moderator);
 	--color-twitch-vip: var(--twitch-vip);
@@ -65,74 +52,115 @@
 		min-height: 100%;
 	}
 
+	html:has(header[data-x-pinned]) {
+		scroll-padding-block-start: calc(5rem + env(safe-area-inset-top));
+	}
+
 	/* Administration tabs keep their edges in place, whether the tab scrolls or not. */
 	html:has([data-admin]) {
 		scrollbar-gutter: stable;
 	}
 
 	body {
+		font-size: var(--x-text-sm);
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
 		-webkit-tap-highlight-color: transparent;
 	}
 }
 
-/* What the accent fills: a bar, a share of a total. The logo's gradient is for the primary button alone. */
+/* Keep the reading order consistent across the wide channel grid and narrower lists. */
+@layer components {
+	.page-title {
+		font-size: var(--x-text-3xl);
+		line-height: var(--x-leading-tight);
+		overflow-wrap: anywhere;
+	}
+	.section-title {
+		font-size: var(--x-text-xl);
+		line-height: var(--x-leading-tight);
+		overflow-wrap: anywhere;
+	}
+	:is(.page-title, .section-title) > .x-count {
+		vertical-align: middle;
+		margin-inline-start: var(--x-space-2);
+		background: var(--x-hover);
+		color: var(--x-fg-muted);
+		font-variant-numeric: tabular-nums;
+		letter-spacing: normal;
+	}
+	.recording-title {
+		font-size: var(--x-text-md);
+		font-weight: var(--x-weight-bold);
+		line-height: 1.35;
+		overflow-wrap: anywhere;
+	}
+	.metric-value {
+		display: block;
+		font-size: var(--x-text-3xl);
+		font-weight: var(--x-weight-bold);
+		line-height: var(--x-leading-tight);
+		font-variant-numeric: tabular-nums;
+		overflow-wrap: anywhere;
+	}
+	.reading-note {
+		max-inline-size: 68ch;
+	}
+}
+
+/* Delineate pastel checked controls on light panels without changing their ink. */
+@layer components {
+	:is(.x-checkbox, .x-radio):is(:checked, :indeterminate) {
+		border-color: light-dark(var(--x-accent), transparent);
+	}
+	.x-switch:checked {
+		box-shadow: inset 0 0 0 1.5px light-dark(var(--x-accent), transparent);
+	}
+}
+
+/* Video progress is always drawn over a dark scrim. Charts follow the page. */
 @utility bg-accent-fill {
 	background-color: var(--x-fill-solid);
 }
 
-/* Things that open (menus, lists, tooltips) grow out of what opened them. */
-@keyframes menu-in {
-	from {
-		opacity: 0;
-		transform: translateY(var(--from-y, -6px)) scale(0.96);
-	}
-}
-
-.menu-in {
-	transform-origin: top center;
-	animation: menu-in 150ms var(--x-ease-out);
-}
-
-.menu-in[data-up='true'] {
-	--from-y: 6px;
-	transform-origin: bottom center;
-}
-
-.tooltip-in {
-	--from-y: 3px;
-	animation: menu-in 120ms var(--x-ease-out);
-}
-
-@keyframes fade-in {
-	from {
-		opacity: 0;
-	}
-}
-
-.fade-in {
-	animation: fade-in 200ms ease-out backwards;
-}
-
-/*
- * Nothing pops in: what appears in place (a message, a row, an extra field) unfolds from nothing
- * to its height while it fades in, and pushes what is below smoothly instead of all at once.
- */
-:root {
-	interpolate-size: allow-keywords;
-}
-
-@keyframes reveal {
-	from {
-		height: 0;
-		opacity: 0;
-	}
-}
-
+/* Transient surfaces respond to a gesture. Lists and pages paint in their final position. */
+.menu-in,
+.tooltip-in,
 .reveal {
-	overflow: clip;
-	animation: reveal 260ms var(--x-ease-out);
+	animation: x-fade var(--x-duration-fast) var(--x-ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.menu-in {
+		transition: translate var(--x-duration-fast) var(--x-ease-out);
+		@starting-style {
+			translate: 0 calc(-1 * var(--x-space-1));
+		}
+	}
+}
+
+/* Confirm a saved choice without moving the button or its neighbours. */
+.media-actions button[aria-pressed] > svg {
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+	opacity: 0.84;
+}
+.media-actions button[aria-pressed='true'] > svg {
+	opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.media-actions button[aria-pressed] > svg {
+		transition-property: opacity, scale;
+		transform-origin: center;
+	}
+	.media-actions button[aria-pressed='true'] > svg {
+		scale: 1.12;
+	}
+	.media-actions button:active:not(:disabled) > svg {
+		scale: 0.9;
+	}
+	.media-press:active:not(:disabled) {
+		scale: 0.97;
+	}
 }
 
 /* Red means live in Vixion, and nothing else: not the pale red of a deletion. */
@@ -141,29 +169,151 @@
 	color: var(--color-white);
 }
 
-/*
- * The player beside its chat. Keeps a Twitch theatre-mode column (21.25 rem / 340 px at default
- * text size) on standard screens, expanding into spare width on ultrawide monitors while staying
- * proportional on narrow landscape screens. Showing or hiding the chat slides its column.
- */
+/* Portrait tablets keep the chat below the picture. Reserve enough space for both
+   control rows and the double-tap zone even on the smallest phones. */
 .studio {
-	--chat-width: clamp(min(21.25rem, 32vw), calc(100vw - 100dvh * 16 / 9), 36rem);
-	transition: grid-template-columns 300ms var(--x-ease-out);
+	display: flex;
+	flex-direction: column;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+	& > section {
+		flex: 1;
+	}
+	&:has(> aside:not([inert])) > section {
+		flex: none;
+		aspect-ratio: 16 / 9;
+		min-block-size: min(13.5rem, 60dvh);
+		max-block-size: 60dvh;
+	}
+	& > aside[inert] {
+		display: none;
+	}
+}
+@media (orientation: landscape) and (width >= 34rem), (width >= 75rem) {
+	.studio {
+		--chat-width: clamp(clamp(14rem, 32vw, 21.25rem), calc(100vw - 100dvh * 16 / 9), 36rem);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) var(--chat-track);
+		&:has(> aside:not([inert])) > section {
+			aspect-ratio: auto;
+			min-block-size: 0;
+			max-block-size: none;
+		}
+		& > aside[inert] {
+			display: block;
+		}
+		& > aside > div {
+			inline-size: var(--chat-width);
+			border-block-start: 0;
+			border-inline-start: 1px solid var(--x-line);
+		}
+	}
 }
 
-/*
- * Without motion, what moves only fades. Hover lifts and zooms use Tailwind's motion-safe variant.
- */
-@media (prefers-reduced-motion: reduce) {
-	.studio {
-		transition: none;
-	}
+.studio > aside > div,
+.player-fade {
+	transition: opacity var(--x-duration-base) var(--x-ease-out);
+}
+.studio > aside[inert] > div {
+	opacity: 0;
+}
+.media-press,
+.timeline-thumb,
+.volume-range {
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+}
+.timeline-thumb {
+	opacity: 0;
+}
+.seek-track:is(:hover, :focus-visible, [data-dragging]) .timeline-thumb {
+	opacity: 1;
+}
 
-	.reveal,
-	.menu-in,
-	.tooltip-in {
-		animation: fade-in 120ms ease-out backwards !important;
+@media (prefers-reduced-motion: no-preference) {
+	.studio > aside > div {
+		transition-property: opacity, translate;
 	}
+	.studio > aside[inert] > div {
+		translate: var(--x-space-4) 0;
+	}
+	.studio > aside[inert]:dir(rtl) > div {
+		translate: calc(-1 * var(--x-space-4)) 0;
+	}
+	.media-press,
+	.timeline-thumb {
+		transition-property: opacity, scale;
+	}
+	.seek-rail,
+	.seek-cut {
+		transition: scale var(--x-duration-fast) var(--x-ease-out);
+	}
+	.seek-track:is(:hover, :focus-visible, [data-dragging]) .seek-rail {
+		scale: 1 2;
+	}
+	.seek-track:is(:hover, :focus-visible, [data-dragging]) .seek-cut {
+		scale: 1 1.33;
+	}
+	.seek-track:not(:hover, :focus-visible, [data-dragging]) .timeline-thumb {
+		scale: 0.6;
+	}
+	.seek-track[data-dragging] .timeline-thumb {
+		scale: 1.15;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.menu-in,
+	.tooltip-in,
+	.reveal {
+		animation-duration: 100ms;
+	}
+	.studio > aside > div,
+	.player-fade,
+	.timeline-thumb,
+	.volume-range,
+	.media-actions button[aria-pressed] > svg {
+		transition-duration: 100ms;
+	}
+}
+
+/* Leave the paused play button clear and keep one readout through repeated seeks. */
+.playback-cue {
+	top: 50%;
+	left: 50%;
+	translate: -50% -50%;
+	opacity: 0;
+	transition: opacity var(--x-duration-fast) var(--x-ease-out);
+}
+.playback-cue[data-kind='volume'] {
+	top: 30%;
+	@container (width < 28rem) {
+		top: 50%;
+	}
+}
+.playback-cue[data-kind='back'] {
+	left: 20%;
+}
+.playback-cue[data-kind='forward'] {
+	left: 80%;
+}
+.playback-cue[data-active] {
+	opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.playback-cue {
+		transition-property: opacity, scale;
+		scale: 0.94;
+	}
+	.playback-cue[data-active] {
+		scale: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.playback-cue {
+		transition-duration: 100ms;
+	}
+}
+.media-actions button[aria-busy='true'] > svg {
+	opacity: 0;
 }
 
 /* The volume beside the speaker: a thin bar, filled up to the level. */
@@ -208,4 +358,361 @@
 	border: 0;
 	border-radius: 50%;
 	background: var(--color-white);
+}
+
+/* Keep long channel names and device descriptions inside the top layer. */
+.x-dialog :is(h1, .x-dialog-head p),
+.x-tooltip,
+.x-toast > p {
+	overflow-wrap: anywhere;
+}
+
+.x-tooltip {
+	max-block-size: min(12rem, 42dvh);
+	overflow-y: auto;
+}
+
+.x-dialog-body {
+	scroll-padding-block: var(--x-space-3);
+}
+
+.x-dialog:has(.x-dialog-body) > .x-dialog-actions {
+	margin-block-start: var(--x-space-4);
+	padding-block-start: var(--x-space-4);
+	border-block-start: 1px solid var(--x-line);
+}
+
+header .x-menu:not(.x-menu .x-menu) {
+	max-block-size: calc(100dvh - 5rem);
+}
+
+/* Keep the list anchored unless neither side of the field can fit it. */
+.x-menu:has(> [role='listbox']) {
+	position-try-fallbacks:
+		flip-block,
+		flip-inline,
+		flip-block flip-inline,
+		--vixion-centered-list;
+}
+
+@position-try --vixion-centered-list {
+	position-area: none;
+	inset: 0;
+	margin: auto;
+}
+
+/* Leave bottom-sheet actions and playback controls reachable when feedback arrives. */
+.x-toaster {
+	max-block-size: 32dvh;
+	overflow: auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+}
+
+dialog .x-toaster,
+body:has(.studio) .x-toaster {
+	inset-block: max(var(--x-space-3), env(safe-area-inset-top)) auto;
+}
+
+/* The design system moves the notification region into the topmost dialog.
+   Reserve the top edge for that region, including on short landscape screens. */
+.x-dialog:has(> .x-toaster:popover-open) {
+	--notice-space: min(7rem, 26dvh);
+	inset-block: var(--notice-space) 0;
+	max-block-size: min(48rem, 100dvh - var(--notice-space));
+}
+.x-dialog > .x-toaster {
+	max-block-size: calc(var(--notice-space) - max(var(--x-space-3), env(safe-area-inset-top)) - var(--x-space-1));
+}
+
+.x-toast[data-closing] {
+	pointer-events: none;
+}
+
+@media (width < 40rem) {
+	.x-toaster {
+		inset-block: max(var(--x-space-3), env(safe-area-inset-top)) auto;
+	}
+	.x-toast > .x-button:not([data-icon]) {
+		grid-column: 2;
+		justify-self: start;
+	}
+	.x-toast > .x-button[data-icon] {
+		grid-column: -2;
+		grid-row: 1;
+	}
+	.x-toast:has(> .x-button:not([data-icon])) {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+}
+
+@media (pointer: coarse) {
+	.x-menu-item,
+	.x-toast > .x-button {
+		min-block-size: 2.75rem;
+	}
+	.x-toast > .x-button[data-icon] {
+		min-inline-size: 2.75rem;
+	}
+}
+
+@media (height < 30rem) {
+	.x-dialog:has(> .x-dialog-body) {
+		max-block-size: calc(100dvh - var(--notice-space, 0px));
+		padding-block: var(--x-space-3);
+	}
+	.x-dialog .x-dialog-head {
+		margin-block-end: var(--x-space-3);
+	}
+	.x-dialog:has(.x-dialog-body) > .x-dialog-actions {
+		margin-block-start: var(--x-space-2);
+		padding-block-start: var(--x-space-2);
+	}
+}
+
+/* Move facts beside the identity when the directory runs out of columns. */
+.access-table {
+	container-type: inline-size;
+	max-block-size: min(65dvh, 48rem);
+	scroll-padding-block-start: calc(2 * var(--x-space-6) + var(--x-space-4));
+}
+.access-table .x-table {
+	& th {
+		z-index: 1;
+	}
+	& th > button {
+		margin-inline: calc(-1 * var(--x-space-2));
+	}
+	& td:last-child,
+	& th:last-child {
+		width: 1%;
+	}
+	& tr:focus-within {
+		background: var(--x-hover);
+	}
+	& .access-role,
+	& .access-rights,
+	& .access-activity {
+		display: none;
+	}
+	@container (width >= 32rem) {
+		& .access-rights {
+			display: table-cell;
+		}
+		& .access-inline-rights {
+			display: none;
+		}
+	}
+	@container (width >= 42rem) {
+		& .access-role {
+			display: table-cell;
+		}
+		& .access-inline-role {
+			display: none;
+		}
+	}
+	@container (width >= 54rem) {
+		& .access-activity {
+			display: table-cell;
+		}
+		& .access-inline-activity {
+			display: none;
+		}
+	}
+}
+
+/* One keyboard stop per editable row, with the full row as a touch target. */
+.access-table .access-edit {
+	/* Scaling the pressed button would shrink the hit area back to the icon. */
+	scale: none;
+	position: static;
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+}
+@media (pointer: coarse) {
+	.access-table th button,
+	.x-search > button {
+		min-block-size: 2.75rem;
+	}
+	.x-search > button {
+		min-inline-size: 2.75rem;
+		inset-inline-end: 0;
+	}
+}
+
+.x-card .x-badge,
+header .x-badge {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.capture-data {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--x-space-2) var(--x-space-4);
+	@container (width < 22rem) {
+		column-gap: var(--x-space-2);
+	}
+	padding: var(--x-space-3) var(--x-space-4);
+	border-block-start: 1px solid var(--x-line);
+	font-size: var(--x-text-xs);
+	font-variant-numeric: tabular-nums;
+	color: var(--x-fg-muted);
+}
+.capture-data > span {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--x-space-1);
+	overflow-wrap: anywhere;
+}
+.capture-data svg {
+	inline-size: 1rem;
+	block-size: 1rem;
+	flex: none;
+}
+.archive-flags .x-badge {
+	white-space: normal;
+}
+.archive-flags svg {
+	flex: none;
+}
+
+/* Keep keyboard focus visible against the video and inside clipped thumbnails. */
+@layer components {
+	.studio > section :is(button, a, [role='slider'], input):focus-visible:not([popover] *) {
+		outline-color: var(--color-white);
+		box-shadow: 0 0 0 5px var(--color-black);
+	}
+	.group\/play:focus-visible {
+		outline-offset: -4px;
+		outline-color: var(--color-white);
+		box-shadow: inset 0 0 0 5px var(--color-black);
+	}
+}
+
+@media (forced-colors: active) {
+	#channel-search:focus-visible,
+	[role='option'][aria-selected='true'] {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
+	}
+}
+
+/* The header and the bottom navigation share the same links and keyboard order. */
+.app-shell > header {
+	padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.app-shell > main:not(:has(.studio)) {
+	padding: 0 env(safe-area-inset-right) var(--mobile-nav-height, env(safe-area-inset-bottom))
+		env(safe-area-inset-left);
+}
+@media (width < 40rem) and (height >= 30rem) and (orientation: portrait) {
+	html:has(.app-shell):not(:has(.studio)) {
+		--mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
+		scroll-padding-block-end: var(--mobile-nav-height);
+	}
+	.app-shell:not(:has(.studio)) {
+		& .brand-name {
+			display: inline;
+		}
+		& .primary-nav {
+			position: fixed;
+			inset: auto 0 0;
+			block-size: var(--mobile-nav-height);
+			background: var(--x-surface);
+			border-block-start: 1px solid var(--x-line);
+			padding: var(--x-space-1) max(var(--x-space-2), env(safe-area-inset-right))
+				calc(var(--x-space-1) + env(safe-area-inset-bottom)) max(var(--x-space-2), env(safe-area-inset-left));
+		}
+		& .primary-nav > .x-navlink {
+			display: flex;
+			flex: 1 1 0;
+			min-inline-size: 0;
+			block-size: 100%;
+			flex-direction: column;
+			justify-content: center;
+			padding-inline: var(--x-space-1);
+			gap: var(--x-space-1);
+			font-size: var(--x-text-xs);
+			line-height: var(--x-leading-tight);
+			& > svg {
+				inline-size: 1.25rem;
+				block-size: 1.25rem;
+			}
+			& > span {
+				display: block;
+			}
+		}
+	}
+}
+@media (pointer: coarse) {
+	#channel-search,
+	.x-input,
+	.x-select,
+	.x-search input {
+		font-size: var(--x-text-md);
+	}
+	header .x-navlink {
+		min-inline-size: var(--x-size-control-touch);
+		justify-content: center;
+	}
+	.x-navlink:active,
+	.media-press:active {
+		background-color: var(--x-press);
+	}
+	.seek-track,
+	.volume-range {
+		min-block-size: var(--x-size-control-touch);
+	}
+}
+
+/* Add a column only when every recording still has room for its title and actions. */
+.library-results {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 37rem), 1fr));
+	& > li {
+		min-inline-size: 0;
+		border-block-end: 1px solid var(--x-line);
+	}
+}
+
+@media (width >= 80rem) and (height >= 40rem) {
+	html:has(.library-toolbar) {
+		scroll-padding-block-start: calc(10rem + env(safe-area-inset-top));
+	}
+	.library-toolbar {
+		position: sticky;
+		inset-block-start: calc(4rem + 1px + env(safe-area-inset-top));
+		z-index: 1;
+		background-color: var(--x-bg);
+		padding-block: var(--x-space-3);
+		margin-block: calc(-1 * var(--x-space-3));
+	}
+}
+
+@container (width >= 68rem) {
+	.settings-fields {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		& > :only-child {
+			grid-column: 1 / -1;
+		}
+	}
+}
+
+/* Match the overlay to the picture when an ultrawide stage has black bars on both sides.
+   Leave enough room for the desktop controls on narrow recordings and short windows. */
+@media (width >= 75rem) {
+	.studio[data-chat-width='compact'] {
+		--chat-width: 20rem;
+	}
+	.studio[data-chat-width='wide'] {
+		--chat-width: min(36rem, 36vw);
+	}
+	.studio > section > .player-fade {
+		margin-inline: auto;
+		max-inline-size: max(64rem, calc(100dvh * var(--picture-ratio)));
+	}
 }

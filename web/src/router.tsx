@@ -3,6 +3,7 @@ import { channelQuery, streamQuery } from './lib/queries';
 import { queryClient } from './lib/query';
 import { routeParams } from './lib/session';
 import { AdminIndex, AdminLayout } from './pages/Admin';
+import { LibraryPage, librarySearch } from './pages/Library';
 import { NotFound, PageError } from './pages/NotFound';
 import { Shell } from './pages/Shell';
 import { StreamersPage } from './pages/Streamers';
@@ -98,6 +99,12 @@ const admin = createRoute({
 });
 
 const routes = [
+	createRoute({
+		getParentRoute: () => root,
+		path: '/-/library',
+		validateSearch: librarySearch,
+		component: LibraryPage,
+	}),
 	createRoute({ getParentRoute: () => root, path: '/', component: StreamersPage }),
 	admin.addChildren([
 		createRoute({ getParentRoute: () => admin, path: '/', component: AdminIndex }),

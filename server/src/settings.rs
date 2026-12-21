@@ -18,6 +18,15 @@ pub enum WebhookKind {
     Generic,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WebhookLevel {
+    Off,
+    Error,
+    #[default]
+    Warning,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -26,12 +35,21 @@ pub struct Settings {
     /// Records H.264 only, even when the broadcaster sends HEVC or AV1.
     pub h264_only: bool,
     pub record_chat: bool,
+    pub recording_paused: bool,
+    /// Zero leaves the number of simultaneous captures unrestricted.
+    pub max_recordings: u32,
+    /// Preferred Twitch rendition ceiling. Zero chooses the best available.
+    pub max_height: u32,
+    pub trim_on_low_space: bool,
+    pub session_days: u32,
+    pub server_name: String,
     /// Free space under which an alert is raised, in gigabytes.
     pub disk_warning_gb: u32,
     /// Free space under which new recordings don't start and the oldest unprotected are removed.
     pub disk_reserve_gb: u32,
     pub webhook_url: String,
     pub webhook_kind: WebhookKind,
+    pub webhook_level: WebhookLevel,
     /// Where the Twitch token comes from: `config` (environment or argument), `stored` (saved from
     /// the interface by an earlier version), or none. The token itself is only sent on request.
     #[serde(skip_deserializing)]
@@ -44,18 +62,40 @@ impl Default for Settings {
             retention_days: 14,
             h264_only: false,
             record_chat: true,
+            recording_paused: false,
+            max_recordings: 0,
+            max_height: 0,
+            trim_on_low_space: true,
+            session_days: 30,
+            server_name: String::new(),
             disk_warning_gb: 20,
             disk_reserve_gb: 5,
             webhook_url: String::new(),
             webhook_kind: WebhookKind::Discord,
+            webhook_level: WebhookLevel::Warning,
             twitch_token_source: None,
         }
     }
 }
 
 impl Settings {
+    pub fn can_start(&self, running: usize) -> bool {
+        !self.recording_paused && (self.max_recordings == 0 || running < self.max_recordings as usize)
+    }
+
     fn validate(&mut self) -> AppResult<()> {
-        self.retention_days = self.retention_days.min(3650);
+        self.server_name = self.server_name.trim().to_owned();
+        if self.server_name.chars().count() > 48
+            || self.server_name.chars().any(char::is_control)
+            || !(1..=90).contains(&self.session_days)
+            || self.max_recordings > 100
+            || !matches!(self.max_height, 0 | 360 | 480 | 720 | 1080 | 1440)
+            || self.retention_days > 3650
+            || self.disk_warning_gb > 100_000
+            || self.disk_reserve_gb > 100_000
+        {
+            return Err(AppError::bad_request("invalid_settings", "Invalid settings"));
+        }
         self.webhook_url = self.webhook_url.trim().to_owned();
         if !self.webhook_url.is_empty()
             && !self.webhook_url.starts_with("https://")
@@ -174,9 +214,34 @@ impl SettingsStore {
         self.current.read().await.clone()
     }
 
-    pub async fn update(&self, mut settings: Settings) -> AppResult<Settings> {
+    // Serialize the read-modify-write so unrelated changes from two tabs cannot overwrite one another.
+    pub async fn update(
+        &self,
+        patch: serde_json::Map<String, serde_json::Value>,
+        capacity: Option<u64>,
+    ) -> AppResult<Settings> {
+        let mut current = self.current.write().await;
+        let mut value = serde_json::to_value(&*current)?;
+        for (key, next) in patch {
+            if key == "twitch_token_source" {
+                continue;
+            }
+            if value.get(&key).is_none() {
+                return Err(AppError::bad_request("invalid_settings", "Unknown setting"));
+            }
+            value[key] = next;
+        }
+        let mut settings: Settings =
+            serde_json::from_value(value).map_err(|_| AppError::bad_request("invalid_settings", "Invalid settings"))?;
         settings.validate()?;
-        settings.twitch_token_source = self.current.read().await.twitch_token_source;
+        if (settings.disk_reserve_gb != current.disk_reserve_gb
+            || (!current.trim_on_low_space && settings.trim_on_low_space))
+            && (settings.disk_reserve_gb == 0
+                || capacity.is_some_and(|total| (u64::from(settings.disk_reserve_gb) << 30) >= total))
+        {
+            return Err(AppError::bad_request("invalid_settings", "Invalid disk reserve"));
+        }
+        settings.twitch_token_source = current.twitch_token_source;
         let json = serde_json::to_string(&settings)?;
         self.db
             .write(move |conn| {
@@ -188,7 +253,7 @@ impl SettingsStore {
             })
             .await?;
         remember_retention(&settings);
-        *self.current.write().await = settings.clone();
+        *current = settings.clone();
         Ok(settings)
     }
 
@@ -221,6 +286,21 @@ mod tests {
         assert_eq!(settings.retention_days, 0);
         assert!(settings.h264_only);
         assert_eq!(settings.webhook_kind, WebhookKind::Discord);
+    }
+
+    #[test]
+    fn recording_limits_and_legacy_settings() {
+        let mut settings = parse(r#"{"h264_only":true}"#);
+        assert!(settings.can_start(100));
+        assert!(settings.trim_on_low_space);
+        assert_eq!(settings.session_days, 30);
+        settings.max_recordings = 2;
+        assert!(settings.can_start(1));
+        assert!(!settings.can_start(2));
+        settings.recording_paused = true;
+        assert!(!settings.can_start(0));
+        settings.session_days = 0;
+        assert!(settings.validate().is_err());
     }
 
     #[test]

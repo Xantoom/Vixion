@@ -155,6 +155,7 @@ struct Earlier {
 }
 
 struct Session<'a> {
+    picture: Picture,
     app: &'a AppState,
     broadcast: &'a Broadcast,
     folder: String,
@@ -179,28 +180,39 @@ async fn sleep_or_stop(stop: &mut watch::Receiver<bool>, duration: Duration) {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Picture {
+    h264_only: bool,
+    max_height: u32,
+}
+
 /// Finds the best playlist. Without a token, the `popout` player gets no pre-roll ad and the
 /// source quality; the `site` player is asked too when it may offer HEVC or AV1.
 async fn pick_source(
     app: &AppState,
     login: &str,
     token: Option<&str>,
-    h264_only: bool,
+    picture: Picture,
 ) -> Result<Option<Source>, TwitchError> {
+    let Picture { h264_only, max_height } = picture;
     let mut player = if token.is_some() { "site" } else { "popout" };
     let mut variants = app.twitch.variants(login, player, token, h264_only).await?;
-    let best = hls::best_variant(&variants, h264_only).cloned();
+    let best = hls::best_variant(&variants, h264_only, max_height).cloned();
     if token.is_none()
         && !h264_only
         && best.as_ref().is_some_and(|variant| variant.video_codec() == "h264")
         && let Ok(site) = app.twitch.variants(login, "site", None, h264_only).await
-        && let Some(better) = hls::best_variant(&site, h264_only)
-        && best.as_ref().is_some_and(|best| better.height > best.height || better.video_codec() != "h264")
+        && let Some(better) = hls::best_variant(&site, h264_only, max_height)
+        && best.as_ref().is_some_and(|best| {
+            let rank = hls::height_rank(better.height, max_height);
+            let original = hls::height_rank(best.height, max_height);
+            rank > original || (rank == original && better.video_codec() != "h264")
+        })
     {
         variants = site;
         player = "site";
     }
-    Ok(hls::best_variant(&variants, h264_only).cloned().map(|variant| Source {
+    Ok(hls::best_variant(&variants, h264_only, max_height).cloned().map(|variant| Source {
         playlist: variant.uri.clone(),
         variant,
         player,
@@ -208,13 +220,15 @@ async fn pick_source(
 }
 
 /// Looks for the same picture from another player type that isn't showing an ad right now.
-async fn dodge_ad(app: &AppState, login: &str, current: &Source) -> Option<Source> {
+async fn dodge_ad(app: &AppState, login: &str, current: &Source, picture: Picture) -> Option<Source> {
     let token = app.settings.twitch_token().await;
-    let h264_only = app.settings.get().await.h264_only;
+    let Picture { h264_only, max_height } = picture;
     for player in AD_FREE_PLAYERS.into_iter().filter(|player| *player != current.player) {
         let Ok(variants) = app.twitch.variants(login, player, token.as_deref(), h264_only).await else { continue };
-        let Some(variant) = hls::best_variant(&variants, h264_only) else { continue };
-        if variant.height < current.variant.height || variant.video_codec() != current.variant.video_codec() {
+        let Some(variant) = hls::best_variant(&variants, h264_only, max_height) else { continue };
+        if hls::height_rank(variant.height, max_height) < hls::height_rank(current.variant.height, max_height)
+            || variant.video_codec() != current.variant.video_codec()
+        {
             continue;
         }
         let Ok(text) = app.twitch.get_text(&variant.uri).await else { continue };
@@ -227,12 +241,16 @@ async fn dodge_ad(app: &AppState, login: &str, current: &Source) -> Option<Sourc
 }
 
 /// Picks a source, waiting while the broadcast isn't playable yet.
-async fn wait_for_source(app: &AppState, login: &str, stop: &mut watch::Receiver<bool>) -> Option<Source> {
+async fn wait_for_source(
+    app: &AppState,
+    login: &str,
+    stop: &mut watch::Receiver<bool>,
+    picture: Picture,
+) -> Option<Source> {
     let started = Instant::now();
     let mut token = app.settings.twitch_token().await;
     while !*stop.borrow() && started.elapsed() < START_PATIENCE {
-        let h264_only = app.settings.get().await.h264_only;
-        let Some(picked) = unless_stopped(stop, pick_source(app, login, token.as_deref(), h264_only)).await else {
+        let Some(picked) = unless_stopped(stop, pick_source(app, login, token.as_deref(), picture)).await else {
             break;
         };
         match picked {
@@ -279,7 +297,9 @@ pub async fn run(
     chat_count: Arc<AtomicU64>,
 ) -> Ended {
     let login = broadcast.login.clone();
-    let Some(mut source) = wait_for_source(app, &login, &mut stop).await else {
+    let settings = app.settings.get().await;
+    let picture = Picture { h264_only: settings.h264_only, max_height: settings.max_height };
+    let Some(mut source) = wait_for_source(app, &login, &mut stop, picture).await else {
         if *stop.borrow() {
             return Ended::Done;
         }
@@ -343,7 +363,7 @@ pub async fn run(
     app.alerts.resolve("storage").await;
 
     let (chat_stop, chat_stop_rx) = watch::channel(false);
-    let chat_task = app.settings.get().await.record_chat.then(|| {
+    let chat_task = settings.record_chat.then(|| {
         tokio::spawn(chat::record(login.clone(), path.join(storage::CHAT_FILE), chat_stop_rx, Arc::clone(&chat_count)))
     });
     let thumbnail_task = broadcast.preview_url.clone().map(|url| {
@@ -352,6 +372,7 @@ pub async fn run(
     });
 
     let mut session = Session {
+        picture,
         app,
         broadcast: &broadcast,
         folder,
@@ -412,7 +433,7 @@ impl Session<'_> {
                         if !unless_stopped(stop, self.still_live()).await.unwrap_or(false) {
                             break;
                         }
-                        if let Some(next) = wait_for_source(self.app, &login, stop).await {
+                        if let Some(next) = wait_for_source(self.app, &login, stop, self.picture).await {
                             *source = next;
                         }
                     }
@@ -426,7 +447,9 @@ impl Session<'_> {
                 && last_dodge.is_none_or(|at| at.elapsed() >= DODGE_EVERY)
             {
                 last_dodge = Some(Instant::now());
-                if let Some(next) = unless_stopped(stop, dodge_ad(self.app, &login, source)).await.flatten() {
+                if let Some(next) =
+                    unless_stopped(stop, dodge_ad(self.app, &login, source, self.picture)).await.flatten()
+                {
                     *source = next;
                     continue;
                 }
@@ -495,7 +518,7 @@ impl Session<'_> {
                     break;
                 }
                 // Live, but this playlist stalled: ask for a new one.
-                if let Some(next) = wait_for_source(self.app, &login, stop).await {
+                if let Some(next) = wait_for_source(self.app, &login, stop, self.picture).await {
                     *source = next;
                 }
                 fresh = Instant::now();
@@ -547,6 +570,7 @@ impl Session<'_> {
             tracing::warn!(%login, sequence = segment.sequence, "segment lost");
             return None;
         };
+        crate::statistics::received(data.len());
         let result = match &segment.map {
             Some(map) => {
                 if init.as_ref().is_none_or(|(uri, _)| uri != map) {

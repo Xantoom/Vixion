@@ -87,11 +87,14 @@ pub async fn setup(
 
 async fn signed_in(app: &AppState, user_id: i64, headers: &HeaderMap) -> AppResult<Response> {
     let agent = headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).map(|v| v.chars().take(200).collect());
-    let token = auth::create_session(&app.db, user_id, agent).await?;
+    let settings = app.settings.get().await;
+    let days = i64::from(settings.session_days);
+    let token = auth::create_session(&app.db, user_id, agent, days).await?;
     let user = app.db.read(move |conn| auth::load_user(conn, user_id)).await?.ok_or_else(AppError::unauthorized)?;
+    crate::audit::record(app, &user, "session.login", "").await;
     // Who signed in, as `/me` tells it: the page has nothing more to ask before showing the app.
-    let me = Me { user, version: env!("CARGO_PKG_VERSION") };
-    Ok(([(header::SET_COOKIE, auth::session_cookie(&token, headers))], Json(me)).into_response())
+    let me = Me { user, server_name: settings.server_name, version: env!("CARGO_PKG_VERSION") };
+    Ok(([(header::SET_COOKIE, auth::session_cookie(&token, headers, days))], Json(me)).into_response())
 }
 
 pub async fn login(
@@ -136,7 +139,11 @@ pub async fn login(
 }
 
 pub async fn logout(State(app): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    let actor = auth::user_from_headers(&app, &headers).await.ok();
     auth::end_session(&app.db, &headers).await?;
+    if let Some(user) = actor {
+        crate::audit::record(&app, &user, "session.logout", "").await;
+    }
     Ok(([(header::SET_COOKIE, auth::clear_cookie())], StatusCode::NO_CONTENT).into_response())
 }
 
@@ -145,10 +152,11 @@ struct Me {
     #[serde(flatten)]
     user: CurrentUser,
     version: &'static str,
+    server_name: String,
 }
 
-pub async fn me(user: CurrentUser) -> Json<impl Serialize> {
-    Json(Me { user, version: env!("CARGO_PKG_VERSION") })
+pub async fn me(State(app): State<AppState>, user: CurrentUser) -> Json<impl Serialize> {
+    Json(Me { user, server_name: app.settings.get().await.server_name, version: env!("CARGO_PKG_VERSION") })
 }
 
 #[derive(Deserialize)]
@@ -196,6 +204,7 @@ pub async fn update_me(
             })
             .await?;
         tracing::info!(user = %user.username, "password changed");
+        crate::audit::record(&app, &user, "user.password", "").await;
     }
     if let Some(locale) = body.locale {
         let locale = locale.filter(|locale| matches!(locale.as_str(), "en" | "fr"));

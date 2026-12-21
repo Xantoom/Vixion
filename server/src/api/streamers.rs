@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
-use super::streams::{SUMMARY_COLUMNS, StreamSummary, summary_from_row};
+use super::streams::{SUMMARY_COLUMNS, SUMMARY_FROM, StreamSummary, summary_from_row};
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::db::now_ms;
@@ -108,7 +108,7 @@ pub async fn list(State(app): State<AppState>, user: CurrentUser) -> AppResult<J
 
 /// Twitch profiles, kept a minute: an open channel page refreshes often, and every viewer of it
 /// would otherwise ask Twitch again, outside the pace the recorder keeps.
-async fn cached_profile(app: &AppState, login: &str) -> Option<Profile> {
+async fn cached_profile(app: &AppState, login: &str) -> AppResult<Option<Profile>> {
     type Profiles = std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, Option<Profile>)>>;
     static PROFILES: std::sync::OnceLock<Profiles> = std::sync::OnceLock::new();
     const KEEP: std::time::Duration = std::time::Duration::from_secs(60);
@@ -117,11 +117,11 @@ async fn cached_profile(app: &AppState, login: &str) -> Option<Profile> {
     let profiles = PROFILES.get_or_init(Default::default);
     let cached = || profiles.lock().ok().and_then(|map| map.get(login).filter(|(at, _)| at.elapsed() < KEEP).cloned());
     if let Some((_, profile)) = cached() {
-        return profile;
+        return Ok(profile);
     }
     let _fetching = FETCHING.lock().await;
     if let Some((_, profile)) = cached() {
-        return profile;
+        return Ok(profile);
     }
     match app.twitch.profile(login).await {
         Ok(profile) => {
@@ -131,11 +131,11 @@ async fn cached_profile(app: &AppState, login: &str) -> Option<Profile> {
                     map.insert(login.to_owned(), (std::time::Instant::now(), profile.clone()));
                 }
             }
-            profile
+            Ok(profile)
         }
         Err(error) => {
             tracing::debug!(%error, %login, "no Twitch profile");
-            None
+            Err(AppError::new(StatusCode::BAD_GATEWAY, "upstream", "Twitch did not respond"))
         }
     }
 }
@@ -168,14 +168,16 @@ pub async fn channel(
                 .optional()?;
             let Some(streamer) = streamer else { return Ok((None, Vec::new())) };
             let mut statement = conn.prepare_cached(&format!(
-                "SELECT {SUMMARY_COLUMNS} FROM streams s WHERE s.streamer_id = ?1 ORDER BY s.started_at DESC, s.part DESC"
+                "SELECT {SUMMARY_COLUMNS} FROM {SUMMARY_FROM} WHERE s.streamer_id = ?1 ORDER BY s.started_at DESC, s.part DESC"
             ))?;
-            let rows = statement.query_map([streamer.id], summary_from_row)?;
+            let rows = statement.query_map([streamer.id,user.id], summary_from_row)?;
             Ok((Some(streamer), rows.collect::<Result<Vec<_>, _>>()?))
         }),
         cached_profile(&app, &login),
     );
     let (mut streamer, streams) = local?;
+    // A Twitch outage must not hide local recordings or turn an unknown channel into a false 404.
+    let profile = if streamer.is_some() { profile.unwrap_or_default() } else { profile? };
     if streamer.is_none() && profile.is_none() {
         return Err(AppError::not_found());
     }
@@ -398,6 +400,9 @@ pub async fn remove(
 /// Records again the broadcast on air that was stopped by hand: it carries on in the same stream.
 pub async fn resume(State(app): State<AppState>, user: CurrentUser, Path(id): Path<i64>) -> AppResult<StatusCode> {
     user.require("streamers.manage")?;
+    if !app.settings.get().await.can_start(app.recorder.live().len()) {
+        return Err(AppError::conflict("recording_unavailable", "Recording paused or concurrency limit reached"));
+    }
     app.recorder.resume(&app.db, id).await;
     app.recorder.check_now();
     tracing::info!(id, by = %user.username, "recording resumed by hand");

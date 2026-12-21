@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
-import { KeyRound, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { Link, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
+import { MonitorSmartphone, Tv, KeyRound, Library, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { toast as banner } from 'xantoom-design/js';
 import {
 	Brand,
 	Dialog,
@@ -11,9 +12,8 @@ import {
 	IconButton,
 	LanguageMenu,
 	Menu,
-	MenuGroup,
 	MenuItem,
-	MenuLabel,
+	LanguagesIcon,
 	MenuSeparator,
 	PasswordInput,
 	SystemIcon,
@@ -21,40 +21,114 @@ import {
 } from 'xantoom-design/react';
 import { LOCALES, type Locale, useLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
+import { alertText } from '@/lib/alerts';
 import { type Alert, ApiError, api } from '@/lib/api';
+import { notify } from '@/lib/events';
 import { meQuery, useCan, useMe } from '@/lib/session';
+import { passwordIssue } from '@/lib/setup';
+import { useNotices } from '@/stores/notices';
 import { type Theme, usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { DialogActions } from '@/ui/DialogActions';
+import { FormDialog } from '@/ui/FormDialog';
+import { focusContent } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
-import { type AdminPath, firstAdminPage } from './Admin';
+import { useInputCheck } from '@/ui/useInputCheck';
+import { firstAdminPage } from './Admin';
 import { ChannelSearch } from './ChannelSearch';
+import { Sessions } from './Sessions';
 
-/** Open alerts, polled for the dot on the administration button. */
+/** The first response establishes a baseline. Never replay old alerts on sign-in or unmute. */
 function useOpenAlerts(): number {
 	const can = useCan('logs.view');
+	const { id } = useMe();
+	const [prefs] = useNotices();
+	const t = useT();
+	const navigate = useNavigate();
+	const notice = useRef<ReturnType<typeof banner> | null>(null);
+	useEffect(
+		() => () => {
+			notice.current?.dismiss();
+			notice.current = null;
+		},
+		[id, can, prefs],
+	);
+	const previous = useRef<{ owner: number; last: number } | null>(null);
 	const { data } = useQuery({
-		queryKey: ['alerts'],
+		queryKey: ['alerts', id],
 		queryFn: async () => api.get<Alert[]>('/alerts'),
 		enabled: can,
 		refetchInterval: 60_000,
 	});
-	return data?.filter((alert) => !alert.resolved && alert.level !== 'info').length ?? 0;
+	const [now, setNow] = useState(Date.now);
+	useEffect(() => {
+		const delay = prefs.until - Date.now();
+		if (delay <= 0) return;
+		const timer = setTimeout(() => {
+			setNow(Date.now());
+		}, delay + 1);
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [prefs.until]);
+	useEffect(() => {
+		if (!can || !data) {
+			previous.current = null;
+			return;
+		}
+		const old = previous.current;
+		previous.current = { owner: id, last: data.reduce((max, a) => Math.max(max, a.id), 0) };
+		if (!old || old.owner !== id || !prefs.banners) return;
+		const incoming = data.filter(
+			(a) => a.id > old.last && a.created_at >= prefs.until && notify(a, prefs, Date.now()),
+		);
+		const first = incoming.find((a) => a.level === 'error') ?? incoming[0];
+		if (!first) return;
+		notice.current?.dismiss();
+		notice.current = banner(incoming.length > 1 ? t.logs.newAlerts(incoming.length) : alertText(first, t).title, {
+			tone: first.level === 'error' ? 'danger' : 'warning',
+			timeout: 8000,
+			action: {
+				label: t.logs.alerts,
+				onSelect: () => {
+					void navigate({ to: '/admin/logs' });
+				},
+			},
+		});
+	}, [can, data, id, navigate, prefs, t]);
+	return can ? (data?.filter((a) => !a.resolved && notify(a, prefs, now)).length ?? 0) : 0;
 }
 
 export function Shell() {
 	const t = useT();
 	const me = useMe();
-	// Only what the bar needs from the address: it doesn't draw again on every page change.
-	const studio = useRouterState({ select: (state) => /^\/[^/]+\/\d+$/.test(state.location.pathname) });
-	const inAdmin = useRouterState({ select: (state) => state.location.pathname.startsWith('/admin') });
+	const path = useRouterState({ select: (state) => state.location.pathname });
+	const studio = /^\/[^/]+\/\d+$/.test(path);
+	const inAdmin = path === '/admin' || path.startsWith('/admin/');
 	const alerts = useOpenAlerts();
 	const [searching, setSearching] = useState(false);
 	const [revealed, setRevealed] = useState(false);
-	const admin = firstAdminPage(me);
+	const admin = alerts > 0 ? '/admin/logs' : firstAdminPage(me);
 	// On a recording the picture takes the whole window: the bar slides over it from the top edge.
-	const hidden = studio && !revealed;
+	const hidden = studio && !revealed && !searching;
+	const closeSearch = () => {
+		setSearching(false);
+		requestAnimationFrame(() => {
+			document.getElementById('open-channel-search')?.focus();
+		});
+	};
+	const router = useRouter();
+	useEffect(
+		() =>
+			router.subscribe('onResolved', ({ pathChanged, fromLocation }) => {
+				if (pathChanged && fromLocation) {
+					setSearching(false);
+					setRevealed(false);
+					focusContent(true);
+				}
+			}),
+		[router],
+	);
 	const header = useRef<HTMLElement>(null);
 
 	// Shown over a recording: it goes away once the pointer moves below it.
@@ -72,13 +146,13 @@ export function Shell() {
 	}, [studio, revealed]);
 
 	return (
-		<div className="flex min-h-dvh flex-col">
+		<div className="app-shell group/shell flex min-h-dvh flex-col">
 			<a
 				href="#main"
 				onClick={(event) => {
 					// Moves the focus without touching the address, which the router reads.
 					event.preventDefault();
-					document.getElementById('main')?.focus();
+					focusContent(false);
 				}}
 				className="x-skip-link"
 			>
@@ -87,8 +161,8 @@ export function Shell() {
 			{hidden ? (
 				<div
 					aria-hidden
-					className="fixed inset-x-0 top-0 z-50 h-3"
-					onPointerEnter={() => {
+					className="hidden group-has-[.studio]/shell:block fixed inset-x-0 top-0 z-50 h-3"
+					onPointerMove={() => {
 						setRevealed(true);
 					}}
 				/>
@@ -102,71 +176,100 @@ export function Shell() {
 				onBlur={(event) => {
 					if (studio && !event.currentTarget.contains(event.relatedTarget)) setRevealed(false);
 				}}
-				className={`bg-bg border-line z-40 border-b transition-transform duration-200 ease-out ${studio ? 'fixed inset-x-0 top-0' : 'sticky top-0'} ${hidden ? '-translate-y-full' : ''}`}
+				className={`bg-bg border-line z-40 border-b motion-safe:transition-[translate] duration-base ease-out sticky top-0 group-has-[.studio]/shell:fixed group-has-[.studio]/shell:inset-x-0 ${hidden ? 'group-has-[.studio]/shell:-translate-y-full' : ''}`}
 			>
-				<div className="mx-auto flex h-16 max-w-[120rem] items-center gap-2 px-4 sm:gap-3 sm:px-6">
+				<div className="mx-auto flex h-14 sm:h-16 max-w-[120rem] items-center gap-1 px-3 sm:gap-3 sm:px-6">
 					{searching ? (
 						<>
-							<ChannelSearch
-								onDone={() => {
-									setSearching(false);
-								}}
-							/>
-							<IconButton
-								label={t.common.close}
-								onClick={() => {
-									setSearching(false);
-								}}
-							>
+							<ChannelSearch onDone={closeSearch} />
+							<IconButton label={t.common.close} onClick={closeSearch}>
 								<X size={20} />
 							</IconButton>
 						</>
 					) : (
 						<>
-							<Link to="/" className="flex flex-none items-center gap-2.5 rounded-sm" aria-label="Vixion">
+							<Link
+								to="/"
+								activeOptions={{ exact: true }}
+								className="flex h-11 flex-none items-center gap-2.5 rounded-sm px-2"
+								aria-label={'Vixion · ' + t.nav.streamers}
+								data-tip={t.nav.streamers}
+							>
 								<Brand name="vixion" size={30} />
-								<span className="text-xl hidden font-bold lg:inline">Vixion</span>
+								<span className="brand-name text-xl hidden font-bold min-[380px]:inline sm:hidden lg:inline">
+									Vixion
+								</span>
 							</Link>
-							<div className="mx-auto hidden w-full max-w-xl px-2 sm:block">
+							<nav aria-label={t.nav.main} className="primary-nav flex shrink-0 items-center gap-1">
+								<Link to="/" activeOptions={{ exact: true }} className="x-navlink max-md:hidden">
+									<Tv />
+									{t.nav.streamers}
+								</Link>
+								<Link
+									to="/-/library"
+									className="x-navlink max-lg:min-h-11"
+									aria-label={t.library.title}
+									data-tip={t.library.title}
+								>
+									<Library />
+									<span className="max-md:hidden">{t.library.title}</span>
+								</Link>
+								<button
+									type="button"
+									id="open-channel-search"
+									aria-label={t.search.label}
+									aria-keyshortcuts="/ Control+k Meta+k"
+									className="x-navlink min-h-11 sm:hidden"
+									onClick={() => {
+										setSearching(true);
+									}}
+								>
+									<Search />
+									<span className="hidden">{t.nav.search}</span>
+								</button>
+							</nav>
+							<div className="mx-auto hidden w-full min-w-0 max-w-xl px-2 sm:block">
 								<ChannelSearch />
 							</div>
 							<div className="flex-1 sm:hidden" />
-							<IconButton
-								label={t.search.label}
-								className="sm:hidden"
-								onClick={() => {
-									setSearching(true);
-								}}
-							>
-								<Search size={20} />
-							</IconButton>
-							<div className="flex items-center gap-1 max-lg:hidden">
+							<div className="flex shrink-0 items-center gap-1 max-lg:hidden">
 								<ThemeButton />
 								<LocaleMenu />
-								{admin ? (
-									<Link
-										to={admin}
-										aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.admin}
-										data-tip={t.nav.admin}
-										aria-current={inAdmin ? 'page' : undefined}
-										className="text-fg-faint hover:text-fg hover:bg-raised aria-[current=page]:text-fg aria-[current=page]:bg-raised relative grid size-10 place-items-center rounded-sm transition-colors"
-									>
-										<ShieldCheck size={20} />
-										{alerts > 0 ? (
-											<span
-												className="bg-danger absolute top-2 right-2 size-2 rounded-full"
-												aria-hidden
-											/>
-										) : null}
-									</Link>
-								) : null}
 							</div>
-							<AccountMenu admin={admin} alerts={alerts} />
+							{admin ? (
+								<Link
+									to={admin}
+									aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.admin}
+									data-tip={alerts ? t.nav.adminAlerts(alerts) : t.nav.admin}
+									aria-current={inAdmin ? 'page' : undefined}
+									className="x-navlink relative shrink-0 min-h-11"
+								>
+									<ShieldCheck />
+									<span className="max-xl:hidden">{t.nav.admin}</span>
+									{alerts > 0 ? (
+										<span
+											className="absolute end-0 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-xs font-bold text-[var(--x-on-accent)] xl:static xl:min-w-5 xl:leading-5"
+											aria-hidden
+										>
+											{alerts > 99 ? '99+' : alerts}
+										</span>
+									) : null}
+								</Link>
+							) : null}
+							<AccountMenu />
 						</>
 					)}
 				</div>
 			</header>
-			<main id="main" tabIndex={-1} className="flex-1 outline-none">
+			<main
+				id="main"
+				tabIndex={-1}
+				onFocus={() => {
+					if (studio) setRevealed(false);
+					if (searching) setSearching(false);
+				}}
+				className="flex-1 focus-visible:-outline-offset-2"
+			>
 				<Suspense fallback={<PageLoading />}>
 					<Outlet />
 				</Suspense>
@@ -204,7 +307,7 @@ function pickLocale(setPrefs: (changes: { locale: Locale }) => void, next: Local
 const FLAGS: Record<Locale, FlagCode> = { en: 'gb', fr: 'fr' };
 
 /** The design system's language menu: the language icon, then every language with its flag and its own name. */
-export function LocaleMenu() {
+export function LocaleMenu({ signedIn = true }: { signedIn?: boolean }) {
 	const t = useT();
 	const locale = useLocale();
 	const setPrefs = usePrefs((state) => state.set);
@@ -213,7 +316,8 @@ export function LocaleMenu() {
 			label={t.nav.language}
 			value={locale}
 			onChange={(next) => {
-				pickLocale(setPrefs, next);
+				if (signedIn) pickLocale(setPrefs, next);
+				else setPrefs({ locale: next });
 			}}
 			languages={(Object.keys(LOCALES) as Locale[]).map((code) => ({
 				code,
@@ -224,14 +328,11 @@ export function LocaleMenu() {
 	);
 }
 
-/**
- * The account, and below the large breakpoint the theme, the language and the administration too:
- * there they get their name, which an icon alone can't give on a touch screen.
- */
-function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: number }) {
+/** The menu item is hidden by the time its dialog closes. Return focus to the visible trigger. */
+function AccountMenu() {
 	const t = useT();
 	const me = useMe();
-	const navigate = useNavigate();
+	const trigger = useRef<HTMLButtonElement>(null);
 	const theme = usePrefs((state) => state.theme);
 	const locale = useLocale();
 	const setPrefs = usePrefs((state) => state.set);
@@ -239,6 +340,7 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 	const themeNames = { system: t.nav.themeSystem, light: t.nav.themeLight, dark: t.nav.themeDark };
 	const client = useQueryClient();
 	const [password, setPassword] = useState(false);
+	const [sessions, setSessions] = useState(false);
 
 	const signOut = async () => {
 		try {
@@ -260,85 +362,47 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 		<>
 			<Menu
 				label={t.nav.account}
+				className="w-72"
 				trigger={(props) => (
 					<button
 						type="button"
 						{...props}
+						ref={trigger}
 						aria-label={t.nav.account}
 						data-tip={t.nav.account}
-						className={`hover:bg-raised flex h-10 flex-none items-center gap-2.5 rounded-sm px-1.5 transition-colors lg:pe-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
+						data-tip-sub={me.username}
+						className={`hover:bg-raised flex h-11 min-w-11 justify-center flex-none items-center gap-2.5 rounded-sm px-1.5 lg:pe-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
 					>
 						<span className="relative flex-none">
 							<Avatar src={null} name={me.username} size={30} />
-							{alerts > 0 ? (
-								<span
-									className="bg-danger ring-bg absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 lg:hidden"
-									aria-hidden
-								/>
-							) : null}
 						</span>
-						<span className="text-sm hidden max-w-36 truncate font-medium lg:inline">{me.username}</span>
+						<span className="text-sm hidden max-w-36 truncate font-medium min-[1440px]:inline">
+							{me.username}
+						</span>
 					</button>
 				)}
 			>
-				<div className="px-2.5 pt-2 pb-2">
-					<div className="text-sm font-medium">{me.username}</div>
-					<div className="text-sm text-fg-faint">{t.users.roleNames[me.role] ?? me.role}</div>
+				<div className="flex items-center gap-3 p-3">
+					<Avatar src={null} name={me.username} size={36} />
+					<div className="min-w-0 text-sm">
+						<p className="font-bold truncate" data-tip={me.username}>
+							{me.username}
+						</p>
+						<p className="text-fg-muted truncate" data-tip={me.server_name || undefined}>
+							{t.users.roleNames[me.role] ?? me.role}
+							{me.server_name ? ' · ' + me.server_name : ''}
+						</p>
+					</div>
 				</div>
 				<MenuSeparator />
-				<div className="lg:hidden">
-					{admin ? (
-						<>
-							<MenuItem
-								icon={<ShieldCheck size={16} />}
-								onSelect={() => {
-									void navigate({ to: admin });
-								}}
-							>
-								<span className="flex items-center gap-2">
-									{t.nav.admin}
-									{alerts > 0 ? (
-										<span className="bg-danger-fill text-xs grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-medium text-white">
-											{alerts}
-										</span>
-									) : null}
-								</span>
-							</MenuItem>
-							<MenuSeparator />
-						</>
-					) : null}
-					<MenuLabel>{t.nav.theme}</MenuLabel>
-					<MenuGroup label={t.nav.theme}>
-						{THEMES.map((value) => (
-							<MenuItem
-								key={value}
-								icon={themeIcons[value]}
-								checked={theme === value}
-								onSelect={() => {
-									setPrefs({ theme: value });
-								}}
-							>
-								{themeNames[value]}
-							</MenuItem>
-						))}
-					</MenuGroup>
-					<MenuLabel>{t.nav.language}</MenuLabel>
-					<MenuGroup label={t.nav.language}>
-						{(Object.keys(LOCALES) as Locale[]).map((value) => (
-							<MenuItem
-								key={value}
-								icon={<Flag code={FLAGS[value]} />}
-								checked={locale === value}
-								onSelect={() => {
-									pickLocale(setPrefs, value);
-								}}
-							>
-								<span lang={value}>{LOCALES[value]}</span>
-							</MenuItem>
-						))}
-					</MenuGroup>
-					<MenuSeparator />
-				</div>
+				<MenuItem
+					icon={<MonitorSmartphone size={16} />}
+					onSelect={() => {
+						setSessions(true);
+					}}
+				>
+					{t.access.mySessions}
+				</MenuItem>
 				<MenuItem
 					icon={<KeyRound size={16} />}
 					onSelect={() => {
@@ -347,14 +411,69 @@ function AccountMenu({ admin, alerts }: { admin: AdminPath | null; alerts: numbe
 				>
 					{t.nav.password}
 				</MenuItem>
-				<MenuItem icon={<LogOut size={16} />} onSelect={() => void signOut()}>
+				<MenuSeparator />
+				<MenuItem
+					icon={themeIcons[theme]}
+					detail={themeNames[theme]}
+					items={THEMES.map((value) => (
+						<MenuItem
+							key={value}
+							icon={themeIcons[value]}
+							checked={theme === value}
+							onSelect={() => {
+								setPrefs({ theme: value });
+							}}
+						>
+							{themeNames[value]}
+						</MenuItem>
+					))}
+				>
+					{t.nav.theme}
+				</MenuItem>
+				<MenuItem
+					icon={<LanguagesIcon />}
+					detail={LOCALES[locale]}
+					items={(Object.keys(LOCALES) as Locale[]).map((value) => (
+						<MenuItem
+							key={value}
+							icon={<Flag code={FLAGS[value]} />}
+							checked={locale === value}
+							onSelect={() => {
+								pickLocale(setPrefs, value);
+							}}
+						>
+							<span lang={value}>{LOCALES[value]}</span>
+						</MenuItem>
+					))}
+				>
+					{t.nav.language}
+				</MenuItem>
+				<MenuSeparator />
+				<MenuItem tone="danger" icon={<LogOut size={16} />} onSelect={() => void signOut()}>
 					{t.nav.signOut}
 				</MenuItem>
 			</Menu>
+			{sessions ? (
+				<Dialog
+					open
+					onClose={() => {
+						setSessions(false);
+						trigger.current?.focus({ preventScroll: true });
+					}}
+					icon={<MonitorSmartphone />}
+					tone="accent"
+					size="lg"
+					title={t.access.mySessions}
+					closeLabel={t.common.close}
+				>
+					<Sessions all={false} />
+				</Dialog>
+			) : null}
 			{password ? (
 				<PasswordDialog
 					onClose={() => {
 						setPassword(false);
+						trigger.current?.focus({ preventScroll: true });
 					}}
 				/>
 			) : null}
@@ -369,9 +488,11 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 	const [open, setOpen] = useState(true);
 	const [current, setCurrent] = useState('');
 	const [next, setNext] = useState('');
+	const issue = passwordIssue(next);
+	const secret = useInputCheck(issue ? t.serverErrors[issue] : undefined);
 	// The field the server's answer is about.
 	const [wrong, setWrong] = useState<'current' | 'next'>('next');
-	const { busy, error, run } = useAction();
+	const { busy, error, run, setError } = useAction();
 	const close = () => {
 		setOpen(false);
 	};
@@ -394,16 +515,17 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 	const pwLabels = { show: t.auth.showPassword, hide: t.auth.hidePassword };
 
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
 			onClose={onClose}
-			// What is typed is never lost to a click outside.
-			closedby={current || next ? 'closerequest' : 'any'}
+			edited={!!(current || next)}
+			icon={<KeyRound />}
 			title={t.nav.password}
-			closeLabel={t.common.close}
-			actions={<DialogActions formId={formId} busy={busy} onCancel={close} />}
+			formId={formId}
+			busy={busy}
+			onCancel={close}
 		>
-			<form id={formId} className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
+			<form inert={busy} id={formId} className="flex flex-col gap-4" onSubmit={(event) => void submit(event)}>
 				<Field label={t.auth.currentPassword} error={wrong === 'current' ? (error ?? undefined) : undefined}>
 					{(control) => (
 						<PasswordInput
@@ -413,6 +535,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 							required
 							value={current}
 							onChange={(event) => {
+								setError(null);
 								setCurrent(event.target.value);
 							}}
 						/>
@@ -420,24 +543,26 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
 				</Field>
 				<Field
 					label={t.auth.newPassword}
-					hint={t.auth.passwordHint}
-					error={wrong === 'next' ? (error ?? undefined) : undefined}
+					hint={secret.error ? undefined : t.auth.passwordHint}
+					error={secret.error ?? (wrong === 'next' ? (error ?? undefined) : undefined)}
 				>
 					{(control) => (
 						<PasswordInput
 							{...control}
 							labels={pwLabels}
+							{...secret.input}
 							autoComplete="new-password"
 							required
 							minLength={8}
 							value={next}
 							onChange={(event) => {
+								setError(null);
 								setNext(event.target.value);
 							}}
 						/>
 					)}
 				</Field>
 			</form>
-		</Dialog>
+		</FormDialog>
 	);
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, Gem, Megaphone, Star, Sword, Video } from 'lucide-react';
-import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/i18n';
 import { type ChatAssets, type ChatLine, api } from '@/lib/api';
 import { formatClock, formatDate } from '@/lib/format';
@@ -182,16 +182,20 @@ const Line = memo(function Line({
 }) {
 	const t = useT();
 	const [revealed, setRevealed] = useState(false);
+	const messageId = useId();
 	const stamp = (
 		<button
 			type="button"
+			data-chat-time=""
+			aria-describedby={messageId}
 			tabIndex={-1}
+			aria-label={t.player.seekHere + ' · ' + formatClock(line.o / 1000)}
 			onClick={() => {
 				onSeek(line.o);
 			}}
 			data-tip={t.player.seekHere}
 			data-tip-sub={formatDate(line.t)}
-			className="text-sm text-fg-faint hover:text-accent x-tabular me-2 rounded-xs align-baseline transition-colors pointer-coarse:-mx-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
+			className="text-sm text-fg-faint hover:text-accent x-tabular me-2 rounded-xs align-baseline pointer-coarse:-ms-1 pointer-coarse:px-1 pointer-coarse:py-1.5"
 		>
 			{formatClock(line.o / 1000)}
 		</button>
@@ -201,7 +205,7 @@ const Line = memo(function Line({
 			<li className="px-3 py-1">
 				<div className="bg-accent-soft text-sm rounded-xs px-2.5 py-1.5 leading-relaxed">
 					{stamp}
-					<span className="text-accent font-medium">
+					<span id={messageId} className="text-accent font-medium">
 						<Megaphone size={14} className="me-1.5 inline -translate-y-px" />
 						{line.s || t.player.notice}
 					</span>
@@ -215,35 +219,37 @@ const Line = memo(function Line({
 		);
 	}
 	const action = line.k === 'a';
-	const hidden = deleted && !revealed;
+
 	return (
-		<li className={`hover:bg-raised text-sm px-3 py-0.5 leading-relaxed ${hidden ? 'opacity-45' : ''}`}>
+		<li className="hover:bg-raised text-sm px-3 py-0.5 leading-relaxed">
 			{stamp}
-			<Badges line={line} assets={assets} />
-			<Name line={line} />
-			{action ? ' ' : <span className="text-fg-faint">: </span>}
-			{deleted ? (
-				// Kept by the recording: one click shows what was said, quietly.
-				<button
-					type="button"
-					onClick={() => {
-						setRevealed(!revealed);
-					}}
-					aria-expanded={revealed}
-					data-tip={revealed ? t.player.hideDeleted : t.player.showDeleted}
-					className={`text-fg-faint inline rounded-xs text-start ${revealed ? '' : 'italic hover:text-fg'}`}
-				>
-					{revealed && line.m ? (
-						<Message text={line.m} emotes={line.e} assets={assets} />
-					) : (
-						<>&lt;{t.player.deletedMessage}&gt;</>
-					)}
-				</button>
-			) : (
-				<span className={action ? 'italic' : ''} style={action ? { color: nameColor(line) } : undefined}>
-					<Message text={line.m ?? ''} emotes={line.e} assets={assets} />
-				</span>
-			)}
+			<span id={messageId}>
+				<Badges line={line} assets={assets} />
+				<Name line={line} />
+				{action ? ' ' : <span className="text-fg-faint">: </span>}
+				{deleted ? (
+					// Kept by the recording: one click shows what was said, quietly.
+					<button
+						type="button"
+						onClick={() => {
+							setRevealed(!revealed);
+						}}
+						aria-expanded={revealed}
+						data-tip={revealed ? t.player.hideDeleted : t.player.showDeleted}
+						className={`text-fg-faint inline rounded-xs text-start ${revealed ? '' : 'italic hover:text-fg'}`}
+					>
+						{revealed && line.m ? (
+							<Message text={line.m} emotes={line.e} assets={assets} />
+						) : (
+							<>&lt;{t.player.deletedMessage}&gt;</>
+						)}
+					</button>
+				) : (
+					<span className={action ? 'italic' : ''} style={action ? { color: nameColor(line) } : undefined}>
+						<Message text={line.m ?? ''} emotes={line.e} assets={assets} />
+					</span>
+				)}
+			</span>
 		</li>
 	);
 });
@@ -275,6 +281,7 @@ export function ChatPanel({
 		enabled,
 	});
 	const { lines, loading, epoch, pin, showOlder } = useChat(streamId, timeMs, enabled);
+	const instructions = useId();
 	const scroller = useRef<HTMLDivElement>(null);
 	const [following, setFollowing] = useState(true);
 	const [lastEpoch, setLastEpoch] = useState(epoch);
@@ -363,9 +370,38 @@ export function ChatPanel({
 
 	return (
 		<div className="relative flex min-h-0 flex-1 flex-col">
+			<p id={instructions} className="x-visually-hidden">
+				{t.player.chatKeys}
+			</p>
 			<div
 				ref={scroller}
-				className={`min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-wrap:anywhere] ${following ? '[overflow-anchor:none]' : '[overflow-anchor:auto]'}`}
+				role="region"
+				aria-label={t.moments.chat}
+				aria-describedby={visible.length ? instructions : undefined}
+				tabIndex={visible.length ? 0 : undefined}
+				onKeyDown={(event) => {
+					if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+					const panel = event.currentTarget;
+					if (event.key === 'Escape' && event.target !== panel) {
+						event.preventDefault();
+						panel.focus({ preventScroll: true });
+						return;
+					}
+					if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+					// Keep hundreds of timestamps out of the tab order. Enter activates the focused button.
+					const row = (event.target as HTMLElement).closest('li');
+					const up = event.key === 'ArrowUp';
+					const next = row
+						? up
+							? row.previousElementSibling
+							: row.nextElementSibling
+						: panel.querySelector(up ? 'li:last-child' : 'li:first-child');
+					const stamp = next?.querySelector<HTMLButtonElement>('[data-chat-time]');
+					if (!stamp) return;
+					event.preventDefault();
+					stamp.focus();
+				}}
+				className={`min-h-0 flex-1 focus-visible:-outline-offset-2 overflow-x-hidden overflow-y-auto overscroll-contain [overflow-wrap:anywhere] ${following ? '[overflow-anchor:none]' : '[overflow-anchor:auto]'}`}
 			>
 				<div ref={content} className="py-2">
 					{!hasChat ? (
@@ -393,10 +429,11 @@ export function ChatPanel({
 				<button
 					type="button"
 					onClick={() => {
+						scroller.current?.focus({ preventScroll: true });
 						setFollowing(true);
 						pin(null);
 					}}
-					className="menu-in bg-tip text-tip-ink text-sm absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
+					className="reveal bg-tip text-tip-ink text-sm absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
 				>
 					<ArrowDown size={14} />
 					{t.player.goLive}

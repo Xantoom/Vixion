@@ -18,7 +18,7 @@ export function setUnauthorizedHandler(handler: () => void) {
 	onUnauthorized = handler;
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
 	// The header proves the request comes from this page's script: forms on other sites can't send it.
 	const headers: Record<string, string> = { 'x-vixion': '1' };
 	if (body !== undefined) headers['content-type'] = 'application/json';
@@ -29,6 +29,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 			headers,
 			body: body === undefined ? undefined : JSON.stringify(body),
 			credentials: 'same-origin',
+			keepalive,
 		});
 	} catch {
 		throw new ApiError(0, 'network', t().serverErrors.network ?? 'The server can’t be reached');
@@ -51,7 +52,8 @@ export const api = {
 	get: async <T>(path: string) => request<T>('GET', path),
 	post: async <T = void>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
 	put: async <T = void>(path: string, body: unknown) => request<T>('PUT', path, body),
-	patch: async <T = void>(path: string, body: unknown) => request<T>('PATCH', path, body),
+	patch: async <T = void>(path: string, body: unknown, keepalive = false) =>
+		request<T>('PATCH', path, body, keepalive),
 	delete: async <T = void>(path: string) => request<T>('DELETE', path),
 };
 
@@ -64,9 +66,12 @@ export type Permission =
 	| 'stats.view'
 	| 'logs.view'
 	| 'users.manage'
+	| 'sessions.manage'
+	| 'audit.view'
 	| 'settings.manage';
 
 export interface Me {
+	server_name?: string;
 	id: number;
 	username: string;
 	role_id: number;
@@ -174,6 +179,9 @@ export interface ChatAssets {
 type StreamStatus = 'recording' | 'done' | 'failed';
 
 export interface StreamSummary {
+	favorite: boolean;
+	later: boolean;
+	position_ms: number | null;
 	id: number;
 	streamer_id: number;
 	part: number;
@@ -268,18 +276,54 @@ export interface Folder {
 }
 
 export interface Settings {
+	server_name: string;
+	recording_paused: boolean;
+	max_height: number;
+	max_recordings: number;
+	trim_on_low_space: boolean;
+	session_days: number;
 	retention_days: number;
 	h264_only: boolean;
 	record_chat: boolean;
 	disk_warning_gb: number;
 	disk_reserve_gb: number;
 	webhook_url: string;
+	webhook_level: 'warning' | 'error' | 'off';
 	webhook_kind: 'discord' | 'ntfy' | 'generic';
 	/** Where the Twitch token comes from; it is set in the configuration, never from the interface. */
 	twitch_token_source: 'config' | 'stored' | null;
 }
 
+export interface StoragePreview {
+	disk: { total: number; free: number } | null;
+	bytes: number;
+	protected: number;
+	expired: number;
+	expired_bytes: number;
+	trim: number;
+	trim_bytes: number;
+	shortage: number;
+	overrides: number;
+}
+
 export interface SettingsResponse {
+	server: {
+		version: string;
+		uptime_ms: number;
+		recording: number;
+		http: string;
+		video: string;
+		public_port: number;
+		media_host: string;
+		origin: string | null;
+		tls: 'acme' | 'files' | 'off';
+		ddns: boolean;
+		upnp: boolean;
+		trust_proxy: boolean;
+		log_json: boolean;
+		config: Folder;
+		recordings: Folder;
+	};
 	settings: Settings;
 }
 

@@ -66,6 +66,7 @@ fn file_stream(
         .await
         .map_err(std::io::Error::other)??;
         let read = chunk.len() as u64;
+        crate::statistics::served(chunk.len());
         Ok(Some((chunk, (file, at + read, left - read))))
     })
 }

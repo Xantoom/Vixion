@@ -1,3 +1,5 @@
+import type { StreamSummary } from './api';
+
 /**
  * Where each recording was left, kept in this browser for each account: opening it again starts
  * there, and its card shows how far it was watched.
@@ -28,6 +30,8 @@ export function setProgressOwner(userId: number) {
 }
 
 interface Entry {
+	// Keep an unsent position only while the account still has the same previous position.
+	pendingFrom?: number | null;
 	/** Seconds into the video. */
 	at: number;
 	/** Seconds the video lasts. */
@@ -67,10 +71,10 @@ function write(entries: Record<string, Entry>) {
 	}
 }
 
-export function saveProgress(id: number, at: number, of: number) {
+export function saveProgress(id: number, at: number, of: number, pendingFrom?: number | null) {
 	if (!(of > 0) || !Number.isFinite(at)) return;
 	const entries = { ...read() };
-	entries[id] = { at: Math.round(at), of: Math.round(of), on: Date.now() };
+	entries[id] = { at: Math.round(at), of: Math.round(of), on: Date.now(), pendingFrom };
 	const ids = Object.keys(entries);
 	if (ids.length > KEPT) {
 		ids.sort((a, b) => (entries[a]?.on ?? 0) - (entries[b]?.on ?? 0));
@@ -88,16 +92,25 @@ export function forgetProgress(ids: readonly number[]) {
 	write(kept);
 }
 
+type Recording = Pick<StreamSummary, 'id' | 'position_ms' | 'duration_ms'>;
+
+function position(stream: Recording) {
+	const local = read()[stream.id];
+	return stream.position_ms == null || local?.pendingFrom === stream.position_ms
+		? local
+		: { at: stream.position_ms / 1000, of: stream.duration_ms / 1000 };
+}
+
 /** Where to start: where it was left, unless that was the very start or the very end. */
-export function resumeAt(id: number): number {
-	const entry = read()[id];
+export function resumeAt(stream: Recording): number {
+	const entry = position(stream);
 	if (!entry || entry.at < 10 || entry.at > entry.of - 20) return 0;
 	return entry.at;
 }
 
 /** How much was watched, from 0 to 1, or null when never opened. */
-export function watched(id: number): number | null {
-	const entry = read()[id];
+export function watched(stream: Recording): number | null {
+	const entry = position(stream);
 	if (!entry || entry.of <= 0) return null;
 	return Math.min(1, entry.at / entry.of);
 }

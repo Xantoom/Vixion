@@ -94,10 +94,16 @@ pub async fn delete_stream(app: &AppState, id: i64, by: Deletion) -> AppResult<b
 /// since a long broadcast fills a disk much faster than that.
 pub async fn run(app: AppState) {
     let mut minutes = 0u32;
+    let mut previous = std::time::Instant::now();
     loop {
         let result = if minutes.is_multiple_of(60) { sweep(&app).await } else { check_disk(&app, true).await };
         if let Err(error) = result {
             tracing::error!(%error, "retention sweep failed");
+        }
+        let elapsed = previous.elapsed();
+        previous = std::time::Instant::now();
+        if let Err(error) = crate::statistics::sample(&app, elapsed).await {
+            tracing::warn!(%error, "statistics sample failed");
         }
         // Caches filled by viewers empty out when nobody watches.
         app.chat_assets.purge();
@@ -144,7 +150,7 @@ pub async fn check_disk(app: &AppState, free_space: bool) -> AppResult<()> {
     let root = app.config.streams_dir();
     let Some(mut space) = system::disk_space(&root) else { return Ok(()) };
     let reserve = u64::from(settings.disk_reserve_gb) * GIB;
-    if free_space && space.free < reserve {
+    if free_space && settings.trim_on_low_space && space.free < reserve {
         let oldest = app
             .db
             .read(|conn| {

@@ -9,10 +9,89 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ## [Unreleased]
 
+### Added
+
+- Consistent heading levels and spacing across the library, channels and administration. Recording titles
+  lead each row, and statistics pair each total with its metric and separate it from the selected day.
+
+- Brief playback position and volume feedback after skips and audio changes. Player controls adapt to
+  the video width, with snapshot and compressor actions in playback options. Library actions show which
+  change is saving. Double-tapping either side of the video seeks without also toggling full screen.
+  Theme changes cross-fade in supported browsers, and reduced motion keeps controls still.
+
+- Live cards distinguish Twitch broadcasts from recorder activity and show captured time, bytes and chat
+  messages. Recording and library cards flag failed, watched and kept videos as well as upcoming expiry
+  within 48 hours. Search results and administration badges pair status icons with text.
+
+- Sort accounts and roles by name, permissions, last sign-in or membership. Small screens show the same
+  details beneath each name. Search fields clear with Escape, and account forms explain invalid names
+  and passwords next to the affected field.
+
+- Confirm before discarding edits to users, roles, channel settings and passwords. The account menu groups
+  appearance and language choices. Long role lists and log filters support search. Player tooltips show keyboard shortcuts, and repeated action messages
+  share a notification so dialog controls stay within reach.
+
+- Contextual loading screens, empty lists with filter resets, and retry actions that preserve the current view.
+  Missing recordings link to the library. Twitch outages leave local recordings available and no longer
+  report remote channels as missing.
+
+- Redesigned sign-in and first-run setup with server identification, setup log instructions, field-specific
+  validation and password recovery guidance. Language and theme controls work before signing in.
+
+- Keep the library and available administration pages within reach on every screen. The header shows
+  outstanding alerts and opens channel search from the keyboard or the empty channel list on mobile.
+- Stronger contrast for light theme text, search focus, controls, live indicators and navigation.
+
+- Pause new recordings, limit simultaneous captures and choose a preferred maximum resolution.
+- Preview storage rules before saving. See how many archives would expire or be removed for free space,
+  including channel overrides, and choose whether low space can trigger automatic cleanup.
+- Name the server, set the lifetime of new sessions and inspect active network and storage configuration in Settings.
+
+- Filter accounts by effective access, copy a role’s permissions and preview which members a change affects.
+  Personal permissions can inherit a role, explicitly allow an action or explicitly deny it.
+- Inspect signed-in devices and sign out one or all other sessions. Separate permissions control management
+  of other accounts’ sessions and access to the searchable audit log.
+- The audit log records sign-ins, sign-outs, password changes, session revocations and alert closures.
+  It keeps the actor’s name when an account is removed.
+- Search alerts and live logs together by channel, time, severity, source or type. Open the console around an
+  incident and review recently closed alerts.
+- Choose which alerts appear in Vixion, enable in-app messages or mute them for an hour on this browser.
+  Server notifications can send only errors or pause delivery while keeping the webhook URL.
+- Explore 7, 30 or 90 days of daily charts for each channel, account and server. Compare recording quality, chat
+  activity, active playback time, disk space, process memory and video traffic. Only administrators can view
+  another account’s playback statistics.
+
+- Search a recording’s chat by text, emote name or @username and jump to a result. The timeline shows chat activity,
+  with shortcuts to the busiest passages in Moments.
+- Save private bookmarks and virtual clips with notes and find them from the library. Clips play with the original
+  chat and stop at the chosen end without replacing the recording’s resume position.
+- The player offers speeds from 0.25× to 3×, timestamped links and picture-in-picture on supported browsers.
+- Browse all channels’ recordings in the library and search by title, category or channel. Each account has favorites,
+  a watch later list and viewing history, with controls to mark recordings watched or unwatched.
+- Resume playback across devices. The home page shows up to three unfinished recordings, most recently watched first.
+- Search a channel’s recordings by title or category and filter for recordings kept forever or ready to resume.
+
 ### Changed
 
+- Desktop library filters stay in reach while scrolling, and links preserve the selected view.
+  Wide screens show recordings, rankings, settings and the alert and log panels side by side.
+  Playback controls stay near the picture on ultrawide screens, with a choice of chat widths
+  saved in the browser.
+
+- Phones in portrait keep channels, the library and search in a bottom bar outside playback.
+  Tablets fit more live cards and keep chat below the video in portrait. Touch seeking previews
+  the new position before release, and double taps ignore drags and distant touches.
+
+- Keyboard navigation lands on the new page or player. Search announces result counts, and chat
+  timestamps can be reached with the arrow keys and activated with Enter. Player shortcuts respect
+  focus in the chat and navigation.
+
+- Light and dark themes distinguish panels, fields and status labels more clearly. Charts use a
+  contrasting accent for selected values, and system contrast preferences strengthen focus and text.
+
+- The home page groups live channels first, with recording status, game and viewer count, then lists offline channels in compact rows.
 - The interface follows the Xantoom design system 0.30.0: the main button wears the logo's yellow-to-pink gradient,
-  switches and bars its pink, and the Catppuccin grounds are those of the other Xantoom apps.
+  switches and playback progress its pink, and the Catppuccin grounds are those of the other Xantoom apps.
 - Text follows the browser's zoom alone: large screens no longer scale it up on their own.
 - Pages no longer fade in, and titles and figures are bold, the rest of the text regular or medium.
 

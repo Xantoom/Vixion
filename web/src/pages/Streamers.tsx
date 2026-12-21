@@ -1,184 +1,201 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Search } from 'lucide-react';
-import { type ReactNode, memo, useMemo } from 'react';
+import { Eye, Gamepad2, HardDrive, MessageSquare, Search, Timer, Tv } from 'lucide-react';
+import { memo, useMemo } from 'react';
 import { Button } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import type { Streamer } from '@/lib/api';
-import { compareNames, formatRelative } from '@/lib/format';
+import { compareNames, formatBytes, formatClock, formatQuality, formatNumber, formatRelative } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
+import { LiveBadge, CaptureBadge } from '@/ui/MediaStatus';
+import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
+import { EmptyState, LoadFailure } from '@/ui/States';
 import { focusChannelSearch } from './ChannelSearch';
-
-function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
-	return (
-		<div className="flex flex-wrap items-center justify-between gap-3 pt-8 pb-7 sm:pt-10 sm:pb-8">
-			<h1 className="text-3xl font-bold">{title}</h1>
-			{children ? <div className="flex items-center gap-2">{children}</div> : null}
-		</div>
-	);
-}
+import { ContinueWatching } from './Library';
 
 export function StreamersPage() {
 	const t = useT();
+	usePageTitle(t.nav.streamers);
 	const canManage = useCan('streamers.manage');
-	const { data, isPending, error } = useQuery(streamersQuery);
-	const sorted = useMemo(() => (data ?? []).toSorted((a, b) => compareNames(a.display_name, b.display_name)), [data]);
+	const { data, isPending, error, refetch, isFetching } = useQuery(streamersQuery);
+	const [live, offline] = useMemo(() => {
+		const sorted = (data ?? []).toSorted((a, b) => compareNames(a.display_name, b.display_name));
+		return [sorted.filter((s) => s.live || s.recording), sorted.filter((s) => !s.live && !s.recording)] as const;
+	}, [data]);
 
 	return (
-		<div className="mx-auto max-w-[120rem] px-4 sm:px-6">
-			<PageHeader
-				title={
-					<>
-						{t.streamers.title}
-						{data && data.length > 0 ? (
-							<span className="text-fg-faint ms-3 font-regular x-tabular">{data.length}</span>
-						) : null}
-					</>
-				}
-			/>
+		<div className="mx-auto max-w-[120rem] px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
+			<h1 className="page-title mb-6">
+				{t.streamers.title}
+				{data?.length ? <span className="x-count">{formatNumber(data.length)}</span> : null}
+			</h1>
 			{isPending ? (
-				<PageLoading />
-			) : error ? (
-				<p className="text-sm text-danger py-10">{error.message}</p>
+				<PageLoading layout="channels" label={t.states.channels} />
+			) : !data || (error && !data.length) ? (
+				<LoadFailure error={error} retry={() => void refetch()} busy={isFetching} />
 			) : data.length === 0 ? (
-				<div className="x-empty">
-					<h2>{t.streamers.emptyTitle}</h2>
+				<EmptyState
+					icon={Tv}
+					title={t.streamers.emptyTitle}
+					hint={canManage ? t.states.first : t.states.viewer}
+				>
 					{canManage ? (
 						<Button variant="primary" onClick={focusChannelSearch}>
 							<Search size={17} />
 							{t.streamers.emptyAction}
 						</Button>
 					) : null}
-				</div>
+				</EmptyState>
 			) : (
-				<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-6 pb-12 2xl:grid-cols-[repeat(auto-fill,minmax(23rem,1fr))] 2xl:gap-7">
-					{sorted.map((streamer, index) => (
-						<li key={streamer.id} style={{ '--x-index': index } as React.CSSProperties}>
-							<StreamerCard
-								streamer={streamer}
-								priority={index < 6 ? (index === 0 ? 'high' : 'auto') : 'lazy'}
-							/>
-						</li>
-					))}
-				</ul>
+				<div className="x-stack" data-gap="10">
+					{error ? <LoadFailure error={error} retry={() => void refetch()} busy={isFetching} /> : null}
+					{live.length > 0 ? (
+						<section className="x-stack">
+							<h2 className="section-title">
+								{t.streamers.live}
+								<span className="x-count">{formatNumber(live.length)}</span>
+							</h2>
+							<ul className="x-grid [--x-min:20rem] gap-4 lg:gap-6" data-stretch="">
+								{live.map((streamer, index) => (
+									<li key={streamer.id}>
+										<LiveCard
+											streamer={streamer}
+											priority={index === 0 ? 'high' : index < 6 ? 'auto' : 'lazy'}
+										/>
+									</li>
+								))}
+							</ul>
+						</section>
+					) : null}
+					<ContinueWatching />
+					{offline.length > 0 ? (
+						<section className="x-stack">
+							<h2 className="section-title">
+								{t.streamers.offline}
+								<span className="x-count">{formatNumber(offline.length)}</span>
+							</h2>
+							<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-6">
+								{offline.map((streamer) => (
+									<li key={streamer.id} className="border-line border-b">
+										<Link
+											to="/$login"
+											params={{ login: streamer.login }}
+											className="flex items-center gap-3 py-4 hover:text-accent"
+										>
+											<Avatar src={streamer.avatar_url} name={streamer.display_name} size={48} />
+											<div className="min-w-0 flex-1">
+												<div className="truncate text-md font-medium">
+													{streamer.display_name}
+												</div>
+												<div className="text-sm text-fg-muted flex flex-wrap items-center gap-x-3 gap-y-1">
+													<span>{t.streamers.streams(streamer.stream_count)}</span>
+													{streamer.last_stream_at ? (
+														<span data-tip={t.streamers.lastLiveTip}>
+															{formatRelative(streamer.last_stream_at)}
+														</span>
+													) : null}
+													{!streamer.monitored ? <CaptureBadge streamer={streamer} /> : null}
+												</div>
+											</div>
+										</Link>
+									</li>
+								))}
+							</ul>
+						</section>
+					) : null}
+				</div>
 			)}
 		</div>
 	);
 }
 
-/** The red dot of a channel on air. */
-export function LiveDot({ size = 10, className = '' }: { size?: number; className?: string }) {
-	const t = useT();
-	return (
-		<span
-			role="img"
-			aria-label={t.streamers.live}
-			data-tip={t.streamers.live}
-			className={`bg-live inline-block flex-none rounded-full ${className}`}
-			style={{ width: size, height: size }}
-		/>
-	);
-}
-
-/** A channel's Twitch banner, or its avatar blurred when it has none. */
-function Banner({
-	streamer,
-	priority = 'lazy',
-	className = '',
-}: {
-	streamer: Pick<Streamer, 'banner_url' | 'avatar_url'>;
-	priority?: Priority;
-	className?: string;
-}) {
-	const loading = priority === 'lazy' ? 'lazy' : 'eager';
-	const fetchPriority = priority === 'high' ? 'high' : undefined;
-	if (streamer.banner_url) {
-		return (
-			<img
-				src={streamer.banner_url}
-				alt=""
-				loading={loading}
-				fetchPriority={fetchPriority}
-				decoding="async"
-				referrerPolicy="no-referrer"
-				className={`size-full object-cover ${className}`}
-			/>
-		);
-	}
-	return streamer.avatar_url ? (
-		<img
-			src={streamer.avatar_url}
-			alt=""
-			loading={loading}
-			fetchPriority={fetchPriority}
-			referrerPolicy="no-referrer"
-			className={`size-full scale-125 object-cover opacity-60 blur-2xl saturate-150 ${className}`}
-		/>
-	) : (
-		<div className="bg-raised-2 size-full" />
-	);
-}
-
-/**
- * How soon a card's banner loads: the first is likely the largest picture of the page and goes
- * first, the rest of the first rows come at once, the others as they near the screen.
- */
 type Priority = 'high' | 'auto' | 'lazy';
 
-/** Drawn again only when its streamer changed: a refresh keeps the others as they were. */
-const StreamerCard = memo(function StreamerCard({ streamer, priority }: { streamer: Streamer; priority: Priority }) {
+const LiveCard = memo(function LiveCard({ streamer, priority }: { streamer: Streamer; priority: Priority }) {
 	const t = useT();
-	const live = streamer.live !== null || streamer.recording !== null;
-	const lastLive = streamer.live?.since ?? streamer.last_stream_at;
+	const { recording, live } = streamer;
+	const quality = recording ? formatQuality(recording.height, recording.fps, recording.codec) : '';
 	return (
-		<Link
-			to="/$login"
-			params={{ login: streamer.login }}
-			className={`group bg-raised ring-line flex h-full flex-col overflow-hidden rounded-md shadow-sm ring-1 transition-[box-shadow,translate] duration-200 motion-safe:hover:-translate-y-0.5 hover:shadow-md`}
-		>
-			{/* Not recorded: the pictures fade, the words stay readable and say so. */}
-			<div
-				className={`bg-raised-2 relative aspect-[3/1] overflow-hidden ${streamer.monitored ? '' : 'opacity-50 grayscale'}`}
-			>
-				<Banner
-					streamer={streamer}
-					priority={priority}
-					className="transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.04]"
+		<article className="x-card group overflow-hidden h-full p-0 gap-0" data-interactive="">
+			{streamer.banner_url ? (
+				<img
+					src={streamer.banner_url}
+					alt=""
+					loading={priority === 'lazy' ? 'lazy' : 'eager'}
+					fetchPriority={priority === 'high' ? 'high' : 'auto'}
+					referrerPolicy="no-referrer"
+					className="w-full aspect-[4/1] object-cover"
+					key={streamer.banner_url}
+					onError={(e) => {
+						e.currentTarget.hidden = true;
+					}}
 				/>
-			</div>
-			<div className="flex items-center gap-4 px-5 pt-0 pb-5">
-				<span className="bg-raised relative -mt-7 flex-none self-start rounded-full p-1">
-					<Avatar
-						src={streamer.avatar_url}
-						name={streamer.display_name}
-						size={64}
-						live={live}
-						className={streamer.monitored ? '' : 'opacity-50 grayscale'}
-					/>
-				</span>
-				<div className="flex min-w-0 flex-1 flex-col gap-1 pt-3">
-					<span className="flex items-center gap-2">
-						<span className="text-md min-w-0 truncate font-bold">{streamer.display_name}</span>
-						{live ? <LiveDot /> : null}
-					</span>
-					{/* Not recorded on a line of its own; then each fact whole: on a narrow card the last one
-					    goes to the next line rather than being cut. */}
-					<span className="text-sm text-fg-faint flex flex-wrap gap-x-3">
-						{streamer.monitored ? null : (
-							<span className="text-fg-muted basis-full font-medium">{t.streamers.paused}</span>
-						)}
-						<span className="whitespace-nowrap">{t.streamers.streams(streamer.stream_count)}</span>
-						{lastLive ? (
-							<span className="whitespace-nowrap" data-tip={t.streamers.lastLiveTip}>
-								{formatRelative(lastLive)}
+			) : null}
+			<div className="flex flex-col gap-3 p-4 flex-1">
+				<div className="flex gap-3 items-center">
+					<Avatar src={streamer.avatar_url} name={streamer.display_name} size={44} />
+					<div className="min-w-0 flex-1">
+						<div className="flex items-center gap-2">
+							<h3 className="text-md truncate group-hover:text-accent">
+								<Link
+									className="x-card-link"
+									to="/$login"
+									params={{ login: streamer.login }}
+									data-tip={streamer.display_name}
+									data-tip-sub={live?.title || undefined}
+								>
+									{streamer.display_name}
+								</Link>
+							</h3>
+							<LiveBadge />
+						</div>
+						<div className="mt-1 flex">
+							<CaptureBadge streamer={streamer} />
+						</div>
+					</div>
+				</div>
+				{live?.title ? (
+					<p className="line-clamp-2 text-md leading-snug [overflow-wrap:anywhere]">{live.title}</p>
+				) : null}
+				{live?.game || live?.viewers != null ? (
+					<div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
+						{live.game ? (
+							<span className="inline-flex items-center gap-1.5 min-w-0">
+								<Gamepad2 className="flex-none" size={16} aria-hidden />
+								<span className="truncate">{live.game}</span>
 							</span>
 						) : null}
-					</span>
-				</div>
+						{live.viewers != null ? (
+							<span className="inline-flex items-center gap-1.5 ms-auto x-tabular">
+								<Eye size={16} aria-hidden />
+								{t.channel.viewers(formatNumber(live.viewers))}
+							</span>
+						) : null}
+					</div>
+				) : null}
 			</div>
-		</Link>
+			{recording ? (
+				<div className="capture-data">
+					<span>
+						<Timer aria-hidden />
+						<span className="sr-only">{t.stream.recording} </span>
+						{formatClock(recording.duration_ms / 1000)}
+					</span>
+					<span>
+						<HardDrive aria-hidden />
+						{formatBytes(recording.bytes)}
+					</span>
+					<span>
+						<MessageSquare aria-hidden />
+						<span className="sr-only">{t.stats.messages} </span>
+						{formatNumber(recording.chat_messages)}
+					</span>
+					{quality ? <span className="ms-auto font-medium">{quality}</span> : null}
+				</div>
+			) : null}
+		</article>
 	);
 });

@@ -23,7 +23,6 @@ use crate::db::{Db, now_ms};
 use crate::error::{AppError, AppResult};
 
 pub const COOKIE: &str = "vixion_session";
-const SESSION_DAYS: i64 = 30;
 
 /// Every permission, in the order the interface lists them.
 pub const PERMISSIONS: &[&str] = &[
@@ -35,6 +34,8 @@ pub const PERMISSIONS: &[&str] = &[
     "stats.view",
     "logs.view",
     "users.manage",
+    "sessions.manage",
+    "audit.view",
     "settings.manage",
 ];
 
@@ -224,9 +225,9 @@ pub fn is_https(headers: &HeaderMap) -> bool {
         || headers.get("cf-visitor").and_then(|v| v.to_str().ok()).is_some_and(|v| v.contains("https"))
 }
 
-pub fn session_cookie(token: &str, headers: &HeaderMap) -> String {
+pub fn session_cookie(token: &str, headers: &HeaderMap, days: i64) -> String {
     let secure = if is_https(headers) { "; Secure" } else { "" };
-    format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{secure}", SESSION_DAYS * 86_400)
+    format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{secure}", days * 86_400)
 }
 
 pub fn clear_cookie() -> String {
@@ -234,14 +235,14 @@ pub fn clear_cookie() -> String {
 }
 
 /// Opens a session and returns its cookie token.
-pub async fn create_session(db: &Db, user_id: i64, user_agent: Option<String>) -> AppResult<String> {
+pub async fn create_session(db: &Db, user_id: i64, user_agent: Option<String>, days: i64) -> AppResult<String> {
     let token = random_token();
     let hash = sha256(token.as_bytes());
     db.write(move |conn| {
         let now = now_ms();
         conn.execute(
-            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent) VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![hash, user_id, now, now + SESSION_DAYS * 86_400_000, user_agent],
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, user_agent, public_id) VALUES (?1, ?2, ?3, ?4, ?5, lower(hex(randomblob(16))))",
+            rusqlite::params![hash, user_id, now, now + days * 86_400_000, user_agent],
         )?;
         conn.execute("UPDATE users SET last_login_at = ?2 WHERE id = ?1", rusqlite::params![user_id, now])?;
         conn.execute("DELETE FROM sessions WHERE expires_at < ?1", [now])?;
@@ -268,8 +269,11 @@ pub async fn end_session(db: &Db, headers: &HeaderMap) -> AppResult<()> {
 
 /// The signed-in user, from the session cookie.
 pub async fn user_from_headers(app: &AppState, headers: &HeaderMap) -> AppResult<CurrentUser> {
-    let token = cookie_value(headers, COOKIE).ok_or_else(AppError::unauthorized)?;
-    let hash = sha256(token.as_bytes());
+    let hash = session_hash(headers).ok_or_else(AppError::unauthorized)?;
+    user_from_session(app, hash).await
+}
+
+pub async fn user_from_session(app: &AppState, hash: Vec<u8>) -> AppResult<CurrentUser> {
     let user = app
         .db
         .read(move |conn| {

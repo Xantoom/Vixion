@@ -12,6 +12,7 @@ interface Prefs {
 	volume: number;
 	muted: boolean;
 	compressor: boolean;
+	chatWidth: 'auto' | 'compact' | 'wide';
 	set: (changes: Partial<Omit<Prefs, 'set'>>) => void;
 }
 
@@ -23,6 +24,7 @@ export const usePrefs = create<Prefs>()(
 			volume: 1,
 			muted: false,
 			compressor: false,
+			chatWidth: 'auto',
 			set: (changes) => {
 				set(changes);
 			},
@@ -35,13 +37,8 @@ export const usePrefs = create<Prefs>()(
 				volume: state.volume,
 				muted: state.muted,
 				compressor: state.compressor,
+				chatWidth: state.chatWidth,
 			}),
 		},
 	),
 );
-
-export function applyTheme(theme: Theme) {
-	const root = document.documentElement;
-	if (theme === 'system') delete root.dataset.theme;
-	else root.dataset.theme = theme;
-}

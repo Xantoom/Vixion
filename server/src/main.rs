@@ -15,6 +15,7 @@ mod media;
 mod media_server;
 mod recorder;
 mod settings;
+mod statistics;
 mod system;
 mod tls;
 mod twitch;

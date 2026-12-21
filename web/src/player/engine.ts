@@ -38,6 +38,8 @@ export interface Engine {
 	seek(time: number): void;
 	setVolume(level: number, muted: boolean): void;
 	setCompressor(enabled: boolean): void;
+	setSpeed(speed: number): void;
+	togglePictureInPicture(): Promise<void>;
 	/** The picture on screen, at the video's own size, as a PNG; null before the first one. */
 	snapshot(): Promise<Blob | null>;
 	/** Shared index and init segment so timeline previews need zero metadata requests. */
@@ -124,11 +126,11 @@ class NativeEngine implements Engine {
 		const emit = () => {
 			this.onState({
 				playing: !video.paused,
-				waiting: !video.paused && video.readyState < 3,
+				waiting: !video.paused && (video.seeking || video.readyState < 3),
 				ended: video.ended,
 			});
 		};
-		for (const event of ['play', 'pause', 'waiting', 'playing', 'ended', 'canplay']) {
+		for (const event of ['play', 'pause', 'waiting', 'playing', 'ended', 'canplay', 'seeking', 'seeked']) {
 			video.addEventListener(event, emit);
 		}
 		video.addEventListener('progress', () => {
@@ -521,6 +523,16 @@ class NativeEngine implements Engine {
 			this.video.volume = volume ** 2;
 			this.video.muted = muted;
 		}
+	}
+
+	setSpeed(speed: number) {
+		this.video.defaultPlaybackRate = speed;
+		this.video.playbackRate = speed;
+	}
+
+	async togglePictureInPicture() {
+		if (document.pictureInPictureElement === this.video) await document.exitPictureInPicture();
+		else await this.video.requestPictureInPicture();
 	}
 
 	setCompressor(enabled: boolean) {

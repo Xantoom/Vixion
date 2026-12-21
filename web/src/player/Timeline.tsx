@@ -1,4 +1,5 @@
 import {
+	memo,
 	type KeyboardEvent as ReactKeyboardEvent,
 	type PointerEvent as ReactPointerEvent,
 	useEffect,
@@ -8,9 +9,47 @@ import {
 } from 'react';
 import { useT } from '@/i18n';
 import type { StreamDetail } from '@/lib/api';
-import { formatClock, formatDuration } from '@/lib/format';
+import { formatClock, formatDuration, formatNumber } from '@/lib/format';
 import { boxArt } from '@/lib/twitch';
+import type { Moment } from './moments';
 import type { Preview } from './preview';
+
+const Activity = memo(function Activity({ counts }: { counts: number[] }) {
+	const t = useT();
+	const high = Math.max(1, ...counts);
+	const bars = counts
+		.map((count, i) => (count ? `M${i + 0.5} 24V${24 - Math.max(2, Math.sqrt(count / high) * 23)}` : ''))
+		.join('');
+	return (
+		<svg
+			role="img"
+			aria-label={t.moments.activity}
+			preserveAspectRatio="none"
+			viewBox={`0 0 ${counts.length} 24`}
+			className="pointer-events-none absolute bottom-1/2 h-6 w-full text-on-dark-accent opacity-80"
+		>
+			<path d={bars} stroke="currentColor" strokeWidth="0.84" fill="none" />
+		</svg>
+	);
+});
+
+const Markers = memo(function Markers({ moments, duration }: { moments: Moment[]; duration: number }) {
+	return (
+		<>
+			{moments.map((item) => (
+				<span
+					key={item.id}
+					aria-hidden
+					className="pointer-events-none absolute top-1/2 mt-1 h-1 min-w-1 rounded-xs bg-white"
+					style={{
+						left: `${(item.start_ms / duration) * 100}%`,
+						width: item.end_ms ? `${((item.end_ms - item.start_ms) / duration) * 100}%` : undefined,
+					}}
+				/>
+			))}
+		</>
+	);
+});
 
 type Chapter = StreamDetail['chapters'][number];
 
@@ -21,8 +60,8 @@ interface Segment {
 }
 
 /**
- * The player's timeline, cut where the broadcast changed category or title. A press seeks at once
- * (no waiting for the release), a drag moves the handle and seeks where it is let go; hovering
+ * The player's timeline, cut where the broadcast changed category or title. Touch previews the target
+ * before committing a single seek on release. Mouse presses still seek immediately. Hovering
  * shows the time and the chapter under the pointer.
  */
 export function Timeline({
@@ -31,6 +70,9 @@ export function Timeline({
 	buffered = 0,
 	chapters,
 	cuts,
+	activity,
+	moments,
+	clip,
 	preview,
 	onSeek,
 	onScrub,
@@ -42,6 +84,9 @@ export function Timeline({
 	chapters: Chapter[];
 	/** Where the broadcast is missing: (video ms, ms missing). */
 	cuts: [number, number][];
+	activity: number[] | undefined;
+	moments: Moment[] | undefined;
+	clip: Moment | null;
 	/** Pictures under the pointer, when the browser can decode the video. */
 	preview: Preview | null;
 	onSeek: (seconds: number) => void;
@@ -52,7 +97,7 @@ export function Timeline({
 	const bar = useRef<HTMLDivElement>(null);
 	const [hover, setHover] = useState<{ x: number; at: number; width: number } | null>(null);
 	const [dragging, setDragging] = useState(false);
-	const dragAt = useRef(0);
+	const pointer = useRef<number | null>(null);
 
 	const segments = useMemo<Segment[]>(() => {
 		if (duration <= 0) return [];
@@ -72,29 +117,29 @@ export function Timeline({
 	};
 
 	const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-		if (event.button !== 0 || duration <= 0) return;
+		if (!event.isPrimary || event.button !== 0 || duration <= 0 || pointer.current !== null) return;
+		pointer.current = event.pointerId;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		const target = at(event.clientX);
-		dragAt.current = target;
 		setDragging(true);
 		onScrub(target);
-		onSeek(target);
+		if (event.pointerType === 'mouse') onSeek(target);
 	};
 
 	const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+		if (!event.isPrimary || (pointer.current !== null && event.pointerId !== pointer.current)) return;
 		const target = at(event.clientX);
 		const box = bar.current?.getBoundingClientRect();
 		if (box) setHover({ x: event.clientX - box.left, at: target, width: box.width });
-		if (dragging) {
-			dragAt.current = target;
-			onScrub(target);
-		}
+		if (pointer.current !== null) onScrub(target);
 	};
 
-	const onPointerUp = () => {
-		if (!dragging) return;
+	const finishDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+		if (pointer.current !== event.pointerId) return;
+		pointer.current = null;
 		setDragging(false);
-		onSeek(dragAt.current);
+		if (event.type === 'pointerup') onSeek(at(event.clientX));
+		if (event.pointerType !== 'mouse') setHover(null);
 		onScrub(null);
 	};
 
@@ -145,6 +190,14 @@ export function Timeline({
 		hover && duration > 0
 			? marks.find(([at]) => Math.abs((at / 1000 / duration) * hover.width - hover.x) <= 6)
 			: undefined;
+	const count =
+		hover && activity?.length && duration > 0
+			? activity[Math.min(activity.length - 1, Math.floor((hover.at / duration) * activity.length))]
+			: undefined;
+	const moment =
+		hover && duration > 0
+			? moments?.find((item) => Math.abs(((item.start_ms / 1000 - hover.at) * hover.width) / duration) <= 5)
+			: null;
 	const hovered = hover ? segments.find((segment) => hover.at >= segment.start && hover.at < segment.end) : null;
 
 	return (
@@ -160,17 +213,30 @@ export function Timeline({
 			onKeyDown={onKeyDown}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}
-			onPointerUp={onPointerUp}
-			onPointerCancel={onPointerUp}
-			onPointerLeave={() => {
-				if (dragging) return;
+			onPointerUp={finishDrag}
+			onPointerCancel={finishDrag}
+			onLostPointerCapture={finishDrag}
+			onPointerLeave={(event) => {
+				if (pointer.current !== null || !event.isPrimary) return;
 				preview?.cancel();
 				setHover(null);
 				setPictured(false);
 			}}
-			className="group/timeline relative flex h-6 w-full cursor-pointer touch-none items-center outline-none"
+			data-dragging={dragging || undefined}
+			className={`seek-track relative flex ${activity?.length ? 'h-12' : 'h-6'} w-full cursor-pointer touch-none items-center rounded-xs`}
 		>
-			<div className="flex h-1 w-full gap-0.5 transition-[height] duration-150 group-hover/timeline:h-2 group-focus-visible/timeline:h-2">
+			{activity?.length ? <Activity counts={activity} /> : null}
+			{moments?.length && duration > 0 ? <Markers moments={moments} duration={duration * 1000} /> : null}
+			{clip?.end_ms && duration > 0 ? (
+				<span
+					className="absolute top-1/2 mt-1 h-1 rounded-xs bg-accent-fill"
+					style={{
+						left: `${clip.start_ms / (duration * 10)}%`,
+						width: `${(clip.end_ms - clip.start_ms) / (duration * 10)}%`,
+					}}
+				/>
+			) : null}
+			<div className="seek-rail relative flex h-1 w-full gap-0.5">
 				{segments.map((segment) => {
 					const span = segment.end - segment.start;
 					const filled = Math.max(0, Math.min(1, (time - segment.start) / (span || 1))) * 100;
@@ -179,7 +245,7 @@ export function Timeline({
 					return (
 						<div
 							key={segment.start}
-							className={`relative h-full overflow-hidden rounded-[1px] transition-colors ${lit ? 'bg-white/55' : 'bg-white/30'}`}
+							className={`relative h-full overflow-hidden rounded-[1px] ${lit ? 'bg-white/55' : 'bg-white/30'}`}
 							style={{ flexGrow: span, flexBasis: 0 }}
 						>
 							{loaded > filled ? (
@@ -206,12 +272,12 @@ export function Timeline({
 					key={at}
 					aria-hidden
 					data-lost={lost}
-					className="pointer-events-none absolute top-1/2 h-3 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-[1px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.55)] transition-[height] duration-150 group-hover/timeline:h-4"
+					className="pointer-events-none absolute top-1/2 h-3 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-[1px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.55)] seek-cut"
 					style={{ left: `${(at / 1000 / duration) * 100}%` }}
 				/>
 			))}
 			<span
-				className={`pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_4px_rgb(0_0_0/0.5)] transition-transform duration-150 ${dragging ? 'scale-110' : 'scale-0 group-hover/timeline:scale-100 group-focus-visible/timeline:scale-100'}`}
+				className="timeline-thumb pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_4px_rgb(0_0_0/0.5)]"
 				style={{ left: `${progress}%` }}
 			/>
 			{hover ? (
@@ -237,6 +303,14 @@ export function Timeline({
 							{segments.length > 1 && hovered?.chapter ? (
 								<span className="text-sm max-w-36 truncate font-medium">
 									{hovered.chapter.game ?? hovered.chapter.title}
+								</span>
+							) : null}
+							{moment ? (
+								<span className="text-sm max-w-40 truncate font-medium">{moment.title}</span>
+							) : null}
+							{count != null ? (
+								<span className="text-sm text-on-dark-accent">
+									{t.moments.activity} · {formatNumber(count)}
 								</span>
 							) : null}
 							{nearCut ? (

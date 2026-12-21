@@ -44,12 +44,18 @@ pub struct StreamSummary {
     has_thumbnail: bool,
     /// When retention removes it, unless kept; null when it is kept or retention is off.
     expires_at: Option<i64>,
+    favorite: bool,
+    later: bool,
+    position_ms: Option<i64>,
 }
 
 pub const SUMMARY_COLUMNS: &str = "s.id, s.streamer_id, s.part, s.title, s.game, s.status, s.started_at, s.ended_at,
     s.duration_ms, s.size_bytes, s.video_codec, s.width, s.height, s.fps, s.chat_messages, s.ads_skipped_ms,
     s.keep_forever, s.has_thumbnail,
-    (SELECT COALESCE(st.retention_days, -1) FROM streamers st WHERE st.id = s.streamer_id)";
+    (SELECT COALESCE(st.retention_days, -1) FROM streamers st WHERE st.id = s.streamer_id),
+    COALESCE(l.favorite, 0), COALESCE(l.later, 0), l.position_ms";
+
+pub const SUMMARY_FROM: &str = "streams s LEFT JOIN library l ON l.stream_id = s.id AND l.user_id = ?2";
 
 pub fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StreamSummary> {
     let keep_forever = row.get::<_, i64>(16)? != 0;
@@ -60,6 +66,9 @@ pub fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<StreamSumma
         id: row.get(0)?,
         streamer_id: row.get(1)?,
         part: row.get(2)?,
+        favorite: row.get(19)?,
+        later: row.get(20)?,
+        position_ms: row.get(21)?,
         title: row.get(3)?,
         game: row.get(4)?,
         status: row.get(5)?,
@@ -196,8 +205,8 @@ pub async fn detail(
         .db
         .read(move |conn| {
             let summary = conn.query_row(
-                &format!("SELECT {SUMMARY_COLUMNS} FROM streams s WHERE s.id = ?1"),
-                [id],
+                &format!("SELECT {SUMMARY_COLUMNS} FROM {SUMMARY_FROM} WHERE s.id = ?1"),
+                [id, user.id],
                 summary_from_row,
             )?;
             let (login, name, avatar, audio_codec, gaps, error, dir): (
@@ -567,6 +576,113 @@ pub async fn chat_window(
     Ok(([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, cache)], body).into_response())
 }
 
+/// Equal-width buckets in playback time. Partitioning the existing index avoids reading the file again.
+fn activity_counts(entries: &[Entry], duration: i64) -> Vec<usize> {
+    if duration <= 0 || entries.is_empty() {
+        return Vec::new();
+    }
+    let count = duration.div_euclid(5_000).clamp(1, 180);
+    let mut previous = 0;
+    (1..=count)
+        .map(|i| {
+            let end = if i == count {
+                entries.len()
+            } else {
+                entries.partition_point(|entry| i64::from(entry.o) * count < duration.saturating_mul(i))
+            };
+            let value = end - previous;
+            previous = end;
+            value
+        })
+        .collect()
+}
+
+pub async fn activity(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+) -> AppResult<Json<Vec<usize>>> {
+    user.require("streams.view")?;
+    let located = locate(&app, id).await?;
+    let lines = timed_chat(id, &located).await?;
+    Ok(Json(activity_counts(&lines, located.duration_ms)))
+}
+
+#[derive(Deserialize)]
+pub struct Search {
+    q: String,
+    #[serde(default)]
+    cursor: usize,
+}
+
+#[derive(Serialize)]
+struct Hit {
+    o: i64,
+    #[serde(flatten)]
+    line: ChatLine,
+}
+
+#[derive(Serialize)]
+pub struct Results {
+    hits: Vec<Hit>,
+    next: Option<usize>,
+}
+
+fn find_lines(path: &std::path::Path, lines: &[Entry], query: &Search) -> Results {
+    let needle = query.q.trim().to_lowercase();
+    let mut hits = Vec::new();
+    let mut next = None;
+    // An index, not a timestamp: many messages can fall on the same cut.
+    let mut index = query.cursor;
+    read_lines(path, lines.get(query.cursor..).unwrap_or_default(), |o, bytes| {
+        let at = index;
+        index += 1;
+        let Ok(line) = serde_json::from_slice::<ChatLine>(bytes) else {
+            return true;
+        };
+        if !matches!(line.k.as_str(), "m" | "a" | "n") {
+            return true;
+        }
+        let matches = if let Some(name) = needle.strip_prefix('@') {
+            !name.is_empty() && (line.u.eq_ignore_ascii_case(name) || line.n.to_lowercase() == name)
+        } else {
+            [&line.m, &line.s, &line.u, &line.n].iter().any(|text| text.to_lowercase().contains(&needle))
+        };
+        if matches {
+            if hits.len() == 50 {
+                next = Some(at);
+                return false;
+            }
+            hits.push(Hit { o, line });
+        }
+        true
+    });
+    Results { hits, next }
+}
+
+pub async fn search_chat(
+    State(app): State<AppState>,
+    user: CurrentUser,
+    Path(id): Path<i64>,
+    Query(query): Query<Search>,
+) -> AppResult<Json<Results>> {
+    user.require("streams.view")?;
+    if query.q.trim().is_empty() || query.q.chars().count() > 128 {
+        return Err(AppError::bad_request("invalid_search", "Check the search text"));
+    }
+    static SEARCHES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let turn = SEARCHES.acquire().await;
+    let located = locate(&app, id).await?;
+    let lines = timed_chat(id, &located).await?;
+    let path = located.dir.join(storage::CHAT_FILE);
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        Json(find_lines(&path, &lines, &query))
+    })
+    .await
+    .map_err(|error| AppError::internal(error.to_string()))
+}
+
 fn attachment(name: &str) -> String {
     let ascii: String = name.chars().map(|c| if c.is_ascii_graphic() && c != '"' { c } else { '_' }).collect();
     format!("attachment; filename=\"{ascii}\"")
@@ -692,6 +808,23 @@ mod tests {
         assert_eq!(ass_color("#FF4500").as_deref(), Some("&H0045FF&"));
         // Not a colour, and not a panic either.
         assert_eq!(ass_color("#aéé0"), None);
+    }
+
+    #[test]
+    fn search_pages_keep_equal_timestamps_and_match_unicode() {
+        let path = std::env::temp_dir().join(format!("vixion-search-{}", std::process::id()));
+        let message = "{\"t\":1000,\"k\":\"m\",\"u\":\"alice\",\"m\":\"Été\"}\n";
+        std::fs::write(&path, message.repeat(52)).unwrap();
+        let timeline = Timeline { anchors: vec![(0, 1000)], cuts: vec![] };
+        let lines = index_chat(&path, &timeline, |_| true);
+        assert_eq!(activity_counts(&lines, 10000), [52, 0]);
+        let first = find_lines(&path, &lines, &Search { q: "été".into(), cursor: 0 });
+        assert_eq!(first.hits.len(), 50);
+        let last = find_lines(&path, &lines, &Search { q: "@ALICE".into(), cursor: first.next.unwrap() });
+        assert_eq!(last.hits.len(), 2);
+        assert!(last.next.is_none());
+        assert!(find_lines(&path, &lines, &Search { q: "@ali".into(), cursor: 0 }).hits.is_empty());
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

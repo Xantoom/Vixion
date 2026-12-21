@@ -24,8 +24,8 @@ export function channelQuery(login: string) {
 	};
 }
 
-/** The media link lasts 12 h: one older than this is fetched again before the player opens. */
-const LINK_FRESH_MS = 6 * 3600_000;
+/** Share prefetches briefly so a new visit picks up playback on other devices. */
+const DETAIL_FRESH_MS = 10_000;
 
 const preconnected = new Set<string>();
 
@@ -55,6 +55,6 @@ export function streamQuery(id: string) {
 			preconnectMedia(detail.video_url);
 			return detail;
 		},
-		staleTime: LINK_FRESH_MS,
+		staleTime: DETAIL_FRESH_MS,
 	};
 }

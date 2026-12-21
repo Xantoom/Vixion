@@ -8,7 +8,7 @@
 		"dev": "vite",
 		"build": "vite build && bun scripts/compress.ts",
 		"typecheck": "bun check --no-script",
-		"lint": "bun lint --no-script src --type-aware --type-check && xantoom-design lint",
+		"lint": "bun lint --no-script src --type-aware --type-check && xantoom-design lint && xantoom-design contrast src/styles/theme.css --theme vixion",
 		"fmt": "bun fmt --no-script src --write",
 		"fmt:check": "bun fmt --no-script src --check",
 		"test": "bun test src"

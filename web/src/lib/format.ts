@@ -115,6 +115,10 @@ export function formatDateFull(at: number): string {
 	return cached('date', options, (locale) => new Intl.DateTimeFormat(locale, options)).format(at);
 }
 
+export function formatPercent(value: number): string {
+	return numberFormat({ style: 'percent' }).format(value);
+}
+
 export function formatNumber(value: number): string {
 	return numberFormat({ notation: value >= 100_000 ? 'compact' : 'standard' }).format(value);
 }

@@ -19,6 +19,10 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/003_lookup_indexes.sql"),
     include_str!("../migrations/004_stopped_by_hand.sql"),
     include_str!("../migrations/005_random_stream_ids.sql"),
+    include_str!("../migrations/006_library.sql"),
+    include_str!("../migrations/007_moments.sql"),
+    include_str!("../migrations/008_statistics.sql"),
+    include_str!("../migrations/009_access.sql"),
 ];
 
 const READERS: usize = 3;
@@ -112,7 +116,7 @@ impl Db {
     }
 }
 
-fn migrate(conn: &Connection) -> Result<(), AppError> {
+pub(crate) fn migrate(conn: &Connection) -> Result<(), AppError> {
     let current: usize = conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))?.try_into().unwrap_or(0);
     if current > MIGRATIONS.len() {
         // A newer version made this database: what it added is left alone, and may not be read.
@@ -177,6 +181,30 @@ mod tests {
         assert_eq!(version, i64::try_from(MIGRATIONS.len()).unwrap());
         // Starting again changes nothing.
         migrate(&conn).unwrap();
+    }
+
+    #[test]
+    fn upgrading_preserves_sessions_and_the_audit_actor() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON").unwrap();
+        for sql in &MIGRATIONS[..8] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "PRAGMA user_version=8;
+            INSERT INTO roles(id,name,created_at) VALUES(1,'user',0);
+            INSERT INTO users(id,username,password_hash,role_id,created_at) VALUES(1,'alice','',1,0);
+            INSERT INTO sessions(token_hash,user_id,created_at,expires_at) VALUES(x'01',1,0,5000),(x'02',1,0,9000);
+            INSERT INTO audit_log(user_id,action,created_at) VALUES(1,'role.create',0);",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let count:i64=conn.query_row("SELECT COUNT(DISTINCT public_id) FROM sessions WHERE token_hash IN (x'01',x'02') AND length(public_id)=32",[],|row|row.get(0)).unwrap();
+        assert_eq!(count, 2);
+        conn.execute("DELETE FROM users", []).unwrap();
+        let actor: String =
+            conn.query_row("SELECT actor FROM audit_log WHERE user_id IS NULL", [], |row| row.get(0)).unwrap();
+        assert_eq!(actor, "alice");
     }
 
     #[test]

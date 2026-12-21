@@ -4,6 +4,7 @@ import { type ReactNode, Suspense } from 'react';
 import { useT } from '@/i18n';
 import type { Me, Permission } from '@/lib/api';
 import { useMe } from '@/lib/session';
+import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { NotFound } from './NotFound';
 
@@ -17,7 +18,13 @@ const PAGES: { to: AdminPath; permission: Permission; icon: ReactNode }[] = [
 ];
 
 function allowed(me: Me) {
-	return PAGES.filter((page) => me.admin || me.permissions.includes(page.permission));
+	return PAGES.filter(
+		(page) =>
+			me.admin ||
+			me.permissions.includes(page.permission) ||
+			(page.to === '/admin/users' &&
+				(me.permissions.includes('sessions.manage') || me.permissions.includes('audit.view'))),
+	);
 }
 
 /** Where the administration button leads: the first section this person may open. */
@@ -25,44 +32,55 @@ export function firstAdminPage(me: Me): AdminPath | null {
 	return allowed(me)[0]?.to ?? null;
 }
 
-/** Statistics, logs, users and settings, as tabs of one page. */
+export function adminLabels(nav: ReturnType<typeof useT>['nav']): Record<AdminPath, string> {
+	return {
+		'/admin/stats': nav.stats,
+		'/admin/logs': nav.logs,
+		'/admin/users': nav.users,
+		'/admin/settings': nav.settings,
+	};
+}
+
+/** Administration pages share a sidebar that turns into a row on narrow screens. */
 export function AdminLayout() {
 	const t = useT();
 	const me = useMe();
 	const path = useRouterState({ select: (state) => state.location.pathname });
 	const pages = allowed(me);
-	if (pages.length === 0) return <NotFound forbidden />;
-	const labels: Record<AdminPath, string> = {
-		'/admin/stats': t.nav.stats,
-		'/admin/logs': t.nav.logs,
-		'/admin/users': t.nav.users,
-		'/admin/settings': t.nav.settings,
-	};
+
+	const labels = adminLabels(t.nav);
 	const current = pages.find((page) => path.startsWith(page.to));
+	usePageTitle(current ? labels[current.to] : t.nav.admin);
+	if (pages.length === 0) return <NotFound forbidden />;
 	return (
 		<div
 			data-admin
-			className="mx-auto grid max-w-[calc(13rem+2.5rem+72rem+3rem)] grid-cols-[minmax(0,1fr)] gap-x-10 px-4 pt-6 pb-16 sm:px-6 lg:grid-cols-[13rem_minmax(0,72rem)] lg:pt-10"
+			className="mx-auto grid max-w-[120rem] grid-cols-[minmax(0,1fr)] gap-x-10 px-2 min-[22rem]:px-4 pt-3 pb-16 sm:px-6 sm:pt-6 lg:grid-cols-[13rem_minmax(0,1fr)] lg:pt-10"
 		>
-			<nav aria-label={t.nav.admin} className="max-lg:mb-6 lg:sticky lg:top-24 lg:self-start">
-				<p className="mb-2 px-3 text-sm font-bold max-lg:hidden">{t.nav.admin}</p>
-				<ul className="grid grid-cols-2 gap-1 sm:flex sm:overflow-x-auto lg:flex-col">
+			<nav
+				aria-label={t.nav.admin}
+				className="mb-4 sm:mb-6 lg:[@media(height>=24rem)]:sticky lg:top-24 lg:self-start"
+			>
+				<p className="mb-3 px-3 text-md font-bold max-lg:hidden">{t.nav.admin}</p>
+				<ul className="flex gap-1 lg:flex-col">
 					{pages.map((page) => (
-						<li key={page.to} className="flex-none">
+						<li key={page.to} className="min-w-0 max-sm:flex-1">
 							<Link
 								to={page.to}
 								aria-current={path.startsWith(page.to) ? 'page' : undefined}
-								className="text-sm text-fg-muted hover:bg-raised hover:text-fg aria-[current=page]:bg-raised aria-[current=page]:text-fg relative flex h-10 items-center gap-2.5 rounded-sm px-3 font-medium transition-colors aria-[current=page]:font-medium"
+								aria-label={labels[page.to]}
+								data-tip={labels[page.to]}
+								className="x-navlink max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:py-2 max-sm:text-xs max-sm:text-center"
 							>
-								<span className="text-fg-faint [[aria-current=page]>&]:text-accent">{page.icon}</span>
-								{labels[page.to]}
+								{page.icon}
+								<span className="max-w-full [overflow-wrap:anywhere]">{labels[page.to]}</span>
 							</Link>
 						</li>
 					))}
 				</ul>
 			</nav>
-			<div className="min-w-0">
-				{current ? <h1 className="mb-6 text-3xl font-bold">{labels[current.to]}</h1> : null}
+			<div className="@container min-w-0">
+				{current ? <h1 className="mb-6 page-title">{labels[current.to]}</h1> : null}
 				<Suspense fallback={<PageLoading />}>
 					<Outlet />
 				</Suspense>
