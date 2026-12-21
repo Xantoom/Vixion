@@ -12,7 +12,7 @@ import {
 	ListChecks,
 	Trash2,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SearchField, Button, IconButton, Options } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
@@ -167,67 +167,36 @@ function Row({
 	);
 }
 
-/** How many recordings stand beside the only one in progress: two rows of two, as tall as it is. */
-const BESIDE = 4;
-
-/**
- * The home page's recordings: those begun first, their progress on the picture, then the latest. A single recording
- * in progress is passed as `beside`: it takes the left half and they fill the right one, then go on below.
- */
-export function HomeRecordings({ beside }: { beside?: ReactNode }) {
+/** The recordings begun and not finished, on the home page: their progress shows on the picture. */
+export function ContinueWatching() {
 	const t = useT();
 	const me = useMe();
-	const resume = useQuery({
+	const { data } = useQuery({
 		queryKey: ['library', me.id, 'home'],
-		queryFn: async () => api.get<Page>('/library?view=resume&limit=4'),
+		queryFn: async () => api.get<Page>('/library?view=resume&limit=6'),
 		staleTime: 0,
 	});
-	const latest = useQuery({
-		queryKey: ['library', me.id, 'home-latest'],
-		queryFn: async () => api.get<Page>('/library?limit=16'),
-		staleTime: 0,
-	});
-	// Both at once: a recording doesn't change places while they load.
-	const pending = resume.isPending || latest.isPending;
-	const begun = resume.data?.items ?? [];
-	const others = (latest.data?.items ?? []).filter((item) => !begun.some(({ id }) => id === item.id));
-	const items = pending ? [] : [...begun, ...others].slice(0, 12);
-	const title = (
-		<h2 className="wall-title">
-			<Link to="/-/library" className="inline-flex items-center gap-1 rounded-sm hover:text-accent">
-				{t.library.toWatch}
-				<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
-			</Link>
-		</h2>
-	);
-	const wall = (some: Item[]) => (
-		<ul className="wall">
-			{some.map((item) => (
-				<li key={item.id}>
-					<RecordingTile item={item} />
-				</li>
-			))}
-		</ul>
-	);
-	if (!beside) {
-		return items.length ? (
-			<section className="x-stack">
-				{title}
-				{wall(items)}
-			</section>
-		) : null;
-	}
+	if (!data?.items.length) return null;
 	return (
-		<div className="home-split">
-			{beside}
-			{items.length ? (
-				<section className="x-stack">
-					{title}
-					{wall(items.slice(0, BESIDE))}
-				</section>
-			) : null}
-			{items.length > BESIDE ? wall(items.slice(BESIDE)) : null}
-		</div>
+		<section className="x-stack">
+			<h2 className="wall-title">
+				<Link
+					to="/-/library"
+					search={{ view: 'resume' }}
+					className="inline-flex items-center gap-1 rounded-sm hover:text-accent"
+				>
+					{t.library.toWatch}
+					<ChevronRight className="x-flip-rtl text-fg-muted" size={18} aria-hidden />
+				</Link>
+			</h2>
+			<ul className="wall">
+				{data.items.map((item) => (
+					<li key={item.id}>
+						<RecordingTile item={item} />
+					</li>
+				))}
+			</ul>
+		</section>
 	);
 }
 

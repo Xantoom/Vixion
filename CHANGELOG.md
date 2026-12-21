@@ -102,8 +102,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
-- The home page is built around pictures: the followed channels, ringed in red with a Live badge
-  while on air, what is being recorded right now, then the recordings to watch, begun ones first. Categories show
+- The home page starts from the streamers: what is being recorded right now, the recordings to finish, and every
+  streamer in two groups, recording on or off, with a switch to change it. Live ones wear a red ring and a Live badge.
+  Categories show
   their cover, and every mark on a picture says in its tooltip what it means.
 - Titles in lists lose chat commands, hashtags and emoji, and long ones keep their first sections. A `@name` in a title
   opens that channel.

@@ -570,31 +570,13 @@ body:has(.studio) .x-toaster {
 		& > li {
 			min-inline-size: 0;
 		}
-		/* The first one leads: the full width of two columns, and two rows once others fit beside it. */
-		&[data-lead] > li:first-child {
-			grid-column: span 2;
-			@media (width >= 66rem) {
-				grid-row: span 2;
-			}
-		}
-		/* Up to three share the width of the page: large pictures instead of a hole beside small ones. */
+		/* One or two share the width: large pictures instead of a hole beside small ones. */
 		&[data-few] {
 			grid-template-columns: minmax(0, 1fr);
-			@media (width >= 48rem) {
-				&:is([data-few='2'], [data-few='3']) {
-					grid-template-columns: repeat(2, minmax(0, 1fr));
-				}
-				@media (width >= 66rem) {
-					&[data-few='3'] {
-						grid-template-columns: repeat(3, minmax(0, 1fr));
-					}
-				}
-			}
 		}
-		/* Five fill four columns exactly, whatever the width. */
-		&[data-lead]:has(> li:last-child:nth-child(5)) {
-			@media (width >= 86rem) {
-				grid-template-columns: repeat(4, minmax(0, 1fr));
+		@media (width >= 48rem) {
+			&[data-few='2'] {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
 			}
 		}
 	}
@@ -624,26 +606,51 @@ body:has(.studio) .x-toaster {
 		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
 		text-transform: uppercase;
 	}
-	/* One recording in progress on the left half, what there is to watch on the right one and below, on one grid. */
-	.home-split {
+	/* What is recorded and what is being watched, beside the list of streamers; under one another when narrow. */
+	.home {
 		display: grid;
-		align-items: start;
-		gap: var(--x-space-10) var(--x-space-4);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-10);
 		@media (width >= 66rem) {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-			row-gap: var(--x-space-6);
-			& > section .wall:not([data-few]) {
-				grid-template-columns: repeat(2, minmax(0, 1fr));
-			}
-			& > .wall {
-				grid-column: 1 / -1;
-				grid-template-columns: repeat(4, minmax(0, 1fr));
+			grid-template-columns: minmax(0, 1fr) 20rem;
+		}
+		/* On a wide screen both groups stand side by side, which keeps the pictures to a sensible height. */
+		@media (width >= 100rem) {
+			&:has(.streamer-groups > :nth-child(2)) {
+				grid-template-columns: minmax(0, 1fr) 40rem;
 			}
 		}
-		@media (width < 66rem) {
-			& > .wall {
-				margin-block-start: calc(var(--x-space-6) - var(--x-space-10));
-			}
+	}
+	.streamer-groups {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+		align-content: start;
+		gap: var(--x-space-10);
+		& ul {
+			margin-block-start: var(--x-space-2);
+		}
+	}
+	.streamer-row {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-3);
+		font-size: var(--x-text-sm);
+		line-height: 1.4;
+	}
+	.streamer-link {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--x-space-4);
+		min-inline-size: 0;
+		/* Room for the ring, and for the badge under it. */
+		padding: var(--x-space-3) 4px;
+		border-radius: var(--x-radius-sm);
+		& .tile-name {
+			transition: color var(--x-duration-base) var(--x-ease-out);
+		}
+		&:hover .tile-name {
+			color: var(--x-accent);
 		}
 	}
 	.wall-title {
@@ -818,48 +825,6 @@ body:has(.studio) .x-toaster {
 		&:focus-visible {
 			outline: var(--x-ring);
 			outline-offset: -2px;
-		}
-	}
-	/* The channels, on one line that scrolls on a phone and wraps where there is room. */
-	.faces {
-		display: flex;
-		gap: var(--x-space-3);
-		@media (width < 40rem) {
-			margin-inline: calc(-1 * var(--x-space-4));
-			padding-inline: var(--x-space-4);
-			scroll-padding-inline: var(--x-space-4);
-			overflow-x: auto;
-			scrollbar-width: none;
-		}
-		@media (width >= 40rem) {
-			flex-wrap: wrap;
-			gap: var(--x-space-4);
-			/* The first face, not the room around its name, lines up with the page. */
-			margin-inline-start: calc(-1 * var(--x-space-3));
-		}
-		& > li {
-			flex: none;
-			inline-size: 6.5rem;
-		}
-	}
-	.face {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: var(--x-space-3);
-		padding-block: var(--x-space-1);
-		border-radius: var(--x-radius-md);
-		font-size: var(--x-text-sm);
-		line-height: 1.4;
-		& .tile-name {
-			transition: color var(--x-duration-base) var(--x-ease-out);
-		}
-		&[data-off] > :first-child {
-			opacity: 0.7;
-			filter: grayscale(1);
-		}
-		&:hover .tile-name {
-			color: var(--x-accent);
 		}
 	}
 }

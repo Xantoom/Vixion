@@ -2,7 +2,7 @@ import { Avatar as DsAvatar } from 'xantoom-design/react';
 import { useT } from '@/i18n';
 
 /** Below this the badge would be wider than the picture: the ring says it alone. */
-const BADGE_FITS = 64;
+const BADGE_FITS = 56;
 
 /** A channel's picture, or its initial when there is none (the design system's avatar). */
 export function Avatar({

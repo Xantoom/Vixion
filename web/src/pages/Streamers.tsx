@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { Eye, Search, Tv } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { Button } from 'xantoom-design/react';
@@ -8,15 +7,15 @@ import type { Streamer } from '@/lib/api';
 import { compareNames, formatNumber, formatRelative, formatShort } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
 import { useCan } from '@/lib/session';
-import { shortTitle } from '@/lib/streamTitle';
 import { Avatar } from '@/ui/Avatar';
-import { CaptureMark, captureState } from '@/ui/MediaStatus';
+import { CaptureMark } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, LoadFailure } from '@/ui/States';
 import { StreamTile, TileMark } from '@/ui/StreamTile';
 import { focusChannelSearch } from './ChannelSearch';
-import { HomeRecordings } from './Library';
+import { ContinueWatching } from './Library';
+import { StreamerList } from './StreamerList';
 
 export function StreamersPage() {
 	const t = useT();
@@ -29,27 +28,6 @@ export function StreamersPage() {
 			.toSorted((a, b) => audience(b) - audience(a));
 		return [sorted, sorted.filter((streamer) => streamer.recording)] as const;
 	}, [data]);
-
-	const inProgress = (
-		<section className="x-stack">
-			<h2 className="wall-title">{recorded.length === 1 ? t.channel.beingRecorded : t.streamers.now}</h2>
-			<ul
-				className="wall"
-				data-lead={recorded.length > 3 ? '' : undefined}
-				data-few={recorded.length > 3 ? undefined : recorded.length}
-			>
-				{recorded.map((streamer, index) => (
-					<li key={streamer.id}>
-						<RecordedNow
-							streamer={streamer}
-							minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
-							lead={index === 0 || recorded.length <= 3}
-						/>
-					</li>
-				))}
-			</ul>
-		</section>
-	);
 
 	return (
 		<div className="mx-auto max-w-[120rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
@@ -74,15 +52,30 @@ export function StreamersPage() {
 			) : (
 				<div className="x-stack" data-gap="10">
 					{error ? <LoadFailure error={error} retry={() => void refetch()} busy={isFetching} /> : null}
-					<ul className="faces" aria-label={t.streamers.title}>
-						{channels.map((streamer) => (
-							<li key={streamer.id}>
-								<Face streamer={streamer} />
-							</li>
-						))}
-					</ul>
-					{recorded.length > 1 ? inProgress : null}
-					<HomeRecordings beside={recorded.length === 1 ? inProgress : null} />
+					<div className="home">
+						<div className="x-stack" data-gap="10">
+							<section className="x-stack">
+								<h2 className="wall-title">{t.streamers.now}</h2>
+								{recorded.length > 0 ? (
+									<ul className="wall" data-few={recorded.length < 3 ? recorded.length : undefined}>
+										{recorded.map((streamer) => (
+											<li key={streamer.id}>
+												<RecordedNow
+													streamer={streamer}
+													minute={Math.floor(dataUpdatedAt / PICTURE_LASTS)}
+													lead={recorded.length < 3}
+												/>
+											</li>
+										))}
+									</ul>
+								) : (
+									<p className="text-fg-muted">{t.streamers.nothingNow}</p>
+								)}
+							</section>
+							<ContinueWatching />
+						</div>
+						<StreamerList streamers={channels} />
+					</div>
 				</div>
 			)}
 		</div>
@@ -90,10 +83,11 @@ export function StreamersPage() {
 }
 
 /**
- * Who comes first: channels on air, the most watched before. Audiences count by steps, so that two close channels
+ * Who comes first: streamers being recorded, then on air, the most watched before. Audiences count by steps, so that two close channels
  * don't swap places at every refresh.
  */
-const audience = ({ live }: Streamer) => (live ? 1 + Math.round(Math.log2((live.viewers ?? 0) + 1)) : 0);
+const audience = ({ live, recording }: Streamer) =>
+	(recording ? 100 : 0) + (live ? 1 + Math.round(Math.log2((live.viewers ?? 0) + 1)) : 0);
 
 /** Twitch draws a new picture of a broadcast every five minutes. */
 const PICTURE_LASTS = 5 * 60_000;
@@ -148,40 +142,3 @@ const RecordedNow = memo(function RecordedNow({
 		/>
 	);
 });
-
-/** A followed channel: ringed in red on air, faded when nothing records it. */
-function Face({ streamer }: { streamer: Streamer }) {
-	const t = useT();
-	const { live, monitored, last_stream_at: last } = streamer;
-	const off = !monitored && !live;
-	return (
-		<Link
-			to="/$login"
-			params={{ login: streamer.login }}
-			className="face"
-			data-off={off ? '' : undefined}
-			data-tip={
-				live
-					? shortTitle(live.title ?? '') || streamer.display_name
-					: monitored
-						? t.streamers.monitoredTip
-						: t.streamers.offTip
-			}
-			data-tip-sub={
-				live
-					? t.streamers.explain[captureState(streamer)]
-					: last
-						? t.channel.lastLive(formatRelative(last))
-						: undefined
-			}
-		>
-			<Avatar src={streamer.avatar_url} name={streamer.display_name} size={72} live={live !== null} />
-			<span className="flex max-w-full flex-col text-center">
-				<span className="tile-name">{streamer.display_name}</span>
-				<span className="tile-note">
-					{live ? live.game : off ? t.streamers.off : last ? formatRelative(last) : t.channel.notWatched}
-				</span>
-			</span>
-		</Link>
-	);
-}
