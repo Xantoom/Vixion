@@ -987,20 +987,10 @@ body:has(.studio) .x-toaster {
 			inline-size: 100%;
 		}
 	}
-	/* The check has its place before it shows: the counts stay in line. */
 	.home-filters {
 		min-inline-size: 14rem;
 		& [data-detail] {
-			margin-inline-end: 1.5rem;
 			font-variant-numeric: tabular-nums;
-		}
-		& [aria-checked='true'] {
-			& [data-detail] {
-				margin-inline-end: 0;
-			}
-			&::after {
-				margin-inline-start: 0;
-			}
 		}
 	}
 

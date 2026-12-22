@@ -12,7 +12,7 @@
         "lucide-react": "1.94.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "xantoom-design": "github:Xantoom/xantoom-design#v0.31.1",
+        "xantoom-design": "github:Xantoom/xantoom-design#v0.31.2",
         "zustand": "5.1.0",
       },
       "devDependencies": {
@@ -256,7 +256,7 @@
 
     "vite": ["vite@8.4.5", "", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.7", "postcss": "^8.5.35", "rolldown": "~1.5.1", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3", "napi-windows-process-start-time": "^0.1.0" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA=="],
 
-    "xantoom-design": ["xantoom-design@github:Xantoom/xantoom-design#97d8531", { "peerDependencies": { "react": ">=19.2" }, "optionalPeers": ["react"], "bin": { "xantoom-design": "./scripts/cli.ts" } }, "Xantoom-xantoom-design-97d8531", "sha512-+o9OD/nTuOGiD1XadlhxD8oYyjhlhjY/GnN6Lgv1jTGqB7jKPM1Ttny4DwZxLrx3dk3M069kR96emOkwdUzu4A=="],
+    "xantoom-design": ["xantoom-design@github:Xantoom/xantoom-design#4cff1b0", { "peerDependencies": { "react": ">=19.2" }, "optionalPeers": ["react"], "bin": { "xantoom-design": "./scripts/cli.ts" } }, "Xantoom-xantoom-design-4cff1b0", "sha512-f1LJeGtEihcFE38fgCYDs5XwtYMoyQ6tLY6uwizODKAtz69IwKOv/2iqKBWfB7EmVqftiE70pgC0KLrDn/iEJQ=="],
 
     "zustand": ["zustand@5.1.0", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-ciJZlP48M1PTQbVQq81CGVFxHTLpZNrFjKqwjtCU34AWuXTZT/jrF3p9+fI84Cf1eSCMLapxqBy/SNTfwOBuqA=="],
 

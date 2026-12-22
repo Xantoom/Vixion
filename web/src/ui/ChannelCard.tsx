@@ -50,13 +50,7 @@ export function ChannelCard({ streamer, at }: { streamer: Streamer; /** When thi
 				<p>
 					{live?.title ? (
 						// Over the card's own link only to show itself whole: the same page opens.
-						<Link
-							{...page}
-							tabIndex={-1}
-							onPointerEnter={(event) => {
-								showWhole(event.currentTarget, live.title ?? '');
-							}}
-						>
+						<Link {...page} tabIndex={-1} data-tip={live.title}>
 							{shortTitle(live.title)}
 						</Link>
 					) : streamer.last_stream_at === null ? (
@@ -81,13 +75,6 @@ export function ChannelCard({ streamer, at }: { streamer: Streamer; /** When thi
 			) : null}
 		</li>
 	);
-}
-
-/** A title that was cut or shortened shows whole under the pointer; one that fits has nothing more to say. */
-function showWhole(words: HTMLElement, title: string) {
-	// The invisible mark gets past the design system, which takes a tooltip repeating its element for a useless one.
-	if (words.scrollWidth > words.clientWidth || words.textContent !== title) words.dataset.tip = `\u200b${title}`;
-	else delete words.dataset.tip;
 }
 
 /** The one thing out of the ordinary, always in the same corner. Nothing when all is as usual. */
