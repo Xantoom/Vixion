@@ -64,7 +64,7 @@ function Recovery() {
 export function AccessHeader() {
 	return (
 		<header className="x-site-header" data-x-pinned>
-			<div className="x-container">
+			<div className="x-container page-edges">
 				<div className="x-site-name">
 					<Brand name="vixion" size={30} />
 					<span translate="no">Vixion</span>
