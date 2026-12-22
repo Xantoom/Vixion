@@ -21,7 +21,7 @@
 		"lucide-react": "1.94.0",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
-		"xantoom-design": "github:Xantoom/xantoom-design#v0.30.0",
+		"xantoom-design": "github:Xantoom/xantoom-design#v0.31.1",
 		"zustand": "5.1.0"
 	},
 	"devDependencies": {
@@ -30,8 +30,8 @@
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",
 		"@vitejs/plugin-react": "6.3.1",
-		"oxc-transform-react": "0.163.0",
+		"oxc-transform-react": "0.164.0",
 		"tailwindcss": "4.3.5",
-		"vite": "8.4.4"
+		"vite": "8.4.5"
 	}
 }

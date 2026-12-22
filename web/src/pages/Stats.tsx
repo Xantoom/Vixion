@@ -179,7 +179,7 @@ function Trends({
 						onClick={() => {
 							setIndex(i);
 						}}
-						className="flex flex-wrap items-center text-start gap-2 text-sm rounded-sm px-3 py-2 hover:bg-hover aria-pressed:bg-accent-soft"
+						className="flex flex-wrap items-center text-start gap-2 text-md rounded-sm px-3 py-2 hover:bg-hover aria-pressed:bg-accent-soft"
 					>
 						<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{m.label}</span>
 						<strong className="x-tabular font-medium whitespace-nowrap">
@@ -206,7 +206,7 @@ function Details({ title, rows }: { title: string; rows: [string, string][] }) {
 	return (
 		<section>
 			<h2 className="text-md mb-2 [overflow-wrap:anywhere]">{title}</h2>
-			<dl className="divide-line divide-y text-sm">
+			<dl className="divide-line divide-y text-md">
 				{rows.map(([key, value]) => (
 					<div key={key} className="flex justify-between gap-4 py-2.5">
 						<dt className="text-fg-muted">{key}</dt>
@@ -236,7 +236,7 @@ function Ranking({
 				{title}
 				{measure ? <span className="block text-sm text-fg-muted font-regular">{measure}</span> : null}
 			</h2>
-			<ol className="flex flex-col gap-4 text-sm">
+			<ol className="flex flex-col gap-4 text-md">
 				{rows.slice(0, 7).map(([name, value]) => (
 					<li key={name}>
 						<div className="flex justify-between gap-2 mb-1">
@@ -560,7 +560,7 @@ function Archives({ data, channel }: { data: Stats; channel: number }) {
 				</span>
 			}
 		>
-			<ul className="divide-line divide-y text-sm">
+			<ul className="divide-line divide-y text-md">
 				{streamers.map((streamer) => (
 					<li key={streamer.id}>
 						<Link

@@ -40,7 +40,7 @@ export function PageLoading({
 										<span className="x-skeleton shrink-0 aspect-video w-28 sm:w-44" />
 										<div className="flex flex-1 flex-col gap-2">
 											<span className={`x-skeleton ${n === 1 ? 'w-2/3' : 'w-1/2'}`} />
-											<span className="x-skeleton w-1/3 text-xs" />
+											<span className="x-skeleton w-1/3 text-md" />
 										</div>
 									</div>
 								))}

@@ -28,7 +28,7 @@ export function PlaybackCheck({ origin }: { origin: string }) {
 			</SettingsList>
 			<div role="status">
 				{result ? (
-					<ul className="reveal flex flex-col gap-3 text-sm">
+					<ul className="reveal flex flex-col gap-3 text-md">
 						<Outcome
 							ok={result.port === 'ok'}
 							label={result.port === 'ok' ? t.reached : t.unreached(origin)}

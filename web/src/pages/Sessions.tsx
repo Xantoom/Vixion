@@ -147,7 +147,7 @@ export function Sessions({ all }: { all: boolean }) {
 											<Monitor size={18} />
 										)}
 									</span>
-									<div className="flex flex-col min-w-0 flex-1 gap-1 text-sm [overflow-wrap:anywhere]">
+									<div className="flex flex-col min-w-0 flex-1 gap-1 text-md [overflow-wrap:anywhere]">
 										<div className="flex flex-wrap gap-2 items-center font-medium">
 											<span data-tip={d.agent ?? undefined}>
 												{deviceName(d.agent ?? '') || a.unknown}

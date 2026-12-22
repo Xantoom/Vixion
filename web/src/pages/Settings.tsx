@@ -251,7 +251,7 @@ function Editor({ data }: { data: SettingsResponse }) {
 			) : applied ? (
 				<p
 					role="status"
-					className="sticky bottom-4 self-end bg-raised ring-1 ring-line rounded-md p-3 text-sm pointer-events-none"
+					className="sticky bottom-4 self-end bg-raised ring-1 ring-line rounded-md p-3 text-md pointer-events-none"
 				>
 					{t.common.saved}
 				</p>
@@ -468,7 +468,7 @@ function Storage({
 				) : null}
 				{preview && impact && !pending ? (
 					<>
-						<dl className="flex flex-col gap-2 text-sm x-tabular">
+						<dl className="flex flex-col gap-2 text-md x-tabular">
 							{(
 								[
 									[s.expire, preview.expired, preview.expired_bytes],
@@ -654,7 +654,7 @@ function Server({ draft, set, server }: Controls & { server: SettingsResponse['s
 				<summary>{s.network}</summary>
 				<div>
 					<p className="text-fg-muted text-sm">{s.startup}</p>
-					<dl className="divide-line divide-y text-sm">
+					<dl className="divide-line divide-y text-md">
 						{network.map(([label, value]) => (
 							<div key={label} className="flex justify-between gap-2 flex-wrap py-3">
 								<dt>{label}</dt>

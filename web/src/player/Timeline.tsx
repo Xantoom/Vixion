@@ -301,22 +301,22 @@ export function Timeline({
 						) : null}
 						<span className="flex min-w-0 flex-col">
 							{segments.length > 1 && hovered?.chapter ? (
-								<span className="text-sm max-w-36 truncate font-medium">
+								<span className="text-md max-w-36 truncate font-medium">
 									{hovered.chapter.game ?? hovered.chapter.title}
 								</span>
 							) : null}
 							{moment ? (
-								<span className="text-sm max-w-40 truncate font-medium">{moment.title}</span>
+								<span className="text-md max-w-40 truncate font-medium">{moment.title}</span>
 							) : null}
 							{count != null ? (
-								<span className="text-sm text-on-dark-accent">
+								<span className="text-md text-on-dark-accent">
 									{t.moments.activity} · {formatNumber(count)}
 								</span>
 							) : null}
 							{nearCut ? (
-								<span className="text-sm font-medium">{t.player.cut(formatDuration(nearCut[1]))}</span>
+								<span className="text-md font-medium">{t.player.cut(formatDuration(nearCut[1]))}</span>
 							) : null}
-							<span className="text-sm x-tabular text-white/80">{formatClock(hover.at)}</span>
+							<span className="text-md x-tabular text-white/80">{formatClock(hover.at)}</span>
 						</span>
 					</div>
 				</div>

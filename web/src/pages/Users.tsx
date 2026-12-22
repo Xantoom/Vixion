@@ -680,7 +680,7 @@ function UserDialog({
 						</ul>
 					</div>
 				) : null}
-				<div className="text-sm flex flex-col gap-1">
+				<div className="text-md flex flex-col gap-1">
 					<span className="font-medium">
 						{t.access.effective} · {effective.length}/{roles.permissions.length}
 					</span>

@@ -94,7 +94,7 @@ export function Audit() {
 					{entries.map((item) => (
 						<li
 							key={item.id}
-							className="x-lazy grid gap-1 sm:gap-4 sm:grid-cols-[11rem_8rem_minmax(0,1fr)] py-3 text-sm [overflow-wrap:anywhere]"
+							className="x-lazy grid gap-1 sm:gap-4 sm:grid-cols-[11rem_8rem_minmax(0,1fr)] py-3 text-md [overflow-wrap:anywhere]"
 						>
 							<time
 								className="text-fg-muted x-tabular"

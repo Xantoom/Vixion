@@ -203,7 +203,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 					<X size={16} />
 				</button>
 			) : (
-				<kbd className="text-xs text-fg-faint border-line-strong pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-xs border px-1.5 font-sans leading-5 lg:block">
+				<kbd className="text-sm text-fg-faint border-line-strong pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-xs border px-1.5 font-sans leading-5 lg:block">
 					/
 				</kbd>
 			)}
@@ -245,7 +245,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 									live={suggestion.live}
 								/>
 								<span className="flex min-w-0 flex-1 flex-col">
-									<span className="text-sm truncate font-medium">{suggestion.name}</span>
+									<span className="text-md truncate font-medium">{suggestion.name}</span>
 									{suggestion.detail ? (
 										<span className="text-sm text-fg-faint truncate">{suggestion.detail}</span>
 									) : null}

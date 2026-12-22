@@ -22,7 +22,7 @@ function Command({ text }: { text: string }) {
 	};
 	return (
 		<div className="flex items-center gap-2 rounded-sm bg-raised ps-3 pe-1 py-1 ring-1 ring-line">
-			<code dir="ltr" className="min-w-0 flex-1 select-all text-sm text-fg [overflow-wrap:anywhere]">
+			<code dir="ltr" className="min-w-0 flex-1 select-all text-md text-fg [overflow-wrap:anywhere]">
 				{text}
 			</code>
 			<IconButton label={t.copy} onClick={() => void copy()}>
@@ -47,7 +47,7 @@ function CodeHelp() {
 function Recovery() {
 	const t = useT().auth;
 	return (
-		<details className="text-sm">
+		<details className="text-md">
 			<summary className="w-fit font-medium text-accent cursor-pointer rounded-sm py-3 hover:underline">
 				{t.forgot}
 			</summary>

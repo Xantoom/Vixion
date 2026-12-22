@@ -19,7 +19,7 @@ export function ViewerCurve({
 	if (!peak) return null;
 	return (
 		<section className="x-stack" data-gap="2">
-			<h3 className="text-sm flex items-center gap-2">
+			<h3 className="text-md flex items-center gap-2">
 				<Users size={16} />
 				{t.viewers}
 			</h3>

@@ -103,7 +103,7 @@ export function ChatSearch({
 							<li className="x-lazy" key={line.i ?? `${index}-${i}`}>
 								<button
 									type="button"
-									className="block w-full text-start text-sm py-3 hover:text-accent [overflow-wrap:anywhere]"
+									className="block w-full text-start text-md py-3 hover:text-accent [overflow-wrap:anywhere]"
 									data-tip={t.moments.jump}
 									onClick={() => {
 										onSeek(line.o);

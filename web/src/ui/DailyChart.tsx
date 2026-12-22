@@ -32,7 +32,7 @@ export function DailyChart({ label, today, values, format, empty }: ChartProps) 
 	if (values.every((v) => v === null)) return <p className="text-sm text-fg-muted py-10">{empty}</p>;
 	return (
 		<figure className="flex flex-col gap-4 min-w-0">
-			<figcaption className="flex items-center justify-between gap-2 x-tabular text-sm">
+			<figcaption className="flex items-center justify-between gap-2 x-tabular text-md">
 				<IconButton
 					label={t.previous}
 					disabled={index === 0}
@@ -57,7 +57,7 @@ export function DailyChart({ label, today, values, format, empty }: ChartProps) 
 					<ChevronRight size={16} />
 				</IconButton>
 			</figcaption>
-			<div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs text-fg-muted x-tabular">
+			<div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm text-fg-muted x-tabular">
 				<div className="flex flex-col justify-between items-end">
 					{peak > 0 ? <span>{format(peak)}</span> : <span />}
 					<span>0</span>

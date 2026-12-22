@@ -121,7 +121,7 @@ export function ChannelChats({ streamerId, login }: { streamerId: number; login:
 									params={{ login, id: String(recording.id) }}
 									hash={`t=${Math.floor(line.o / 1000)}`}
 									data-tip={t.player.seekHere}
-									className="flex gap-3 py-2 text-sm hover:text-accent"
+									className="flex gap-3 py-2 text-md hover:text-accent"
 								>
 									<span className="x-tabular text-accent">{formatClock(line.o / 1000)}</span>
 									<span className="min-w-0 [overflow-wrap:anywhere]">

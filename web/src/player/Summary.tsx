@@ -11,11 +11,11 @@ export function Summary({ stream, chatters }: { stream: StreamDetail; chatters: 
 	const played = categories(stream.chapters, stream.duration_ms);
 	return (
 		<section className="x-stack" data-gap="2">
-			<h3 className="text-sm flex items-center gap-2">
+			<h3 className="text-md flex items-center gap-2">
 				<ClipboardList size={16} />
 				{t.summary}
 			</h3>
-			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-sm x-tabular [&_dd]:text-end">
+			<dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-md x-tabular [&_dd]:text-end">
 				{chatters ? (
 					<>
 						<dt className="text-fg-muted">{t.chatters}</dt>

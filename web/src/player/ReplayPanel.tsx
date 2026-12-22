@@ -211,14 +211,14 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 						</div>
 						{data.activity.error ? (
 							<div className="x-stack">
-								<p role="alert" className="text-sm">
+								<p role="alert" className="text-md">
 									{t.moments.activityError}
 								</p>
 								<Button onClick={() => void data.activity.refetch()}>{t.common.retry}</Button>
 							</div>
 						) : highlights.length ? (
 							<section className="x-stack" data-gap="2">
-								<h3 className="text-sm flex items-center gap-2">
+								<h3 className="text-md flex items-center gap-2">
 									<Activity size={16} />
 									{t.moments.peaks}
 								</h3>
@@ -245,7 +245,7 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 						<ViewerCurve points={data.viewers.data ?? []} duration={duration} onSeek={onSeek} />
 						<Summary stream={stream} chatters={data.chatters.data} />
 						<section>
-							<h3 className="text-sm mb-2">{t.moments.saved}</h3>
+							<h3 className="text-md mb-2">{t.moments.saved}</h3>
 							{expiresSoon && data.saved.data?.some((item) => item.end_ms !== null) ? (
 								<p className="flex gap-2 mb-2 text-sm text-warning">
 									<ClockAlert className="flex-none mt-0.5" size={16} aria-hidden />
@@ -276,7 +276,7 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 													} else onSeek(item.start_ms);
 												}}
 											>
-												<span className="flex flex-wrap items-center gap-1 text-accent text-sm x-tabular">
+												<span className="flex flex-wrap items-center gap-1 text-accent text-md x-tabular">
 													{item.end_ms !== null ? <Play size={14} /> : <Bookmark size={14} />}
 													{formatClock(item.start_ms / 1000)}
 													{item.end_ms !== null

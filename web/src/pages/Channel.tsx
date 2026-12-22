@@ -290,7 +290,7 @@ function Who({ data, name }: { data: Page; name: string }) {
 			{streamer ? (
 				<div className="x-stack" data-gap="3">
 					<RecordSwitch streamer={streamer} />
-					<p className={`text-sm ${streamer.recording ? 'text-success' : 'text-fg-muted'}`}>
+					<p className={streamer.recording ? 'text-success' : 'text-fg-muted'}>
 						{state && live && state !== 'disabled'
 							? t.streamers.explain[state]
 							: streamer.monitored

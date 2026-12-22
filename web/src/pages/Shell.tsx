@@ -248,7 +248,7 @@ export function Shell() {
 									<span className="max-xl:hidden">{t.nav.admin}</span>
 									{alerts > 0 ? (
 										<span
-											className="absolute end-0 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-xs font-bold text-[var(--x-on-accent)] xl:static xl:min-w-5 xl:leading-5"
+											className="absolute end-0 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-md font-bold text-[var(--x-on-accent)] xl:static xl:min-w-5 xl:leading-5"
 											aria-hidden
 										>
 											{alerts > 99 ? '99+' : alerts}
@@ -376,7 +376,7 @@ function AccountMenu() {
 						<span className="relative flex-none">
 							<Avatar src={null} name={me.username} size={30} />
 						</span>
-						<span className="text-sm hidden max-w-36 truncate font-medium min-[1440px]:inline">
+						<span className="text-md hidden max-w-36 truncate font-medium min-[1440px]:inline">
 							{me.username}
 						</span>
 					</button>
@@ -384,7 +384,7 @@ function AccountMenu() {
 			>
 				<div className="flex items-center gap-3 p-3">
 					<Avatar src={null} name={me.username} size={36} />
-					<div className="min-w-0 text-sm">
+					<div className="min-w-0 text-md">
 						<p className="font-bold truncate" data-tip={me.username}>
 							{me.username}
 						</p>

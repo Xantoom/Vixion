@@ -62,7 +62,6 @@
 	}
 
 	body {
-		font-size: var(--x-text-sm);
 		-webkit-font-smoothing: antialiased;
 		-moz-osx-font-smoothing: grayscale;
 		-webkit-tap-highlight-color: transparent;
@@ -561,6 +560,7 @@ body:has(.studio) .x-toaster {
 		border-radius: var(--x-radius-xs);
 		background: var(--live-fill);
 		color: var(--color-white);
+		/* x-lint-ignore small-text: a badge on the picture */
 		font-size: var(--x-text-xs);
 		font-weight: var(--x-weight-bold);
 		line-height: 1.4;
@@ -685,7 +685,6 @@ body:has(.studio) .x-toaster {
 		/* Room for the ring, and for the badge under it. */
 		padding: var(--x-space-3) 4px;
 		border-radius: var(--x-radius-sm);
-		font-size: var(--x-text-sm);
 		line-height: 1.4;
 		& .tile-name {
 			transition: color var(--x-duration-base) var(--x-ease-out);
@@ -823,6 +822,7 @@ body:has(.studio) .x-toaster {
 		border-radius: var(--radius-xs);
 		background: var(--picture-mark);
 		color: var(--color-white);
+		/* x-lint-ignore small-text: a badge on the picture */
 		font-size: var(--x-text-xs);
 		font-weight: var(--x-weight-medium);
 		font-variant-numeric: tabular-nums;
@@ -852,7 +852,6 @@ body:has(.studio) .x-toaster {
 		display: flex;
 		align-items: start;
 		gap: var(--x-space-3);
-		font-size: var(--x-text-sm);
 		line-height: 1.4;
 	}
 	@media (width < 40rem) {
@@ -1082,7 +1081,6 @@ header .x-badge {
 			justify-content: center;
 			padding-inline: var(--x-space-1);
 			gap: var(--x-space-1);
-			font-size: var(--x-text-xs);
 			line-height: var(--x-leading-tight);
 			& > svg {
 				inline-size: 1.25rem;

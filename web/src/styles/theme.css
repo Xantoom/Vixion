@@ -11,8 +11,6 @@
 	--x-fg-muted: light-dark(#434860, #bbc3df);
 	--x-fg-faint: light-dark(#535870, #a9b1ce);
 
-	/* Plum labels in daylight, rose at night. Keep the sunset fill for primary actions. */
-	--x-accent: light-dark(#81255e, #ffc1df);
 	--x-on-accent: light-dark(#ffffff, #181926);
 	--x-chosen: color-mix(in srgb, var(--x-accent) 12%, transparent);
 	--x-chosen-edge: color-mix(in srgb, var(--x-accent) 65%, transparent);

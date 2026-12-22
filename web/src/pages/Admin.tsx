@@ -64,7 +64,7 @@ export function AdminLayout() {
 								aria-current={path.startsWith(page.to) ? 'page' : undefined}
 								aria-label={labels[page.to]}
 								data-tip={labels[page.to]}
-								className="x-navlink max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:py-2 max-sm:text-xs max-sm:text-center"
+								className="x-navlink max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:py-2 max-sm:text-md max-sm:text-center"
 							>
 								{page.icon}
 								<span className="max-w-full [overflow-wrap:anywhere]">{labels[page.to]}</span>

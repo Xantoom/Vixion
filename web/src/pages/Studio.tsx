@@ -771,7 +771,7 @@ function Studio({
 					// On a small player it shrinks, so it stays clear of the title above and the controls below.
 					<div className="absolute inset-0 grid place-items-center bg-black/80 px-4 pt-6 pb-12 text-center text-white @md:p-6">
 						<div className="flex max-w-md flex-col items-center gap-2.5 @md:gap-4">
-							<p className="text-sm @md:text-md">
+							<p className="text-md">
 								{error === 'decode'
 									? t.player.cantDecode
 									: error === 'expired'
@@ -786,7 +786,7 @@ function Studio({
 							) : (
 								<Button
 									variant="primary"
-									className="@max-md:text-sm @max-md:h-8 @max-md:px-3"
+									className="@max-md:text-md @max-md:h-8 @max-md:px-3"
 									onClick={() => void refresh()}
 								>
 									<RefreshCw size={16} />
@@ -951,7 +951,7 @@ function Studio({
 						>
 							<AudioLines size={21} />
 						</PlayerButton>
-						<span className="text-sm x-tabular ms-2 whitespace-nowrap text-white @max-[25rem]:hidden">
+						<span className="text-md x-tabular ms-2 whitespace-nowrap text-white @max-[25rem]:hidden">
 							<PlayheadTime clock={clock} scrub={scrub} />
 							<span className="text-white/55 @max-[42rem]:hidden"> / {formatClock(duration)}</span>
 						</span>
@@ -1078,7 +1078,7 @@ function PlayerFeedback({ cue }: { cue: PlaybackCue | null }) {
 			role="status"
 			aria-atomic="true"
 			aria-hidden={cue === expired || undefined}
-			className="playback-cue pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-sm bg-black/85 px-3 py-1.5 text-sm font-medium text-white x-tabular"
+			className="playback-cue pointer-events-none absolute z-10 inline-flex items-center gap-1.5 rounded-sm bg-black/85 px-3 py-1.5 text-md font-medium text-white x-tabular"
 			data-kind={cue?.kind}
 			data-active={cue !== expired || undefined}
 		>
@@ -1195,10 +1195,10 @@ function StreamOverlay({
 					/>
 				</Link>
 				<div className="min-w-0 flex-1">
-					<h1 className="text-sm @md:text-md @2xl:text-xl truncate font-bold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
+					<h1 className="text-md @2xl:text-xl truncate font-bold [text-shadow:0_1px_3px_rgb(0_0_0/0.5)]">
 						{clip ? t.moments.clip + ' · ' + clip.title : shortTitle(stream.title || t.stream.untitled)}
 					</h1>
-					<div className="text-sm mt-0.5 flex @md:flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
+					<div className="text-md mt-0.5 flex @md:flex-wrap items-center gap-x-4 gap-y-0.5 text-white/75">
 						<Link
 							to="/$login"
 							params={{ login }}
@@ -1214,7 +1214,7 @@ function StreamOverlay({
 						{quality ? <span className="@max-2xl:hidden whitespace-nowrap">{quality}</span> : null}
 					</div>
 					{stream.error ? (
-						<p className="text-sm text-on-dark-danger mt-1">
+						<p className="text-md text-on-dark-danger mt-1">
 							{t.stream.error}: {stream.error}
 						</p>
 					) : null}
@@ -1285,7 +1285,7 @@ function ChapterList({
 
 	return (
 		<div className="flex max-h-[min(34rem,60dvh)] flex-col">
-			<div className="flex flex-none items-center justify-between px-4 pt-3 pb-2 text-sm font-bold">
+			<div className="flex flex-none items-center justify-between px-4 pt-3 pb-2 text-md font-bold">
 				{t.player.chapters}
 				<span className="text-fg-muted x-tabular">{chapters.length}</span>
 			</div>
@@ -1316,13 +1316,13 @@ function ChapterList({
 										<MonitorPlay size={18} className="text-fg-muted" />
 									</span>
 								)}
-								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-md">
 									<span className="truncate font-medium">{chapter.game ?? chapter.title}</span>
 									{chapter.game && chapter.title ? (
 										<span className="text-fg-muted truncate">{chapter.title}</span>
 									) : null}
 								</span>
-								<span className="x-tabular flex flex-none flex-col items-end gap-0.5 text-sm">
+								<span className="x-tabular flex flex-none flex-col items-end gap-0.5 text-md">
 									<span className="font-medium">{formatClock(chapter.at_ms / 1000)}</span>
 									<span className="text-fg-muted">
 										{formatDuration(Math.max(0, end - chapter.at_ms))}

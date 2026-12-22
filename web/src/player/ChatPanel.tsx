@@ -260,7 +260,7 @@ const Line = memo(function Line({
 	return (
 		<li className="chat-line hover:bg-raised relative px-3 py-0.5 leading-relaxed">
 			{line.ri ? (
-				<p className="flex items-center gap-1 text-xs text-fg-muted">
+				<p className="flex items-center gap-1 text-sm text-fg-muted">
 					<Reply size={12} aria-hidden className="flex-none" />
 					<span className="truncate" title={line.rm}>
 						<span className="x-visually-hidden">{t.player.replyTo} </span>
@@ -319,7 +319,8 @@ const Line = memo(function Line({
 	);
 });
 
-const SIZES = { small: 'text-xs', normal: 'text-sm', large: 'text-md' };
+// x-lint-ignore small-text: the reader's own choice of size
+const SIZES = { small: 'text-sm', normal: 'text-md', large: 'text-lg' };
 
 /**
  * The chat as it was at the playhead: the last hundred lines, following the newest. Scrolling up
@@ -509,7 +510,7 @@ export function ChatPanel({
 						setFollowing(true);
 						pin(null);
 					}}
-					className="reveal bg-tip text-tip-ink text-sm absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
+					className="reveal bg-tip text-tip-ink text-md absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-sm px-3.5 py-1.5 font-medium whitespace-nowrap shadow-lg"
 				>
 					<ArrowDown size={14} />
 					{t.player.goLive}

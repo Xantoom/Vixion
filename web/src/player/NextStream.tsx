@@ -24,7 +24,7 @@ export function NextStream({ stream, onOpen }: { stream: StreamDetail; onOpen: (
 					className="aspect-video w-28 flex-none rounded-sm object-cover @max-md:w-16"
 				/>
 			) : null}
-			<span className="min-w-0 text-sm">
+			<span className="min-w-0 text-md">
 				<span className="block text-white/75">{t.player.next}</span>
 				<span className="line-clamp-2 font-medium [overflow-wrap:anywhere] @max-md:line-clamp-1">
 					{next.title || t.stream.untitled}

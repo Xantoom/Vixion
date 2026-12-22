@@ -72,14 +72,14 @@ function AlertText({ alert }: { alert: Alert }) {
 	const version = /^update:([\d.]+)$/.exec(alert.kind)?.[1];
 	return (
 		<>
-			<p className="text-sm font-medium [overflow-wrap:anywhere]">{title}</p>
+			<p className="text-md font-medium [overflow-wrap:anywhere]">{title}</p>
 			{more ? <p className="text-sm text-fg-muted mt-1 font-mono [overflow-wrap:anywhere]">{more}</p> : null}
 			{version ? (
 				<a
 					href={`https://github.com/Xantoom/Vixion/releases/tag/v${version}`}
 					target="_blank"
 					rel="noreferrer"
-					className="text-sm text-accent hover:underline"
+					className="text-md text-accent hover:underline"
 				>
 					{t.logs.whatsNew}
 				</a>
@@ -150,7 +150,7 @@ function NotificationSettings() {
 					)}
 				</SettingRow>
 			</Settings>
-			<div className="flex flex-wrap gap-3 items-center justify-between text-sm">
+			<div className="flex flex-wrap gap-3 items-center justify-between text-md">
 				<div className="flex flex-wrap items-center gap-2">
 					<Button
 						disabled={!muted && prefs.level === 'off'}
@@ -461,7 +461,7 @@ function Workspace() {
 				) : extra ? (
 					<button
 						type="button"
-						className="text-sm text-accent text-start self-start min-h-8"
+						className="text-md text-accent text-start self-start min-h-8"
 						onClick={() => {
 							setAdvanced(true);
 						}}
@@ -571,7 +571,7 @@ function Workspace() {
 					<div className="flex flex-wrap items-baseline gap-3">
 						<h2 className="section-title">{l.console}</h2>
 						<span
-							className={`text-sm ${feed.paused ? 'text-warning' : feed.connected ? 'text-fg-muted' : 'text-danger'}`}
+							className={feed.paused ? 'text-warning' : feed.connected ? 'text-fg-muted' : 'text-danger'}
 						>
 							{feed.paused
 								? feed.waiting
@@ -607,7 +607,7 @@ function Workspace() {
 					</div>
 				</div>
 				{context !== null ? (
-					<div className="flex items-center gap-2 justify-between text-sm text-accent">
+					<div className="flex items-center gap-2 justify-between text-md text-accent">
 						<span className="min-w-0 [overflow-wrap:anywhere]">
 							{context.kind} · {l.contextRange} {formatDateTime(context.created_at)}
 						</span>
@@ -637,7 +637,7 @@ function Workspace() {
 						following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 						setJump(!following.current);
 					}}
-					className="bg-stage rounded-md border border-line max-h-[min(65dvh,44rem)] min-h-40 overflow-auto px-3 sm:px-4 py-4 font-mono text-sm leading-relaxed"
+					className="bg-stage rounded-md border border-line max-h-[min(65dvh,44rem)] min-h-40 overflow-auto px-3 sm:px-4 py-4 font-mono text-md leading-relaxed"
 				>
 					{shown.length === 0 && criteria && !feed.loading && !feed.failure ? (
 						<div className="font-sans">
