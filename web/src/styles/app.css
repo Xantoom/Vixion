@@ -559,35 +559,22 @@ body:has(.studio) .x-toaster {
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--x-space-6);
 	}
-	.page-section-head {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--x-space-2) var(--x-space-6);
-		& > a {
-			color: var(--x-accent);
-			&:hover {
-				text-decoration: underline;
-				text-underline-offset: 0.2em;
-			}
-		}
-	}
 
-	/* The two pages, and the line under the one shown. */
-	.main-nav,
+	/* The lists of the library, like the tabs of a streamer's page. */
 	.view-links {
 		display: flex;
-		gap: var(--x-space-4);
-		block-size: 100%;
-		@media (width >= 48rem) {
-			gap: var(--x-space-6);
-		}
+		gap: var(--x-space-6);
+		overflow-x: auto;
+		scrollbar-width: none;
 		& > a {
 			position: relative;
 			display: grid;
+			flex: none;
 			align-items: center;
+			min-block-size: 3rem;
 			color: var(--x-fg-muted);
+			font-size: var(--x-text-lg);
+			white-space: nowrap;
 			transition: color var(--x-duration-fast) var(--x-ease-out);
 			&:is(:hover, [aria-current='page']) {
 				color: var(--x-fg);
@@ -597,31 +584,11 @@ body:has(.studio) .x-toaster {
 				&::after {
 					content: '';
 					position: absolute;
-					inset: auto 0 0.75rem;
+					inset: auto 0 0;
 					block-size: 3px;
 					border-radius: 2px;
 					background: var(--x-fill);
 				}
-			}
-			@media (width < 30rem) {
-				/* x-lint-ignore small-text: both names beside three icons, on the narrowest phones */
-				font-size: var(--x-text-sm);
-			}
-		}
-	}
-	/* The lists of the library, like the tabs of a streamer's page. */
-	.view-links {
-		block-size: auto;
-		gap: var(--x-space-6);
-		overflow-x: auto;
-		scrollbar-width: none;
-		& > a {
-			flex: none;
-			min-block-size: 3rem;
-			font-size: var(--x-text-lg);
-			white-space: nowrap;
-			&[aria-current='page']::after {
-				inset-block-end: 0;
 			}
 			&:focus-visible {
 				outline: var(--x-ring);
@@ -653,38 +620,222 @@ body:has(.studio) .x-toaster {
 			outline-offset: -4px;
 		}
 	}
-	.disk-space {
+	/* The bar of every page: home, the field that adds a streamer, then the server and the account. */
+	.bar {
+		display: grid;
+		grid-template-columns: 1fr minmax(16rem, 28rem) 1fr;
+		align-items: center;
+		gap: var(--x-space-3) 1.75rem;
+		min-block-size: 4rem;
+		@media (width < 62rem) {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+		}
+		/* The field has its own line on the home page, and leaves the others the room. */
+		@media (width < 44rem) {
+			grid-template-columns: auto 1fr;
+			.app-shell:has(.home) & {
+				padding-block: 0.625rem;
+			}
+		}
+		@media (width < 24rem) {
+			column-gap: var(--x-space-3);
+		}
+	}
+	.bar-home {
 		display: flex;
 		align-items: center;
-		gap: var(--x-space-3);
+		justify-self: start;
+		gap: 0.625rem;
 		min-block-size: 2.75rem;
-		margin-inline-end: var(--x-space-3);
 		border-radius: var(--x-radius-sm);
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-		transition: color var(--x-duration-fast) var(--x-ease-out);
-		&:hover {
-			color: var(--x-fg);
+		font-size: var(--x-text-lg);
+		font-weight: var(--x-weight-bold);
+	}
+	.bar-end {
+		display: flex;
+		align-items: center;
+		justify-self: end;
+		gap: var(--x-space-2);
+		color: var(--x-fg-muted);
+		@media (width < 44rem) {
+			gap: var(--x-space-1);
 		}
-		@media (width < 40rem) {
-			display: none;
+	}
+	.bar-search {
+		position: relative;
+		min-inline-size: 0;
+		@media (width < 44rem) {
+			grid-row: 2;
+			grid-column: 1 / -1;
+			.app-shell:not(:has(.home)) & {
+				display: none;
+			}
+			& .x-kbd {
+				display: none;
+			}
+			& .x-input:placeholder-shown {
+				padding-inline-end: var(--x-space-2);
+			}
+		}
+		& .x-search > .x-spinner {
+			position: absolute;
+			inset-inline-start: var(--x-space-3);
+		}
+	}
+	.bar-found {
+		position: absolute;
+		inset: calc(100% + var(--x-space-2)) 0 auto;
+		z-index: 50;
+		padding: 0.375rem;
+		border: 1px solid var(--x-line);
+		border-radius: var(--x-radius-lg);
+		background: var(--x-surface);
+		box-shadow: var(--x-shadow-md);
+		& > ul {
+			max-block-size: min(26rem, 60dvh);
+			overflow-y: auto;
+			overscroll-behavior: contain;
+		}
+		& li {
+			display: flex;
+			align-items: center;
+			gap: var(--x-space-3);
+			padding: var(--x-space-2) 0.625rem;
+			border-radius: var(--x-radius-md);
+			cursor: pointer;
+			&[aria-selected='true'] {
+				background: var(--x-hover);
+			}
+		}
+		& > p {
+			display: flex;
+			padding: var(--x-space-3);
+			color: var(--x-fg-muted);
+		}
+	}
+	.bar-hit {
+		display: grid;
+		flex: 1;
+		min-inline-size: 0;
+		& > * {
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+		}
+		& > b {
+			font-weight: var(--x-weight-medium);
+		}
+		& > span {
+			color: var(--x-fg-muted);
+			font-size: var(--x-text-sm);
+		}
+	}
+	.bar-hit-end {
+		display: flex;
+		align-items: center;
+		gap: 0.375rem;
+		font-weight: var(--x-weight-medium);
+		white-space: nowrap;
+		&[data-known] {
+			color: var(--x-fg-muted);
+			font-weight: var(--x-weight-regular);
+		}
+		& > svg {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+
+	/* The disk at a glance: the recordings in the logo's colours, the other files in grey, the free part empty. */
+	.disk-space {
+		display: grid;
+		align-items: center;
+		inline-size: 7rem;
+		min-block-size: 2.75rem;
+		margin-inline-end: var(--x-space-2);
+		padding-inline: var(--x-space-2);
+		border-radius: var(--x-radius-sm);
+		transition: background-color var(--x-duration-fast) var(--x-ease-out);
+		&:is(:hover, [aria-expanded='true']) {
+			background: var(--x-hover);
+		}
+		@media (width < 44rem) {
+			inline-size: 5rem;
+			margin: 0;
+		}
+		@media (width < 24rem) {
+			inline-size: 4rem;
 		}
 	}
 	.disk-meter {
 		display: flex;
 		gap: 2px;
-		inline-size: 5rem;
-		block-size: 0.375rem;
+		block-size: 0.5rem;
 		overflow: hidden;
 		border-radius: 1rem;
-		background: var(--x-sunken-strong);
+		background: var(--x-line-strong);
 		& > span {
 			flex: none;
 			inline-size: var(--share);
-			background: var(--x-fg-faint);
+			background: var(--x-fg-muted);
 			&[data-own] {
-				min-inline-size: 0.375rem;
 				background: var(--x-fill);
+			}
+		}
+		&[data-low] > [data-own] {
+			background: var(--x-danger);
+		}
+	}
+	.disk-figures {
+		inline-size: 19rem;
+		max-inline-size: 100%;
+		& h2 {
+			color: var(--x-fg-muted);
+			font-size: var(--x-text-sm);
+			font-weight: var(--x-weight-regular);
+		}
+		& p {
+			margin-block: 0.125rem 0.875rem;
+			font-size: var(--x-text-lg);
+			font-weight: var(--x-weight-bold);
+		}
+		& dl {
+			display: grid;
+			gap: 0.375rem;
+			margin-block-start: var(--x-space-4);
+			& > div {
+				--dot: var(--x-line-strong);
+				display: flex;
+				align-items: center;
+				gap: var(--x-space-2);
+				&::before {
+					content: '';
+					inline-size: 0.625rem;
+					block-size: 0.625rem;
+					border-radius: 50%;
+					background: var(--dot);
+				}
+				&:nth-child(1) {
+					--dot: var(--x-fill-solid);
+				}
+				&:nth-child(2) {
+					--dot: var(--x-fg-muted);
+				}
+			}
+		}
+		& dt {
+			color: var(--x-fg-muted);
+		}
+		& dd {
+			margin-inline-start: auto;
+			font-variant-numeric: tabular-nums;
+		}
+		&[data-low] {
+			& p {
+				color: var(--x-danger);
+			}
+			& dl > div:nth-child(1) {
+				--dot: var(--x-danger);
 			}
 		}
 	}
@@ -727,67 +878,359 @@ body:has(.studio) .x-toaster {
 		font-weight: var(--x-weight-bold);
 		line-height: 1.4;
 		white-space: nowrap;
-		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
-		text-transform: uppercase;
 	}
 
-	/* Every streamer, on one line that slides when they are many. */
-	.crew {
-		display: flex;
-		gap: var(--x-space-10);
-		/* Room for the rings, and to the edges of the page, which cut the last one: there is more to slide to. */
-		margin-inline: calc(-1 * clamp(1rem, 4vw, 4rem));
-		padding-inline: clamp(1rem, 4vw, 4rem);
-		overflow-x: auto;
-		overscroll-behavior-x: contain;
-		scrollbar-width: thin;
-		scrollbar-color: transparent transparent;
-		&:is(:hover, :focus-within) {
-			scrollbar-color: var(--x-line-strong) transparent;
-		}
-		@media (width >= 60rem) {
-			gap: var(--x-space-16);
-		}
-		& > nav {
-			display: grid;
-			align-content: start;
-			gap: var(--x-space-4);
-			flex: none;
-		}
-		& h2 {
-			color: var(--x-fg-muted);
-			font-size: var(--x-text-md);
-			font-weight: var(--x-weight-medium);
-			white-space: nowrap;
-		}
-		& ul {
-			display: flex;
-			gap: var(--x-space-6);
-			/* The rings and their shadow of space, without moving the first picture off the page's edge. */
-			padding: var(--x-space-2);
-			margin-inline: calc(-1 * var(--x-space-2));
+	/* The home page: how many streamers, what narrows them and three quiet ways to change it, then their cards. */
+	.home {
+		padding-block: 1.75rem var(--x-space-16);
+		@media (width < 44rem) {
+			padding-block-start: 1.25rem;
 		}
 	}
-	.person {
-		display: grid;
+	.home > .x-empty {
 		justify-items: center;
-		gap: var(--x-space-4);
-		inline-size: 5.5rem;
-		border-radius: var(--x-radius-sm);
+		padding-block: 14dvh;
 		text-align: center;
-		& > span:last-child {
-			max-inline-size: 100%;
+	}
+	.home-head {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-3);
+		min-block-size: var(--x-control);
+		margin-block-end: 1.25rem;
+		& h1 {
+			font-size: var(--x-text-xl);
+			white-space: nowrap;
+		}
+		@media (width < 44rem) {
+			flex-wrap: wrap;
+			gap: var(--x-space-2) var(--x-space-3);
+			margin-block-end: var(--x-space-4);
+			/* The name being typed takes the line. */
+			&:has(.home-name) {
+				& h1 {
+					/* Heard still, as it changes. */
+					position: absolute;
+					inline-size: 1px;
+					overflow: hidden;
+					clip-path: inset(50%);
+				}
+				& .home-tools {
+					flex: 1;
+				}
+			}
+		}
+	}
+	.home-chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--x-space-2);
+		@media (width < 30rem) {
+			order: 3;
+			flex: 1 1 100%;
+		}
+	}
+	.home-live {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-2);
+		min-block-size: calc(var(--x-control) - 0.5rem);
+		padding-inline: 0.625rem;
+		border-radius: var(--x-radius-sm);
+		color: var(--x-fg-muted);
+		transition:
+			background-color var(--x-duration-fast) var(--x-ease-out),
+			color var(--x-duration-fast) var(--x-ease-out);
+		&::before {
+			content: '';
+			inline-size: 0.5rem;
+			block-size: 0.5rem;
+			border-radius: 50%;
+			background: var(--live-fill);
+		}
+		&:hover {
+			background: var(--x-hover);
+			color: var(--x-fg);
+		}
+		@media (width < 30rem) {
+			margin-inline-start: -0.625rem;
+		}
+	}
+	.home-tools {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-1);
+		margin-inline-start: auto;
+		& > .x-button {
+			color: var(--x-fg-muted);
+			&:is(:hover, [aria-expanded='true']) {
+				color: var(--x-fg);
+			}
+			@media (width < 44rem) {
+				inline-size: var(--x-control);
+				padding: 0;
+				& > span {
+					display: none;
+				}
+			}
+		}
+	}
+	.home-name {
+		inline-size: 15rem;
+		margin-inline-end: var(--x-space-2);
+		@starting-style {
+			opacity: 0;
+		}
+		transition: opacity var(--x-duration-base) var(--x-ease-out);
+		@media (width < 44rem) {
+			inline-size: 100%;
+		}
+	}
+	/* The check has its place before it shows: the counts stay in line. */
+	.home-filters {
+		min-inline-size: 14rem;
+		& [data-detail] {
+			margin-inline-end: 1.5rem;
+			font-variant-numeric: tabular-nums;
+		}
+		& [aria-checked='true'] {
+			& [data-detail] {
+				margin-inline-end: 0;
+			}
+			&::after {
+				margin-inline-start: 0;
+			}
+		}
+	}
+
+	.channels {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(18.5rem, 100%), 1fr));
+		gap: 1.25rem;
+		@media (width < 44rem) {
+			grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+		}
+	}
+	.channel {
+		--ground: var(--x-surface);
+		position: relative;
+		container-type: inline-size;
+		overflow: clip;
+		border: 1px solid var(--x-line);
+		border-radius: var(--x-radius-lg);
+		background: var(--ground);
+		transition:
+			border-color var(--x-duration-fast) var(--x-ease-out),
+			background-color var(--x-duration-base) var(--x-ease-out);
+		&:has(h2 a:focus-visible) {
+			outline: var(--x-ring);
+			outline-offset: 3px;
+		}
+		/* Not monitored: the whole card loses its colours, the live mark and the words with them. */
+		&[data-off] {
+			--ground: var(--x-bg);
+			/* The live mark, greyed: its word stays readable on it. */
+			--live-fill: light-dark(#c3c7d3, #494d64);
+		}
+	}
+	.channel-banner {
+		aspect-ratio: 3 / 1;
+		overflow: clip;
+		background: var(--x-raised);
+		& > img {
+			inline-size: 100%;
+			block-size: 100%;
+			object-fit: cover;
+			transition:
+				scale var(--x-duration-slow) var(--x-ease-out),
+				filter var(--x-duration-base) var(--x-ease-out),
+				opacity var(--x-duration-base) var(--x-ease-out);
+		}
+		& > [data-stand-in] {
+			scale: 1.4;
+			filter: blur(22px) saturate(1.1);
+		}
+	}
+	.channel-face {
+		display: grid;
+		inline-size: 4.5rem;
+		margin-block-start: -2.75rem;
+		margin-inline-start: var(--x-space-4);
+		position: relative;
+		&.x-avatar {
+			box-shadow: 0 0 0 4px var(--ground);
+		}
+		& > .x-avatar {
+			outline: none;
+			box-shadow:
+				0 0 0 2px var(--ground),
+				0 0 0 5px var(--live-fill),
+				0 0 0 8px var(--ground);
+		}
+		& > .on-air-badge {
+			inset-block-end: -0.375rem;
+		}
+		@container (width < 17rem) {
+			margin-block-start: -2rem;
+		}
+	}
+	.channel-words {
+		padding: var(--x-space-3) var(--x-space-4) var(--x-space-4);
+		& h2 {
+			font-size: var(--x-text-md);
+			font-weight: var(--x-weight-bold);
+			line-height: 1.4;
+		}
+		& p {
+			color: var(--x-fg-muted);
+			font-size: var(--x-text-sm);
+		}
+		& :is(a, p) {
+			display: block;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-			transition: color var(--x-duration-base) var(--x-ease-out);
 		}
-		&:hover > span:last-child {
-			color: var(--x-accent);
+		& h2 a {
+			transition: color var(--x-duration-fast) var(--x-ease-out);
+			&:focus-visible {
+				outline: none;
+			}
+			/* The whole card opens the streamer's page. */
+			&::after {
+				content: '';
+				position: absolute;
+				inset: 0;
+			}
+		}
+		& p a {
+			position: relative;
+			z-index: 1;
+		}
+	}
+	/* What is out of the ordinary, always at the same place on the banner. */
+	.channel-mark {
+		position: absolute;
+		inset: var(--x-space-2) auto auto var(--x-space-2);
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		gap: 0.4375rem;
+		padding: 0.1875rem 0.5625rem;
+		border-radius: var(--x-radius-sm);
+		background: var(--x-raised);
+		color: var(--x-fg-muted);
+		/* x-lint-ignore small-text: a badge on the picture */
+		font-size: var(--x-text-sm);
+		font-weight: var(--x-weight-medium);
+		white-space: nowrap;
+		& > svg {
+			flex: none;
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+		&[data-kind='recording'] {
+			background: var(--live-fill);
+			color: var(--color-white);
+			font-variant-numeric: tabular-nums;
+			& > b {
+				font-weight: var(--x-weight-bold);
+				/* Beside the button that plays it, the length is enough on a narrow card. */
+				@container (width < 17rem) {
+					position: absolute;
+					inline-size: 1px;
+					overflow: hidden;
+					clip-path: inset(50%);
+				}
+			}
+			& > i {
+				inline-size: 0.5rem;
+				block-size: 0.5rem;
+				border-radius: 50%;
+				background: currentColor;
+			}
+		}
+		&[data-kind='held'] {
+			background: var(--x-warning);
+			color: var(--x-raised);
+			font-weight: var(--x-weight-bold);
+		}
+	}
+	.channel-play {
+		position: absolute;
+		inset: var(--x-space-2) var(--x-space-2) auto auto;
+		z-index: 2;
+		display: grid;
+		place-items: center;
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+		border-radius: var(--x-radius-sm);
+		background: var(--x-fill);
+		color: var(--x-on-fill);
+		transition: scale var(--x-duration-fast) var(--x-ease-out);
+		& > svg {
+			inline-size: 1.25rem;
+			block-size: 1.25rem;
 		}
 		&:focus-visible {
 			outline: var(--x-ring);
-			outline-offset: 4px;
+			outline-offset: 2px;
+		}
+		@media (pointer: coarse) {
+			inline-size: 2.75rem;
+			block-size: 2.75rem;
+		}
+	}
+	.channel[data-off] {
+		& .channel-banner > img {
+			filter: grayscale(1);
+			opacity: 0.4;
+		}
+		& .channel-banner > [data-stand-in] {
+			filter: blur(22px) grayscale(1);
+		}
+		& .channel-face img {
+			filter: grayscale(1);
+			transition: filter var(--x-duration-base) var(--x-ease-out);
+		}
+		& .on-air-badge {
+			color: var(--x-fg);
+		}
+		& h2 {
+			color: var(--x-fg-muted);
+		}
+	}
+	/* Pointed at, a card answers, and one without colours gets them back. */
+	@media (hover: hover) {
+		.channel:hover {
+			border-color: var(--x-line-strong);
+			& h2 a {
+				color: var(--x-accent);
+			}
+		}
+		.channel[data-off]:hover {
+			--live-fill: #cc1729;
+			& .on-air-badge {
+				color: var(--color-white);
+			}
+			& .channel-banner > img {
+				opacity: 0.9;
+			}
+			& :is(.channel-banner > img:not([data-stand-in]), .channel-face img) {
+				filter: grayscale(0);
+			}
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.channel:hover .channel-banner > img:not([data-stand-in]) {
+			scale: 1.035;
+		}
+		.channel-play:hover {
+			scale: 1.08;
+		}
+		.channel-mark[data-kind='recording'] > i {
+			animation: recording 1.8s ease-in-out infinite;
 		}
 	}
 
@@ -1326,8 +1769,7 @@ body:has(.studio) .x-toaster {
 	.wall-room {
 		container-type: inline-size;
 	}
-	.wall,
-	.together {
+	.wall {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 		gap: var(--x-space-10) var(--x-space-6);
@@ -1359,26 +1801,10 @@ body:has(.studio) .x-toaster {
 			&[data-few='3'] > :first-child {
 				grid-column: 1 / -1;
 			}
-			&[data-one-row]:not([data-few]) > :nth-child(n + 5) {
-				display: none;
-			}
 		}
 		@container (width >= 69rem) {
 			&[data-few='3'] {
 				grid-template-columns: repeat(3, minmax(0, 1fr));
-			}
-		}
-		@container (69rem <= width < 92.5rem) {
-			&[data-one-row] > :nth-child(n + 4) {
-				display: none;
-			}
-		}
-	}
-	@media (width >= 60rem) {
-		.together {
-			grid-template-columns: repeat(12, minmax(0, 1fr));
-			& > li {
-				grid-column: span var(--span);
 			}
 		}
 	}
@@ -1472,8 +1898,7 @@ body:has(.studio) .x-toaster {
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		.pic-image,
-		.person .x-avatar {
+		.pic-image {
 			transition: scale var(--x-duration-slow) var(--x-ease-out);
 		}
 		:is(.tile, .deck > .pic):is(:hover, :focus-within) .pic-image {
@@ -1483,10 +1908,6 @@ body:has(.studio) .x-toaster {
 		.deck > .pic:is(:hover, :focus-within) .pic-image {
 			scale: 1.02;
 		}
-		.person:hover .x-avatar {
-			scale: 1.06;
-		}
-		.person:active,
 		.pic-act:active {
 			scale: 0.96;
 		}
@@ -1507,6 +1928,12 @@ body:has(.studio) .x-toaster {
 	}
 }
 
+@keyframes recording {
+	50% {
+		opacity: 0.35;
+	}
+}
+
 @keyframes pop {
 	40% {
 		scale: 1.35;
@@ -1516,6 +1943,19 @@ body:has(.studio) .x-toaster {
 /* What travels from one page to the next, like a streamer's picture (.who-face): a recording's. */
 .travels-film {
 	view-transition-name: film;
+}
+
+/* Filtered or sorted, the cards of the home page glide to their new place, under the bar and the open menu. */
+html:active-view-transition-type(glide) {
+	& .channel {
+		view-transition-name: var(--card);
+	}
+	& .app-shell > header {
+		view-transition-name: bar;
+	}
+	& .x-menu:popover-open {
+		view-transition-name: menu;
+	}
 }
 
 /* Tooltips belong to the theme: a raised surface that fades in and out, instead of an inverted label that pops. */

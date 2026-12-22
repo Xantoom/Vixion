@@ -2,6 +2,7 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '
 import { channelQuery, streamQuery } from './lib/queries';
 import { queryClient } from './lib/query';
 import { routeParams } from './lib/session';
+import { parseShown } from './lib/streamerList';
 import { AdminIndex, AdminLayout } from './pages/Admin';
 import { LibraryPage, librarySearch } from './pages/Library';
 import { NotFound, PageError } from './pages/NotFound';
@@ -106,7 +107,7 @@ const routes = [
 		validateSearch: librarySearch,
 		component: LibraryPage,
 	}),
-	createRoute({ getParentRoute: () => root, path: '/', component: StreamersPage }),
+	createRoute({ getParentRoute: () => root, path: '/', validateSearch: parseShown, component: StreamersPage }),
 	admin.addChildren([
 		createRoute({ getParentRoute: () => admin, path: '/', component: AdminIndex }),
 		createRoute({

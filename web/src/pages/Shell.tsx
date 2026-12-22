@@ -1,6 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
-import { KeyRound, LogOut, MonitorSmartphone, Moon, Search, Settings2, Sun, X } from 'lucide-react';
+import {
+	Bookmark,
+	CirclePlay,
+	Clock,
+	Heart,
+	History,
+	KeyRound,
+	LogOut,
+	MonitorSmartphone,
+	Moon,
+	Settings2,
+	Sun,
+	Trash2,
+} from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { toast as banner } from 'xantoom-design/js';
 import {
@@ -9,7 +22,6 @@ import {
 	Field,
 	Flag,
 	type FlagCode,
-	IconButton,
 	LanguageMenu,
 	Menu,
 	MenuItem,
@@ -37,7 +49,7 @@ import { PageLoading } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
 import { useInputCheck } from '@/ui/useInputCheck';
 import { firstAdminPage } from './Admin';
-import { ChannelSearch } from './ChannelSearch';
+import { ChannelSearch, focusChannelSearch } from './ChannelSearch';
 import { Sessions } from './Sessions';
 
 /** The first response establishes a baseline. Never replay old alerts on sign-in or unmute. */
@@ -92,18 +104,11 @@ export function Shell() {
 	const studio = /^\/[^/]+\/\d+$/.test(path);
 	const inAdmin = path === '/admin' || path.startsWith('/admin/');
 	const alerts = useOpenAlerts();
-	const [searching, setSearching] = useState(false);
 	const [revealed, setRevealed] = useState(false);
 	const admin = firstAdminPage(me);
 	// On a recording the picture takes the whole window: the bar slides over it from the top edge.
-	const hidden = studio && !revealed && !searching;
-	const closeSearch = () => {
-		setSearching(false);
-		requestAnimationFrame(() => {
-			document.getElementById('open-channel-search')?.focus();
-		});
-	};
-	// The search isn't on the page until it is asked for.
+	const hidden = studio && !revealed;
+	// Over a recording, the focus brings the bar down with it.
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
@@ -111,7 +116,7 @@ export function Shell() {
 			if (target?.closest('input, textarea, select, [contenteditable]')) return;
 			if (event.key === '/' || (event.key === 'k' && (event.ctrlKey || event.metaKey))) {
 				event.preventDefault();
-				setSearching(true);
+				focusChannelSearch();
 			}
 		};
 		window.addEventListener('keydown', onKey);
@@ -124,7 +129,6 @@ export function Shell() {
 		() =>
 			router.subscribe('onResolved', ({ pathChanged, fromLocation }) => {
 				if (pathChanged && fromLocation) {
-					setSearching(false);
 					setRevealed(false);
 					focusContent(true);
 				}
@@ -180,68 +184,35 @@ export function Shell() {
 				}}
 				className={`bg-bg border-line z-40 border-b motion-safe:transition-[translate] duration-base ease-out sticky top-0 group-has-[.studio]/shell:fixed group-has-[.studio]/shell:inset-x-0 ${hidden ? 'group-has-[.studio]/shell:-translate-y-full' : ''}`}
 			>
-				<div className="page-edges flex h-16 items-center gap-4 sm:gap-10">
-					{searching ? (
-						<>
-							<ChannelSearch onDone={closeSearch} />
-							<IconButton label={t.common.close} onClick={closeSearch}>
-								<X size={20} />
-							</IconButton>
-						</>
-					) : (
-						<>
+				<div className="page-edges bar">
+					<Link to="/" className="bar-home" aria-label={t.nav.home} viewTransition>
+						<Brand name="vixion" size={30} />
+						<span>Vixion</span>
+					</Link>
+					<ChannelSearch />
+					<div className="bar-end">
+						<DiskSpace />
+						{admin ? (
 							<Link
-								to="/"
-								className="flex h-11 flex-none items-center gap-2.5 rounded-sm text-lg font-bold"
-								aria-label={'Vixion · ' + t.nav.streamers}
+								to={admin}
+								aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
+								data-tip={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
+								aria-current={inAdmin ? 'page' : undefined}
+								className="x-button relative"
+								data-variant="ghost"
+								data-icon=""
 								viewTransition
 							>
-								<Brand name="vixion" size={30} />
-								<span className="max-md:hidden">Vixion</span>
-							</Link>
-							<nav aria-label={t.nav.main} className="main-nav">
-								<Link to="/" activeOptions={{ exact: true }} viewTransition>
-									{t.nav.streamers}
-								</Link>
-								<Link to="/-/library" viewTransition>
-									{t.library.title}
-								</Link>
-							</nav>
-							<div className="ms-auto flex flex-none items-center gap-1 text-fg-muted">
-								<DiskSpace />
-								<IconButton
-									id="open-channel-search"
-									label={t.search.label}
-									shortcut="/"
-									onClick={() => {
-										setSearching(true);
-									}}
-								>
-									<Search />
-								</IconButton>
-								{admin ? (
-									<Link
-										to={admin}
-										aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
-										data-tip={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
-										aria-current={inAdmin ? 'page' : undefined}
-										className="x-button relative"
-										data-variant="ghost"
-										data-icon=""
-										viewTransition
-									>
-										<Settings2 />
-										{alerts > 0 ? (
-											<span className="alert-count" aria-hidden>
-												{alerts > 99 ? '99+' : alerts}
-											</span>
-										) : null}
-									</Link>
+								<Settings2 />
+								{alerts > 0 ? (
+									<span className="alert-count" aria-hidden>
+										{alerts > 99 ? '99+' : alerts}
+									</span>
 								) : null}
-								<AccountMenu />
-							</div>
-						</>
-					)}
+							</Link>
+						) : null}
+						<AccountMenu />
+					</div>
 				</div>
 			</header>
 			<main
@@ -249,7 +220,6 @@ export function Shell() {
 				tabIndex={-1}
 				onFocus={() => {
 					if (studio) setRevealed(false);
-					if (searching) setSearching(false);
 				}}
 				className="flex-1 focus-visible:-outline-offset-2"
 			>
@@ -309,6 +279,32 @@ export function LocaleMenu({ signedIn = true }: { signedIn?: boolean }) {
 			}))}
 		/>
 	);
+}
+
+/** What someone set aside or watched, across every streamer. */
+function MyLists() {
+	const t = useT();
+	const navigate = useNavigate();
+	const canDelete = useCan('streams.delete');
+	const lists = [
+		{ view: 'resume', icon: <CirclePlay size={16} />, label: t.library.resume },
+		{ view: 'later', icon: <Clock size={16} />, label: t.library.later },
+		{ view: 'favorites', icon: <Heart size={16} />, label: t.library.favorites },
+		{ view: 'moments', icon: <Bookmark size={16} />, label: t.moments.library },
+		{ view: 'history', icon: <History size={16} />, label: t.library.history },
+		...(canDelete ? [{ view: 'trash', icon: <Trash2 size={16} />, label: t.trash.title } as const] : []),
+	] as const;
+	return lists.map(({ view, icon, label }) => (
+		<MenuItem
+			key={view}
+			icon={icon}
+			onSelect={() => {
+				void navigate({ to: '/-/library', search: { view }, viewTransition: true });
+			}}
+		>
+			{label}
+		</MenuItem>
+	));
 }
 
 /** The menu item is hidden by the time its dialog closes. Return focus to the visible trigger. */
@@ -374,6 +370,8 @@ function AccountMenu() {
 						</p>
 					</div>
 				</div>
+				<MenuSeparator />
+				<MyLists />
 				<MenuSeparator />
 				<MenuItem
 					icon={<MonitorSmartphone size={16} />}

@@ -48,6 +48,7 @@ test('live status stays separate from stopped, disabled or pending capture', () 
 				streamer={{
 					monitored: true,
 					stopped: false,
+					held: null,
 					recording: {
 						stream_id: 1,
 						duration_ms: 61_000,

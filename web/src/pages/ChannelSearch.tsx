@@ -1,48 +1,51 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { Search, X } from 'lucide-react';
+import { Check, Plus, Search, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useT } from '@/i18n';
-import { type SearchHit, api } from '@/lib/api';
+import { useAction } from '@/lib/action';
+import { type SearchHit, type Streamer, api } from '@/lib/api';
 import { formatNumber } from '@/lib/format';
 import { streamersQuery } from '@/lib/queries';
+import { useCan } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
-import { LiveBadge } from '@/ui/MediaStatus';
 import { Spinner } from '@/ui/Spinner';
+import { toast } from '@/ui/Toasts';
 
 interface Suggestion {
 	login: string;
 	name: string;
 	avatar: string | null;
-	live: boolean;
 	detail: string | null;
-	watched: boolean;
+	/** Added here already. */
+	known: boolean;
 }
 
-/** A login typed or pasted as a twitch.tv link. */
-function loginOf(text: string): string | null {
-	const login = text.trim().replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '').toLowerCase() ?? '';
-	return /^\w{1,25}$/.test(login) ? login : null;
-}
+/** A name typed, or pasted as a twitch.tv link. */
+const nameOf = (text: string) =>
+	text.trim().replace(/\/+$/, '').split('/').pop()?.replace(/^@/, '').toLowerCase() ?? '';
 
-/** Opens the search from a page: the first streamer to add. */
+/** Goes to the field from a page: the first streamer to add. */
 export function focusChannelSearch() {
-	document.getElementById('open-channel-search')?.click();
+	document.getElementById('channel-search')?.focus();
 }
 
 /**
- * The search, across the top bar once opened: channels recorded here first, as soon as a letter is typed, then
- * Twitch's channels. Picking one opens its page, where it can be added.
+ * The field of the bar: it finds a Twitch channel and adds it. One that is here already opens its page, and so does
+ * every one for those who can't add streamers.
  */
-export function ChannelSearch({ onDone }: { onDone: () => void }) {
+export function ChannelSearch() {
 	const t = useT();
 	const navigate = useNavigate();
+	const client = useQueryClient();
+	const canAdd = useCan('streamers.manage');
+	const { busy, run } = useAction('toast');
 	const listId = useId();
 	const input = useRef<HTMLInputElement>(null);
 	const [text, setText] = useState('');
 	const [open, setOpen] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
-	const needle = useDeferredValue(text.trim().toLowerCase());
+	const needle = useDeferredValue(nameOf(text));
 	// Twitch is asked once typing pauses.
 	const [remoteNeedle, setRemoteNeedle] = useState('');
 	useEffect(() => {
@@ -64,46 +67,57 @@ export function ChannelSearch({ onDone }: { onDone: () => void }) {
 
 	const suggestions = useMemo<Suggestion[]>(() => {
 		if (!needle) return [];
-		const watched = (local.data ?? [])
+		const streamers = local.data ?? [];
+		// First, since they are there at once: what Twitch answers doesn't move them.
+		const here = streamers
 			.filter((s) => s.login.includes(needle) || s.display_name.toLowerCase().includes(needle))
 			.slice(0, 5)
-			.map((s) => ({
-				login: s.login,
-				name: s.display_name,
-				avatar: s.avatar_url,
-				live: s.live !== null || !!s.recording,
-				detail: s.live?.game ?? null,
-				watched: true,
-			}));
-		const known = new Set((local.data ?? []).map((s) => s.login));
+			.map((s) => ({ login: s.login, name: s.display_name, avatar: s.avatar_url, detail: null, known: true }));
+		const known = new Set(streamers.map((s) => s.login));
 		const found = (remoteNeedle === needle ? (remote.data ?? []) : [])
 			.filter((hit) => !known.has(hit.login))
 			.map((hit) => ({
 				login: hit.login,
 				name: hit.display_name,
 				avatar: hit.avatar_url,
-				live: hit.live,
-				detail: hit.live && hit.game ? hit.game : t.search.followers(formatNumber(hit.followers)),
-				watched: false,
+				detail: t.search.followers(formatNumber(hit.followers)),
+				known: false,
 			}));
-		return [...watched, ...found];
+		return [...here, ...found];
 	}, [needle, local.data, remote.data, remoteNeedle, t]);
 
 	const active = Math.max(
 		0,
 		suggestions.findIndex((item) => item.login === selected),
 	);
+	const showList = open && needle !== '';
+	const searching = local.isLoading || (needle.length >= 2 && (remoteNeedle !== needle || remote.isFetching));
+	const failed = needle.length >= 2 && remote.isError;
+	const status = suggestions.length ? t.search.count(suggestions.length) : failed ? t.search.failed : t.search.none;
 	useEffect(() => {
-		input.current?.focus();
-	}, []);
+		if (showList) document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+	}, [active, listId, showList, suggestions.length]);
 
-	const go = (login: string) => {
+	const clear = () => {
 		setText('');
-		setOpen(false);
 		setSelected(null);
-		// The shell closes mobile search on navigation. Only dismissal restores the trigger.
-		if (window.location.pathname === '/' + login) onDone();
-		void navigate({ to: '/$login', params: { login } });
+	};
+	const pick = ({ login, name, known }: Pick<Suggestion, 'login' | 'name' | 'known'>) => {
+		if (busy) return;
+		clear();
+		setOpen(false);
+		if (known || !canAdd) {
+			void navigate({ to: '/$login', params: { login } });
+			return;
+		}
+		void run(async () => {
+			const added = await api.post<Streamer>('/streamers', { login });
+			await Promise.all([
+				client.invalidateQueries({ queryKey: ['channel', added.login] }),
+				client.invalidateQueries({ queryKey: streamersQuery.queryKey }),
+			]);
+			toast.ok(t.streamers.added(added.display_name || name));
+		});
 	};
 
 	const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -117,97 +131,80 @@ export function ChannelSearch({ onDone }: { onDone: () => void }) {
 			setSelected(suggestions.at(next % suggestions.length)?.login ?? null);
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
-			const picked = suggestions[active]?.login ?? loginOf(text);
-			if (picked) go(picked);
+			const login = nameOf(text);
+			const picked = suggestions[active];
+			if (picked) pick(picked);
+			// Twitch's search misses some channels: an exact name is tried all the same, never one still being looked up.
+			else if (!searching && needle === login && /^\w{1,25}$/.test(login))
+				pick({ login, name: login, known: false });
 		} else if (event.key === 'Escape') {
 			event.preventDefault();
-			setText('');
-			setSelected(null);
-			setOpen(false);
-			onDone();
+			if (text) clear();
+			else event.currentTarget.blur();
 		}
 	};
 
-	const showList = open && needle !== '';
-	useEffect(() => {
-		if (showList) document.getElementById(listId + '-' + active)?.scrollIntoView({ block: 'nearest' });
-	}, [active, listId, showList, suggestions.length]);
-	const searching = local.isLoading || (needle.length >= 2 && (remoteNeedle !== needle || remote.isFetching));
-	const failed = needle.length >= 2 && remote.isError;
-	const status = suggestions.length ? t.search.count(suggestions.length) : failed ? t.search.failed : t.search.none;
-
+	const label = canAdd ? t.search.add : t.search.label;
 	return (
-		<div className="relative min-w-0 w-full">
-			<Search
-				size={18}
-				className="text-fg-faint pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2"
-			/>
-			<input
-				ref={input}
-				id="channel-search"
-				type="search"
-				role="combobox"
-				aria-label={t.search.label}
-				aria-keyshortcuts="/ Control+k Meta+k"
-				aria-expanded={showList}
-				aria-controls={showList ? listId : undefined}
-				aria-autocomplete="list"
-				aria-activedescendant={showList && suggestions[active] ? `${listId}-${active}` : undefined}
-				autoComplete="off"
-				autoCapitalize="none"
-				spellCheck={false}
-				placeholder={t.search.placeholder}
-				value={text}
-				onChange={(event) => {
-					setText(event.target.value);
-					setSelected(null);
-					setOpen(true);
-				}}
-				onFocus={() => {
-					setOpen(true);
-				}}
-				onBlur={() => {
-					setOpen(false);
-				}}
-				onKeyDown={onKeyDown}
-				className="bg-raised text-md placeholder:text-fg-faint ring-1 ring-inset ring-control-border focus:ring-2 focus:ring-accent h-11 w-full rounded-sm pe-11 ps-10 outline-none [&::-webkit-search-cancel-button]:hidden"
-			/>
-			{text ? (
+		<search className="bar-search">
+			<div className="x-search">
+				{busy ? <Spinner size="sm" /> : canAdd ? <Plus aria-hidden /> : <Search aria-hidden />}
+				<input
+					ref={input}
+					id="channel-search"
+					className="x-input"
+					type="search"
+					role="combobox"
+					aria-label={label}
+					aria-keyshortcuts="/ Control+k Meta+k"
+					aria-expanded={showList}
+					aria-controls={showList ? listId : undefined}
+					aria-autocomplete="list"
+					aria-activedescendant={showList && suggestions[active] ? `${listId}-${active}` : undefined}
+					autoComplete="off"
+					autoCapitalize="none"
+					spellCheck={false}
+					placeholder={label}
+					value={text}
+					onChange={(event) => {
+						setText(event.target.value);
+						setSelected(null);
+						setOpen(true);
+					}}
+					onFocus={() => {
+						setOpen(true);
+					}}
+					onBlur={() => {
+						setOpen(false);
+					}}
+					onKeyDown={onKeyDown}
+				/>
+				<kbd className="x-kbd" aria-hidden>
+					/
+				</kbd>
 				<button
 					type="button"
 					aria-label={t.common.clearSearch}
-					data-tip={t.common.clearSearch}
 					onClick={() => {
-						setText('');
-						setSelected(null);
+						clear();
 						input.current?.focus();
 					}}
-					className="text-fg-faint hover:text-fg absolute top-1/2 right-0 grid size-11 -translate-y-1/2 place-items-center rounded-xs"
 				>
-					<X size={16} />
+					<X aria-hidden />
 				</button>
-			) : (
-				<kbd className="text-sm text-fg-faint border-line-strong pointer-events-none absolute top-1/2 right-3.5 hidden -translate-y-1/2 rounded-xs border px-1.5 font-sans leading-5 lg:block">
-					/
-				</kbd>
-			)}
-			<span role="status" className="x-visually-hidden">
+			</div>
+			<span role="status" className="sr-only">
 				{showList && !searching ? status : ''}
 			</span>
 			{showList ? (
 				<div
-					className="menu-in bg-bg border-line absolute inset-x-0 top-full z-50 mt-2 overflow-hidden rounded-md border shadow-md"
+					className="bar-found menu-in"
 					onPointerDown={(event) => {
 						// Keeps the focus in the field, so the list stays open.
 						event.preventDefault();
 					}}
 				>
-					<ul
-						id={listId}
-						role="listbox"
-						aria-label={t.search.label}
-						className="max-h-[min(70dvh,calc(100dvh-5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom)))] overscroll-contain overflow-y-auto p-1.5"
-					>
+					<ul id={listId} role="listbox" aria-label={label}>
 						{suggestions.map((suggestion, index) => (
 							<li
 								key={suggestion.login}
@@ -218,40 +215,31 @@ export function ChannelSearch({ onDone }: { onDone: () => void }) {
 									setSelected(suggestion.login);
 								}}
 								onClick={() => {
-									go(suggestion.login);
+									pick(suggestion);
 								}}
-								className="aria-selected:bg-accent-soft aria-selected:ring-1 aria-selected:ring-inset aria-selected:ring-accent flex cursor-pointer items-center gap-3 rounded-sm px-2.5 py-2"
 							>
-								<Avatar
-									src={suggestion.avatar}
-									name={suggestion.name}
-									size={36}
-									live={suggestion.live}
-								/>
-								<span className="flex min-w-0 flex-1 flex-col">
-									<span className="text-md truncate font-medium">{suggestion.name}</span>
-									{suggestion.detail ? (
-										<span className="text-sm text-fg-faint truncate">{suggestion.detail}</span>
-									) : null}
+								<Avatar src={suggestion.avatar} name={suggestion.name} size={36} />
+								<span className="bar-hit">
+									<b>{suggestion.name}</b>
+									{suggestion.detail ? <span>{suggestion.detail}</span> : null}
 								</span>
-								<span className="flex flex-col items-end gap-1">
-									{suggestion.live ? <LiveBadge /> : null}
-									{suggestion.watched ? (
-										<span className="x-badge" data-tone="accent">
-											{t.channel.watched}
-										</span>
-									) : null}
-								</span>
+								{suggestion.known ? (
+									<span className="bar-hit-end" data-known>
+										<Check aria-hidden />
+										{t.search.known}
+									</span>
+								) : canAdd ? (
+									<span className="bar-hit-end">
+										<Plus aria-hidden />
+										{t.common.add}
+									</span>
+								) : null}
 							</li>
 						))}
 					</ul>
-					{suggestions.length === 0 ? (
-						<p className="text-sm text-fg-faint flex items-center justify-center gap-2 px-4 py-5">
-							{searching ? <Spinner /> : status}
-						</p>
-					) : null}
+					{suggestions.length === 0 ? <p>{searching ? <Spinner /> : status}</p> : null}
 				</div>
 			) : null}
-		</div>
+		</search>
 	);
 }

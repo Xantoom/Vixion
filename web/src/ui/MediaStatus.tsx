@@ -1,26 +1,22 @@
-import { Bookmark, Check, Radio } from 'lucide-react';
+import { Bookmark, Check } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
 import { formatClock, formatDateFull, formatQuality, formatRelative } from '@/lib/format';
 import { useNow } from '@/lib/now';
 import { PicMark } from './Picture';
 
-export function LiveBadge() {
-	const t = useT();
-	return (
-		<span className="x-live gap-1 flex-none tracking-normal">
-			<Radio aria-hidden size={14} />
-			{t.streamers.live}
-		</span>
-	);
-}
-
 type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
 export const captureState = ({ recording, stopped, monitored }: Captured) =>
 	recording?.state ?? (!monitored ? 'disabled' : stopped ? 'stopped' : 'paused');
 
 /** On a live picture: how long it has been recorded, running, or in words why it isn't. The tooltip explains it. */
-export function CaptureMark({ streamer, at }: { streamer: Captured; /** When this was read. */ at: number }) {
+export function CaptureMark({
+	streamer,
+	at,
+}: {
+	streamer: Captured & Pick<Streamer, 'held'>;
+	/** When this was read. */ at: number;
+}) {
 	const t = useT();
 	const state = captureState(streamer);
 	const { recording } = streamer;
@@ -35,7 +31,11 @@ export function CaptureMark({ streamer, at }: { streamer: Captured; /** When thi
 				{t.streamers.rec} <Running from={at - recording.duration_ms} />
 			</PicMark>
 		);
-	return <PicMark tip={t.streamers.explain[state]}>{recording ? t.streamers[state] : t.streamers.paused}</PicMark>;
+	return (
+		<PicMark tip={streamer.held ? t.streamers.held[streamer.held] : t.streamers.explain[state]}>
+			{recording ? t.streamers[state] : t.streamers.paused}
+		</PicMark>
+	);
 }
 
 /** A time that runs, from when it was zero. */

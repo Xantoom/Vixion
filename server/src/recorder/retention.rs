@@ -286,7 +286,7 @@ pub async fn check_disk(app: &AppState, free_space: bool) -> AppResult<()> {
         }
         space = system::disk_space(&root).unwrap_or(space);
     }
-    if space.free < u64::from(settings.disk_warning_gb) * GIB {
+    if is_low(space, &settings) {
         app.alerts
             .raise(
                 Level::Warning,
@@ -298,6 +298,11 @@ pub async fn check_disk(app: &AppState, free_space: bool) -> AppResult<()> {
         app.alerts.resolve("disk_low").await;
     }
     Ok(())
+}
+
+/// Whether the free space is under what the settings warn about.
+pub fn is_low(space: system::DiskSpace, settings: &crate::settings::Settings) -> bool {
+    space.free < u64::from(settings.disk_warning_gb) * GIB
 }
 
 /// Whether there is room to start a recording.

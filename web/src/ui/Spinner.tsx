@@ -18,7 +18,7 @@ export function PageLoading({
 	layout = 'panel',
 }: {
 	label?: string;
-	layout?: 'panel' | 'screen' | 'rows' | 'channels';
+	layout?: 'panel' | 'screen' | 'rows' | 'channels' | 'cards';
 }) {
 	const t = useT();
 	const connected = useSyncExternalStore(subscribe, online);
@@ -27,7 +27,13 @@ export function PageLoading({
 			<div className="flex flex-col items-center gap-3 text-sm text-fg-muted w-full">
 				{connected ? (
 					<>
-						{layout === 'channels' ? (
+						{layout === 'cards' ? (
+							<div aria-hidden className="channels w-full">
+								{[0, 1, 2, 3, 4, 5].map((n) => (
+									<span key={n} className="x-skeleton aspect-[17/10] w-full rounded-lg" />
+								))}
+							</div>
+						) : layout === 'channels' ? (
 							<div aria-hidden className="grid w-full gap-4 sm:grid-cols-2">
 								{[0, 1].map((n) => (
 									<span key={n} className="x-skeleton aspect-video w-full rounded-md" />

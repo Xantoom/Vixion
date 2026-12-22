@@ -72,6 +72,7 @@ pub async fn stats(State(app): State<AppState>, user: CurrentUser) -> AppResult<
         "duration_ms": totals.2,
         "recording": app.recorder.live().len(),
         "disk": disk,
+        "disk_low": disk.total > 0 && crate::recorder::retention::is_low(disk, &app.settings.get().await),
         // Host paths are for those who manage the server.
         "folders": user.can("settings.manage").then(|| json!({
             "config": system::folder(&app.config.data_dir),

@@ -40,6 +40,24 @@ pub struct LiveProgress {
     pub state: &'static str,
 }
 
+/// Why a monitored channel on air is left alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Held {
+    /// Someone stopped this broadcast by hand.
+    Stopped,
+    /// Recording is paused for the whole server.
+    Paused,
+    /// As many recordings as allowed are running already.
+    Limit,
+    /// Less room on the disk than what is always kept free.
+    Disk,
+    /// The channel's rules set aside this category or title.
+    Rules,
+    /// Twitch doesn't let it be played (subscribers only, region locked…).
+    Unplayable,
+}
+
 struct SessionHandle {
     stop: watch::Sender<bool>,
     twitch_stream_id: String,
@@ -57,6 +75,8 @@ pub struct Recorder {
     /// Broadcasts that never became playable (subscribers only, region locked…), by streamer:
     /// the broadcast, failed attempts, and when to try again.
     unplayable: Mutex<HashMap<i64, (String, u32, std::time::Instant)>>,
+    /// Channels on air the last round left alone, by streamer, and why.
+    held: Mutex<HashMap<i64, Held>>,
     /// What was last written of each streamer, so that unchanged channels cost no write.
     written: Mutex<HashMap<i64, u64>>,
     wake: Notify,
@@ -72,6 +92,7 @@ impl Recorder {
             sessions: Mutex::new(HashMap::new()),
             stopped: Mutex::new(HashMap::new()),
             unplayable: Mutex::new(HashMap::new()),
+            held: Mutex::new(HashMap::new()),
             written: Mutex::new(HashMap::new()),
             wake: Notify::new(),
             ended: Notify::new(),
@@ -92,6 +113,21 @@ impl Recorder {
                 sessions.iter().filter_map(|(id, handle)| Some((*id, handle.progress.lock().ok()?.clone()))).collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Why channels on air aren't recorded, by streamer ID.
+    pub fn held(&self) -> HashMap<i64, Held> {
+        self.held.lock().map(|held| held.clone()).unwrap_or_default()
+    }
+
+    /// Notes why a channel isn't recorded, or that nothing holds it any more.
+    fn hold(&self, streamer_id: i64, why: Option<Held>) {
+        if let Ok(mut held) = self.held.lock() {
+            match why {
+                Some(why) => held.insert(streamer_id, why),
+                None => held.remove(&streamer_id),
+            };
+        }
     }
 
     /// Stops a streamer's recording, keeping what was recorded, and waits up to `wait` for it to
@@ -141,6 +177,7 @@ impl Recorder {
         if let Ok(mut unplayable) = self.unplayable.lock() {
             unplayable.remove(&streamer_id);
         }
+        self.hold(streamer_id, None);
         let _ = db
             .write(move |conn| {
                 conn.execute("UPDATE streamers SET stopped_stream_id = NULL WHERE id = ?1", [streamer_id])?;
@@ -445,12 +482,17 @@ async fn handle(app: &AppState, streamer: &Watched, channel: &Channel) {
         })
     });
     match (live, running) {
-        (Some(stream), None) if streamer.monitored && !stopped_by_hand && !waiting => {
+        (Some(_), None) if streamer.monitored && (stopped_by_hand || waiting) => {
+            app.recorder.hold(streamer.id, Some(if stopped_by_hand { Held::Stopped } else { Held::Unplayable }));
+        }
+        (Some(stream), None) if streamer.monitored => {
             let category = stream.game.as_ref().map(|game| game.name.as_str());
             if streamer.rules.allow(stream.title.as_deref().unwrap_or_default(), category)
                 || begun(app, streamer.id, &stream.id).await
             {
                 start(app, streamer, channel, stream.id.clone(), &app.settings.get().await);
+            } else {
+                app.recorder.hold(streamer.id, Some(Held::Rules));
             }
         }
         (Some(stream), Some((recording, title, game))) if recording == stream.id => {
@@ -463,6 +505,8 @@ async fn handle(app: &AppState, streamer: &Watched, channel: &Channel) {
                 count_viewers(app, streamer.id, viewers).await;
             }
         }
+        // Off air, or not monitored: nothing to explain.
+        (_, None) => app.recorder.hold(streamer.id, None),
         _ => {}
     }
 }
@@ -655,11 +699,18 @@ fn start(
     // Without the session in the list, nothing could stop it and the next round would start
     // another: a poisoned list starts nothing.
     let Ok(mut sessions) = app.recorder.sessions.lock() else { return };
-    if sessions.contains_key(&streamer_id) || !settings.can_start(sessions.len()) {
+    if sessions.contains_key(&streamer_id) {
+        return;
+    }
+    if !settings.can_start(sessions.len()) {
+        drop(sessions);
+        app.recorder.hold(streamer_id, Some(if settings.recording_paused { Held::Paused } else { Held::Limit }));
         return;
     }
     sessions.insert(streamer_id, handle);
     drop(sessions);
+    // Before the recording's own task, which may find the disk full.
+    app.recorder.hold(streamer_id, None);
     let info = session::Broadcast {
         streamer_id,
         channel_id: channel.id.clone(),
@@ -710,6 +761,7 @@ fn start(
                         let wait = Duration::from_secs(60 << attempts.min(5)).min(Duration::from_secs(1800));
                         unplayable.insert(streamer_id, (stream_id, attempts, std::time::Instant::now() + wait));
                     }
+                    app.recorder.hold(streamer_id, Some(Held::Unplayable));
                 }
                 Ok(session::Ended::Done) => {
                     if let Err(error) = retention::keep_last(&app, Some(streamer_id)).await {
@@ -732,6 +784,7 @@ fn start(
             app.alerts
                 .raise(Level::Error, "disk_full", format!("No room left on disk: {} is not recorded", info.login))
                 .await;
+            app.recorder.hold(streamer_id, Some(Held::Disk));
             app.recorder.finished(streamer_id);
         }
     });

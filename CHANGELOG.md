@@ -97,18 +97,25 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The player offers speeds from 0.25× to 3×, timestamped links and picture-in-picture on supported browsers.
 - Browse all channels’ recordings in the library and search by title, category or channel. Each account has favorites,
   a watch later list and viewing history, with controls to mark recordings watched or unwatched.
-- Resume playback across devices. The home page shows up to three unfinished recordings, most recently watched first.
+- Resume playback across devices. Unfinished recordings have their own list, most recently watched first.
 - Search a channel’s recordings by title or category and filter for recordings kept forever or ready to resume.
 
 ### Changed
 
-- Every page is redesigned around one large picture and more space. The home page opens on what is being recorded, or
-  what is left to finish, with its chat beside it; every streamer is above, recorded ones first, and the latest
-  recordings below. It fills the page whatever there is to show.
+- The home page shows every streamer on a card, with their banner, their picture and their last stream, or its title
+  while they are live. Being recorded, live but not recorded, or not monitored shows at a glance, and a recording in
+  progress plays from its beginning in one press. Filter by live, monitored or name, and sort by name, live or latest
+  stream.
+- A streamer who is live but not recorded says why: stopped by hand, recording paused, too many recordings at once, no
+  room on the disk, left out by the rules, or not playable on Twitch.
+- Streamers are added from the field at the top of every page (`/` or Ctrl+K), without opening their page first.
+- To finish, watch later, favorites, moments, history and the trash open from the account menu.
+- Pages are redesigned around one large picture and more space.
 - Pictures carry the streamer, the length and the progress. Pointing at one shows its category, a play button, and
   shortcuts to favorites and watch later. Each recording has one menu for everything else.
 - The streamer page has a tall banner, how much of the disk the streamer takes, and their latest broadcast first.
-- The header shows the room left on the disk. Search opens over it, from its button, `/` or Ctrl+K.
+- The header shows how full the disk is. Point at it for the figures: recordings, other files and free space. It turns
+  red when space runs low.
 - Settings are one page that starts with the disk and how many hours it still holds. Alerts, accounts, the server,
   statistics and logs each have their own page behind it.
 - Recording a streamer is turned on and off on their page, without opening the settings.

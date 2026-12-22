@@ -73,13 +73,17 @@ const DIVISIONS: [number, Intl.RelativeTimeFormatUnit][] = [
 	[Number.POSITIVE_INFINITY, 'year'],
 ];
 
-/** “3 days ago”, “in 2 hours”. */
+/** “yesterday”, “3 days ago”, “1 week ago”: from a week on, the number, which reads on after any words (“last stream …”). */
 export function formatRelative(at: number, now = Date.now()): string {
-	const options = { numeric: 'auto' } as const;
-	const format = cached('relative', options, (locale) => new Intl.RelativeTimeFormat(locale, options));
 	let value = (at - now) / 1000;
 	for (const [size, unit] of DIVISIONS) {
-		if (Math.abs(value) < size) return format.format(Math.round(value), unit);
+		if (Math.abs(value) < size) {
+			const numeric = unit === 'week' || unit === 'month' || unit === 'year' ? 'always' : 'auto';
+			return cached('relative', { numeric }, (locale) => new Intl.RelativeTimeFormat(locale, { numeric })).format(
+				Math.round(value),
+				unit,
+			);
+		}
 		value /= size;
 	}
 	return '';

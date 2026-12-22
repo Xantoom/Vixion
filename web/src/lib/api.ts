@@ -132,6 +132,8 @@ export interface Streamer {
 	recording: LiveProgress | null;
 	/** The broadcast on air was stopped by hand and can be recorded again. */
 	stopped: boolean;
+	/** Why the broadcast on air isn't recorded though the channel is monitored; null when it is, or is about to be. */
+	held: 'stopped' | 'paused' | 'limit' | 'disk' | 'rules' | 'unplayable' | null;
 	stream_count: number;
 	total_bytes: number;
 	total_duration_ms: number;
@@ -291,6 +293,8 @@ export interface Stats {
 	duration_ms: number;
 	recording: number;
 	disk: { total: number; free: number };
+	/** Under the free space the settings warn about. */
+	disk_low: boolean;
 	/** Only for those who manage the server. */
 	folders: { config: Folder; recordings: Folder } | null;
 }

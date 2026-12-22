@@ -14,7 +14,7 @@ use crate::db::now_ms;
 use crate::error::{AppError, AppResult};
 use crate::recorder::retention::{Deletion, delete_stream};
 use crate::recorder::rules::Rules;
-use crate::recorder::{LiveProgress, keepsake, storage};
+use crate::recorder::{Held, LiveProgress, keepsake, storage};
 use crate::twitch::api::{Profile, SearchHit, valid_login};
 
 #[derive(Debug, Serialize)]
@@ -38,6 +38,8 @@ pub struct Streamer {
     recording: Option<LiveProgress>,
     /// The broadcast on air was stopped by hand: it can be recorded again.
     stopped: bool,
+    /// Why the broadcast on air isn't recorded though the channel is monitored; `None` when it is, or is about to be.
+    held: Option<Held>,
     stream_count: i64,
     total_bytes: i64,
     total_duration_ms: i64,
@@ -52,6 +54,24 @@ struct LiveInfo {
     game_art_url: Option<String>,
     viewers: Option<i64>,
     since: i64,
+}
+
+impl Streamer {
+    /// Adds what the recorder knows: what runs, or what keeps it from running.
+    fn with_capture(mut self, recording: Option<LiveProgress>, held: Option<Held>) -> Self {
+        let expected = self.monitored && self.live.is_some() && recording.is_none();
+        self.held = held_back(expected, self.stopped, held);
+        self.recording = recording;
+        self
+    }
+}
+
+/// What to say of a channel on air. What the database holds wins over the recorder's last round, which may be older.
+fn held_back(expected: bool, stopped: bool, held: Option<Held>) -> Option<Held> {
+    if !expected {
+        return None;
+    }
+    if stopped { Some(Held::Stopped) } else { held }
 }
 
 const STREAMER_QUERY: &str = "SELECT st.id, st.twitch_id, st.login, st.display_name, st.avatar_url, st.monitored,
@@ -86,6 +106,7 @@ fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
         recording: None,
         // Only the broadcast on air counts; an older one stopped by hand is over.
         stopped: live_since.is_some() && row.get::<_, bool>(18)?,
+        held: None,
         default_max_height: crate::settings::max_height(),
         rules: Rules::parse(row.get::<_, Option<String>>(19)?.as_deref()),
         created_at: row.get(10)?,
@@ -99,7 +120,7 @@ fn streamer_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Streamer> {
 /// Every streamer, alphabetically.
 pub async fn list(State(app): State<AppState>, user: CurrentUser) -> AppResult<Json<Vec<Streamer>>> {
     user.require("streams.view")?;
-    let mut streamers = app
+    let streamers = app
         .db
         .read(|conn| {
             let mut statement = conn
@@ -108,11 +129,12 @@ pub async fn list(State(app): State<AppState>, user: CurrentUser) -> AppResult<J
             Ok(rows.collect::<Result<Vec<_>, _>>()?)
         })
         .await?;
-    let live = app.recorder.live();
-    for streamer in &mut streamers {
-        streamer.recording = live.get(&streamer.id).cloned();
-    }
-    Ok(Json(streamers))
+    let (mut live, held) = (app.recorder.live(), app.recorder.held());
+    let streamers = streamers.into_iter().map(|streamer| {
+        let id = streamer.id;
+        streamer.with_capture(live.remove(&id), held.get(&id).copied())
+    });
+    Ok(Json(streamers.collect()))
 }
 
 /// Twitch profiles, kept a minute: an open channel page refreshes often, and every viewer of it
@@ -184,15 +206,16 @@ pub async fn channel(
         }),
         cached_profile(&app, &login),
     );
-    let (mut streamer, streams) = local?;
+    let (streamer, streams) = local?;
     // A Twitch outage must not hide local recordings or turn an unknown channel into a false 404.
     let profile = if streamer.is_some() { profile.unwrap_or_default() } else { profile? };
     if streamer.is_none() && profile.is_none() {
         return Err(AppError::not_found());
     }
-    if let Some(streamer) = &mut streamer {
-        streamer.recording = app.recorder.live().remove(&streamer.id);
-    }
+    let streamer = streamer.map(|streamer: Streamer| {
+        let id = streamer.id;
+        streamer.with_capture(app.recorder.live().remove(&id), app.recorder.held().get(&id).copied())
+    });
     Ok(Json(ChannelPage { profile, streamer, streams }))
 }
 
@@ -464,4 +487,19 @@ pub async fn stop(State(app): State<AppState>, user: CurrentUser, Path(id): Path
     crate::audit::record(&app, &user, "recording.stop", login_of(&app, id).await).await;
     // Still closing after half a minute: it will end on its own.
     Ok(if ended { StatusCode::NO_CONTENT } else { StatusCode::ACCEPTED })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_missing_recording_is_explained() {
+        assert_eq!(held_back(false, true, Some(Held::Disk)), None);
+        assert_eq!(held_back(true, true, None), Some(Held::Stopped));
+        assert_eq!(held_back(true, true, Some(Held::Limit)), Some(Held::Stopped));
+        assert_eq!(held_back(true, false, Some(Held::Limit)), Some(Held::Limit));
+        // About to start: nothing holds it.
+        assert_eq!(held_back(true, false, None), None);
+    }
 }

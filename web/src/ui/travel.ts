@@ -6,7 +6,8 @@ import type { MouseEvent } from 'react';
  */
 export function travel(name: 'face' | 'film') {
 	return (event: MouseEvent<HTMLElement>) => {
-		const from = event.currentTarget.closest('.pic') ?? event.currentTarget.querySelector('.x-avatar');
+		const pressed = event.currentTarget;
+		const from = pressed.closest('.pic') ?? (pressed.closest('.channel') ?? pressed).querySelector('.x-avatar');
 		// Two of the same name on a page would cancel the whole transition.
 		if (!(from instanceof HTMLElement) || document.querySelector(name === 'face' ? '.who-face' : '.travels-film'))
 			return;
