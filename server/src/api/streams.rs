@@ -435,14 +435,22 @@ struct Stamp {
     k: serde::de::IgnoredAny,
 }
 
-/// Indexes a chat file line by line, in video order.
-fn index_chat(path: &std::path::Path, timeline: &Timeline, keep: impl Fn(i64) -> bool) -> Vec<Entry> {
-    use std::io::BufRead as _;
-    let Ok(file) = std::fs::File::open(path) else { return Vec::new() };
+/// Indexes a chat file line by line, in video order, after the lines of it already known.
+fn index_chat(
+    path: &std::path::Path,
+    timeline: &Timeline,
+    known: Vec<Entry>,
+    keep: impl Fn(i64) -> bool,
+) -> Vec<Entry> {
+    use std::io::{BufRead as _, Seek as _};
+    let mut entries = known;
+    let Ok(mut file) = std::fs::File::open(path) else { return entries };
+    let mut offset = entries.iter().map(|entry| entry.offset + u64::from(entry.len) + 1).max().unwrap_or(0);
+    if file.seek(std::io::SeekFrom::Start(offset)).is_err() {
+        return entries;
+    }
     let mut reader = std::io::BufReader::with_capacity(256 * 1024, file);
-    let mut entries = Vec::new();
     let mut line = Vec::with_capacity(1024);
-    let mut offset = 0u64;
     loop {
         line.clear();
         let Ok(read) = reader.read_until(b'\n', &mut line) else { break };
@@ -525,16 +533,22 @@ async fn timed_chat(id: i64, located: &Located) -> AppResult<Arc<Vec<Entry>>> {
     if let Some(found) = cached() {
         return Ok(found);
     }
+    let recording = located.status == "recording";
     // The index of an older size goes before the new one is built, not after: never both at once.
+    // While recording, the file only grows: its index goes on from the lines already read.
+    let mut known = Vec::new();
     if let Ok(mut cache) = cache().lock() {
+        let older = cache.keys().filter(|(cached, _)| *cached == id).max().copied();
+        if let Some((lines, _)) = older.and_then(|key| cache.remove(&key)).filter(|_| recording) {
+            known = Arc::unwrap_or_clone(lines);
+        }
         cache.retain(|(cached, _), (_, used)| *cached != id && used.elapsed() < CACHE_IDLE);
     }
     let timeline_path = located.dir.join(storage::timeline_file(located.part));
     let limit = located.duration_ms + 5_000;
-    let recording = located.status == "recording";
     let lines = tokio::task::spawn_blocking(move || -> Vec<Entry> {
         let timeline = Timeline::load(&timeline_path);
-        index_chat(&chat_path, &timeline, |o| recording || o <= limit)
+        index_chat(&chat_path, &timeline, known, |o| recording || o <= limit)
     })
     .await
     .map_err(|error| AppError::internal(error.to_string()))?;
@@ -968,7 +982,7 @@ mod tests {
         let message = "{\"t\":1000,\"k\":\"m\",\"u\":\"alice\",\"m\":\"Été\"}\n";
         std::fs::write(&path, message.repeat(52)).unwrap();
         let timeline = Timeline { anchors: vec![(0, 1000)], cuts: vec![] };
-        let lines = index_chat(&path, &timeline, |_| true);
+        let lines = index_chat(&path, &timeline, Vec::new(), |_| true);
         assert_eq!(activity_counts(&lines, 10000), [52, 0]);
         let first = find_lines(&path, &lines, &Search { q: "été".into(), cursor: 0 });
         assert_eq!(first.hits.len(), 50);
@@ -977,6 +991,26 @@ mod tests {
         assert!(last.next.is_none());
         assert!(find_lines(&path, &lines, &Search { q: "@ali".into(), cursor: 0 }).hits.is_empty());
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn index_of_a_growing_chat_goes_on_from_the_known_lines() {
+        use std::io::Write as _;
+        let path = std::env::temp_dir().join(format!("vixion-growing-{}", std::process::id()));
+        let timeline = Timeline { anchors: vec![(0, 1000)], cuts: vec![] };
+        // The second line is still being written.
+        std::fs::write(&path, "{\"t\":1100,\"k\":\"m\"}\n{\"t\":1200,").unwrap();
+        let first = index_chat(&path, &timeline, Vec::new(), |_| true);
+        assert_eq!(first.len(), 1);
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap()
+            .write_all(b"\"k\":\"m\"}\n{\"t\":1300,\"k\":\"m\"}\n")
+            .unwrap();
+        let grown = index_chat(&path, &timeline, first, |_| true);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(grown.iter().map(|entry| entry.o).collect::<Vec<_>>(), [100, 200, 300]);
     }
 
     #[test]
@@ -991,7 +1025,7 @@ mod tests {
                     {\"t\":1200,\"k\":";
         std::fs::write(&path, text).unwrap();
         let timeline = Timeline { anchors: vec![(0, 1000)], cuts: vec![] };
-        let entries = index_chat(&path, &timeline, |_| true);
+        let entries = index_chat(&path, &timeline, Vec::new(), |_| true);
         let mut out = Vec::new();
         read_lines(&path, &entries, |o, line| {
             push_timed(&mut out, o, line);

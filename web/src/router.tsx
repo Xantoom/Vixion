@@ -70,9 +70,10 @@ export function preloadPages(admin: boolean) {
  * while the app still finds out who is signed in, rather than one after the other.
  */
 export function preloadStart(pathname: string) {
-	const admin = /^\/admin\/(stats|logs|users|settings)/.exec(pathname)?.[1] as keyof typeof pages | undefined;
+	const admin = /^\/admin\/(stats|logs|users|settings|alerts|server)/.exec(pathname)?.[1];
 	if (admin) {
-		void pages[admin]().catch(() => undefined);
+		const page = admin === 'alerts' || admin === 'server' ? 'settings' : (admin as keyof typeof pages);
+		void pages[page]().catch(() => undefined);
 		return;
 	}
 	if (pathname === '/' || pathname.startsWith('/admin')) return;
@@ -128,6 +129,16 @@ const routes = [
 			path: '/settings',
 			component: lazyRouteComponent(pages.settings, 'SettingsPage'),
 		}),
+		createRoute({
+			getParentRoute: () => admin,
+			path: '/alerts',
+			component: lazyRouteComponent(pages.settings, 'AlertsPage'),
+		}),
+		createRoute({
+			getParentRoute: () => admin,
+			path: '/server',
+			component: lazyRouteComponent(pages.settings, 'ServerPage'),
+		}),
 	]),
 	// Channels live at their Twitch name, like on Twitch; the pages above take precedence. The data
 	// is asked for as the link is pointed at (or followed), alongside the page's code; the page
@@ -160,6 +171,10 @@ export const router = createRouter({
 });
 
 declare module '@tanstack/react-router' {
+	interface HistoryState {
+		/** What led to the player was a play button. */
+		play?: boolean;
+	}
 	interface Register {
 		router: typeof router;
 	}

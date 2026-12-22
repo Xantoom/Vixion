@@ -16,7 +16,9 @@ import { clipUrl, type Moment, parseTime, peaks, timeText } from './moments';
 import { Summary } from './Summary';
 import { ViewerCurve } from './ViewerCurve';
 
-export function useMoments(id: number, hasChat: boolean) {
+/** What a recording's timeline shows, read again now and then while it is still being recorded. */
+export function useMoments(id: number, hasChat: boolean, growing: boolean) {
+	const refetchInterval = growing ? 60_000 : false;
 	const owner = useMe().id;
 	const base = `/streams/${id}`;
 	const saved = useQuery({
@@ -28,17 +30,20 @@ export function useMoments(id: number, hasChat: boolean) {
 		queryFn: async () => api.get<number[]>(base + '/chat/activity'),
 		enabled: hasChat,
 		staleTime: Infinity,
+		refetchInterval,
 	});
 	const chatters = useQuery({
 		queryKey: ['chatters', id],
 		queryFn: async () => api.get<number>(base + '/chatters'),
 		enabled: hasChat,
 		staleTime: Infinity,
+		refetchInterval,
 	});
 	const viewers = useQuery({
 		queryKey: ['viewers', id],
 		queryFn: async () => api.get<[number, number][]>(base + '/viewers'),
 		staleTime: Infinity,
+		refetchInterval,
 	});
 	return { saved, activity, viewers, chatters };
 }
@@ -119,9 +124,10 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 	return (
 		<>
 			<div className="@container border-b border-line">
-				<div className="flex items-center gap-1 px-2 py-2 @max-[15rem]:[&_button]:px-2">
-					<Button
-						variant="ghost"
+				<div className="flex items-center gap-1 px-2 h-14">
+					<button
+						type="button"
+						className="side-tab"
 						ref={chatButton}
 						aria-pressed={tab === 'chat'}
 						onClick={() => {
@@ -129,17 +135,17 @@ export function ReplayPanel({ stream, clock, data, onSeek, onClip, download, exp
 						}}
 					>
 						{t.moments.chat}
-					</Button>
-					<Button
-						variant="ghost"
+					</button>
+					<button
+						type="button"
 						aria-pressed={tab === 'moments'}
-						className="min-w-0"
+						className="side-tab min-w-0"
 						onClick={() => {
 							setTab('moments');
 						}}
 					>
 						<span className="truncate">{t.moments.title}</span>
-					</Button>
+					</button>
 					<div className="ms-auto flex items-center gap-1">
 						{hasChat ? (
 							<IconButton

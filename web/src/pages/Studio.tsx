@@ -59,7 +59,7 @@ import { Timeline } from '@/player/Timeline';
 import { usePlaybackProgress } from '@/player/usePlaybackProgress';
 import { usePrefs } from '@/stores/prefs';
 import { Avatar } from '@/ui/Avatar';
-import { expiresSoon, RecordingBadge } from '@/ui/MediaStatus';
+import { expiresSoon } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading, Spinner } from '@/ui/Spinner';
 import { toast } from '@/ui/Toasts';
@@ -238,12 +238,16 @@ export function StudioPage() {
 		enabled: valid,
 		...streamQuery(id),
 		refetchOnWindowFocus: false,
-		// A broadcast still being recorded opens once it ends.
+		// A broadcast still being recorded: its chapters, and whether it is over.
 		refetchInterval: (query) => (query.state.data?.status === 'recording' ? 15_000 : false),
 	});
 	// An old link with the channel's former name lands on the current one.
 	const actual = detail.data?.streamer_login;
-	const opening = detail.isPending || (!detail.isFetchedAfterMount && detail.isStale && detail.isFetching);
+	// Once open, the player stays: reading the recording again, or failing to, must not close it.
+	const [opened, setOpened] = useState<string | null>(null);
+	const opening =
+		detail.isPending || (opened !== id && !detail.isFetchedAfterMount && detail.isStale && detail.isFetching);
+	if (!opening && detail.isSuccess && opened !== id) setOpened(id);
 	usePageTitle(
 		detail.data ? [detail.data.title || t.stream.untitled, detail.data.streamer_name].join(' · ') : login,
 		!opening,
@@ -255,7 +259,7 @@ export function StudioPage() {
 	if (!valid) return <NotFound />;
 	// A link kept too long may have expired: the page opens with a fresh one.
 	if (opening) return <PageLoading layout="screen" label={t.states.recording} />;
-	if (detail.error)
+	if (!detail.data || (detail.error && opened !== id))
 		return (
 			<ResourceError
 				resource="recording"
@@ -264,7 +268,6 @@ export function StudioPage() {
 				busy={detail.isFetching}
 			/>
 		);
-	if (detail.data.status === 'recording') return <StillRecording stream={detail.data} />;
 	return (
 		<Studio
 			key={id}
@@ -281,6 +284,9 @@ export function StudioPage() {
 /** The part that should start playing on its own: the next one, once the previous ended. */
 let playNext: number | null = null;
 
+/** Whether what led here was a play button: the video starts by itself. */
+const playsAtOnce = () => (window.history.state as { play?: boolean } | null)?.play === true;
+
 /** The rest of the same broadcast, when it was cut in parts. */
 function nextPart(stream: StreamDetail): number | undefined {
 	const index = stream.parts.findIndex(([id]) => id === stream.id);
@@ -288,7 +294,7 @@ function nextPart(stream: StreamDetail): number | undefined {
 }
 
 function Studio({
-	stream: initial,
+	stream,
 	seen,
 	reload,
 }: {
@@ -305,8 +311,9 @@ function Studio({
 	const chatWidth = usePrefs((state) => state.chatWidth);
 	const compressor = usePrefs((state) => state.compressor);
 	const setPrefs = usePrefs((state) => state.set);
-	const [stream, setStream] = useState(initial);
-	const moments = useMoments(initial.id, initial.chat_messages > 0);
+	const [initial] = useState(stream);
+	const growing = stream.status === 'recording';
+	const moments = useMoments(stream.id, stream.chat_messages > 0, growing);
 	const activeClip = useRef<Moment | null>(null);
 	// Keep the full recording's position until the viewer returns to normal playback.
 	const clipOrigin = useRef<number | null>(null);
@@ -325,7 +332,7 @@ function Studio({
 		const timestamp = /^#t=(\d+)$/.exec(window.location.hash);
 		const seconds = Number(timestamp?.[1]);
 		const at = seconds >= 0 && seconds * 1000 < initial.duration_ms ? seconds : resumeAt(initial);
-		return { at: carryOn ? 0 : at, autoplay: carryOn };
+		return { at: carryOn ? 0 : at, autoplay: carryOn || playsAtOnce() };
 	});
 	const [duration, setDuration] = useState(initial.duration_ms / 1000);
 	const [speed, setSpeed] = useState(1);
@@ -373,9 +380,13 @@ function Studio({
 	}, []);
 
 	const open = useCallback(
-		(url: string, durationMs: number, at: number, autoplay: boolean) => {
+		(source: StreamDetail, at: number, autoplay: boolean) => {
 			engine.current?.dispose();
-			const next = createEngine(url, durationMs / 1000, { startAt: at, autoplay });
+			const next = createEngine(source.video_url, source.duration_ms / 1000, {
+				startAt: at,
+				autoplay,
+				growing: source.status === 'recording',
+			});
 			engine.current = next;
 			setPreview((previous) => {
 				previous?.close();
@@ -402,6 +413,7 @@ function Studio({
 					clock.set(value);
 				}
 			};
+			next.onDuration = setDuration;
 			next.onBuffered = (end) => {
 				setBuffered(end);
 			};
@@ -444,13 +456,17 @@ function Studio({
 	// as the refresh button's, must not open the player again over the one playing.
 	const first = useRef(initial);
 	useEffect(() => {
-		const start = first.current;
-		open(start.video_url, start.duration_ms, initialLaunch.at, initialLaunch.autoplay);
+		open(first.current, initialLaunch.at, initialLaunch.autoplay);
 		return () => {
 			engine.current?.dispose();
 			engine.current = null;
 		};
 	}, [open, initialLaunch]);
+
+	// The broadcast ended while it was being watched: the video now has an end.
+	useEffect(() => {
+		if (!growing) engine.current?.finish();
+	}, [growing]);
 
 	useEffect(() => {
 		engine.current?.setVolume(volume, muted);
@@ -580,8 +596,7 @@ function Studio({
 		const fresh = await reload();
 		if (!fresh) return;
 		const at = engine.current?.time() ?? 0;
-		setStream(fresh);
-		open(fresh.video_url, fresh.duration_ms, at, state.playing);
+		open(fresh, at, state.playing);
 	};
 
 	// Keyboard: the shortcuts of most players. Listened to once; each key reads the player as it is.
@@ -690,7 +705,7 @@ function Studio({
 				ref={stage}
 				tabIndex={-1}
 				aria-label={stream.title || t.stream.untitled}
-				className={`@container relative min-h-0 bg-black focus-visible:-outline-offset-4 focus-visible:outline-white select-none ${overlay ? '' : 'cursor-none'}`}
+				className={`travels-film @container relative min-h-0 bg-black focus-visible:-outline-offset-4 focus-visible:outline-white select-none ${overlay ? '' : 'cursor-none'}`}
 				onPointerMove={() => {
 					setHovering(true);
 					poke();
@@ -954,6 +969,12 @@ function Studio({
 						<span className="text-md x-tabular ms-2 whitespace-nowrap text-white @max-[25rem]:hidden">
 							<PlayheadTime clock={clock} scrub={scrub} />
 							<span className="text-white/55 @max-[42rem]:hidden"> / {formatClock(duration)}</span>
+							{growing ? (
+								<span className="pic-mark ms-3" data-tone="live" data-tip={t.stream.recordingNow}>
+									<span className="rec-dot" aria-hidden />
+									{t.streamers.rec}
+								</span>
+							) : null}
 						</span>
 						<div className="flex-1" />
 						{stream.chapters.length > 1 ? (
@@ -1046,6 +1067,7 @@ function Studio({
 								streamId={stream.id}
 								hasChat={stream.chat_messages > 0}
 								active={!chatHidden}
+								recordedMs={growing ? duration * 1000 : undefined}
 								onSeek={seekToMs}
 								{...ask}
 							/>
@@ -1333,35 +1355,6 @@ function ChapterList({
 					);
 				})}
 			</ol>
-		</div>
-	);
-}
-
-/** A broadcast still being recorded can't be watched yet: it opens once it ends. */
-function StillRecording({ stream }: { stream: StreamDetail }) {
-	const t = useT();
-	const login = stream.streamer_login;
-	return (
-		<div className="grid min-h-[calc(100dvh-4rem-1px)] place-items-center px-4 py-10">
-			<div className="flex max-w-md flex-col items-center gap-4 text-center">
-				<Avatar src={stream.streamer_avatar} name={stream.streamer_name} size={72} live />
-				<RecordingBadge state="recording" />
-				<h1 className="text-xl font-bold">{stream.title || t.stream.untitled}</h1>
-				<p className="text-md text-fg-faint">{t.stream.recordingLead}</p>
-				<div className="mt-2 flex flex-wrap justify-center gap-2">
-					<a
-						href={`https://www.twitch.tv/${login}`}
-						target="_blank"
-						rel="noreferrer"
-						{...buttonProps({ variant: 'primary' })}
-					>
-						{t.channel.watchOnTwitch}
-					</a>
-					<Link to="/$login" params={{ login }} {...buttonProps({ variant: 'secondary' })}>
-						{stream.streamer_name}
-					</Link>
-				</div>
-			</div>
 		</div>
 	);
 }

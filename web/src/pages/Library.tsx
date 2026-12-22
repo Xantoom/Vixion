@@ -12,18 +12,10 @@ import { RecordingTile } from '@/ui/RecordingTile';
 import { SelectionBar } from '@/ui/SelectionBar';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches, LoadFailure } from '@/ui/States';
+import { Wall } from '@/ui/Wall';
 
 const views = ['all', 'resume', 'favorites', 'later', 'moments', 'history', 'trash'] as const;
 type View = (typeof views)[number];
-const icons = {
-	all: Film,
-	resume: Play,
-	favorites: Heart,
-	later: Clock,
-	moments: Bookmark,
-	history: History,
-	trash: Trash2,
-};
 
 type Search = { view?: View } & Filters;
 
@@ -89,36 +81,26 @@ export function LibraryPage() {
 		trash: { icon: Trash2, title: t.trash.empty, hint: t.trash.hint },
 	}[view];
 	return (
-		<div className="railed mx-auto max-w-[120rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
-			<div className="rail max-lg:contents">
-				<h1 className="wall-title max-lg:sr-only">{t.library.title}</h1>
-				<nav aria-label={t.library.title} className="max-lg:hidden">
-					<ul className="rail-links">
-						{options.map(({ value, label }) => {
-							const Icon = icons[value];
-							return (
-								<li key={value}>
-									<Link
-										to="/-/library"
-										search={librarySearch({ ...filters, view: value })}
-										replace
-										activeOptions={{ exact: true, includeSearch: true }}
-										className="x-navlink"
-										aria-current={value === view ? 'page' : undefined}
-										onClick={() => {
-											setChosen(null);
-										}}
-									>
-										<Icon size={18} />
-										{label}
-									</Link>
-								</li>
-							);
-						})}
-					</ul>
+		<div className="page page-edges">
+			<div className="page-section">
+				<h1 className="page-title">{t.library.title}</h1>
+				<nav aria-label={t.library.title} className="view-links">
+					{options.map(({ value, label }) => (
+						<Link
+							key={value}
+							to="/-/library"
+							search={librarySearch({ ...filters, view: value })}
+							replace
+							activeOptions={{ exact: true, includeSearch: true }}
+							aria-current={value === view ? 'page' : undefined}
+							onClick={() => {
+								setChosen(null);
+							}}
+						>
+							{label}
+						</Link>
+					))}
 				</nav>
-			</div>
-			<div className="x-stack min-w-0" data-gap="6">
 				{chosen ? (
 					<SelectionBar
 						chosen={chosen}
@@ -131,24 +113,10 @@ export function LibraryPage() {
 					/>
 				) : null}
 				<div className={chosen ? 'hidden' : 'library-toolbar x-cluster'}>
-					<select
-						aria-label={t.library.title}
-						className="x-select w-auto max-w-full max-sm:flex-1 lg:hidden"
-						value={view}
-						onChange={(event) => {
-							setView(event.target.value as View);
-						}}
-					>
-						{options.map(({ value, label }) => (
-							<option key={value} value={value}>
-								{label}
-							</option>
-						))}
-					</select>
 					<SearchField
 						clearLabel={t.common.clearSearch}
 						maxLength={128}
-						className="flex-[1_1_14rem] min-w-0 max-sm:order-last max-sm:basis-full lg:max-w-md lg:me-auto"
+						className="flex-[1_1_10rem] min-w-0 max-w-md me-auto"
 						placeholder={t.library.search}
 						label={t.library.search}
 						value={search}
@@ -176,17 +144,15 @@ export function LibraryPage() {
 				{list.isPending ? (
 					<PageLoading layout="channels" label={t.states.library} />
 				) : items.length ? (
-					<ul className="wall">
+					<Wall>
 						{items.map((item) => (
 							<li key={item.id}>
 								<RecordingTile
 									item={item}
-									channel={{ login: item.login, name: item.name }}
+									channel={{ login: item.login, name: item.name, avatar: item.avatar_url }}
 									now={list.dataUpdatedAt}
-									menu
 									moments={view === 'moments'}
 									trashed={view === 'trash'}
-									size={filters.sort === 'largest'}
 									choice={
 										chosen && {
 											chosen: chosen.some(({ id }) => id === item.id),
@@ -202,7 +168,7 @@ export function LibraryPage() {
 								/>
 							</li>
 						))}
-					</ul>
+					</Wall>
 				) : list.error ? null : q || filters.game || filters.days || filters.expiring ? (
 					<NoMatches
 						title={t.channel.noMatches}

@@ -1,8 +1,9 @@
-import { CircleDot, CirclePause, CircleStop, Hourglass, Radio, SkipForward, VideoOff } from 'lucide-react';
+import { Bookmark, Check, Radio } from 'lucide-react';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
-import { formatBytes, formatClock, formatDateTime, formatQuality } from '@/lib/format';
-import { TileMark } from './StreamTile';
+import { formatClock, formatDateFull, formatQuality, formatRelative } from '@/lib/format';
+import { useNow } from '@/lib/now';
+import { PicMark } from './Picture';
 
 export function LiveBadge() {
 	const t = useT();
@@ -14,55 +15,33 @@ export function LiveBadge() {
 	);
 }
 
-// A channel can stay on air after capture has been stopped.
-const capture = {
-	recording: [CircleDot, 'success'],
-	waiting: [Hourglass, 'info'],
-	ad: [SkipForward, 'warning'],
-	stopped: [CircleStop, 'warning'],
-	disabled: [CirclePause, undefined],
-	paused: [VideoOff, undefined],
-} as const;
-
 type Captured = Pick<Streamer, 'recording' | 'stopped' | 'monitored'>;
 export const captureState = ({ recording, stopped, monitored }: Captured) =>
 	recording?.state ?? (!monitored ? 'disabled' : stopped ? 'stopped' : 'paused');
 
-/** On a live picture: how long it has been recorded, or in words why it isn't. The tooltip explains it. */
-export function CaptureMark({ streamer }: { streamer: Captured }) {
+/** On a live picture: how long it has been recorded, running, or in words why it isn't. The tooltip explains it. */
+export function CaptureMark({ streamer, at }: { streamer: Captured; /** When this was read. */ at: number }) {
 	const t = useT();
 	const state = captureState(streamer);
 	const { recording } = streamer;
-	if (recording && state === 'recording') {
-		const quality = formatQuality(recording.height, recording.fps, recording.codec);
+	if (recording && state === 'recording')
 		return (
-			<TileMark
-				end
+			<PicMark
+				tone="live"
 				tip={t.streamers.explain.recording}
-				detail={[quality, formatBytes(recording.bytes)].filter(Boolean).join(', ')}
+				detail={formatQuality(recording.height, recording.fps, recording.codec)}
 			>
-				<CircleDot aria-hidden data-tone="success" />
-				<span className="tile-mark-words">{t.streamers.recording} </span>
-				{formatClock(recording.duration_ms / 1000)}
-			</TileMark>
+				<span className="rec-dot" aria-hidden />
+				{t.streamers.rec} <Running from={at - recording.duration_ms} />
+			</PicMark>
 		);
-	}
-	return (
-		<TileMark end tip={t.streamers.explain[state]}>
-			{recording ? t.streamers[state] : t.streamers.paused}
-		</TileMark>
-	);
+	return <PicMark tip={t.streamers.explain[state]}>{recording ? t.streamers[state] : t.streamers.paused}</PicMark>;
 }
 
-export function RecordingBadge({ state }: { state: keyof typeof capture }) {
-	const t = useT();
-	const [Icon, tone] = capture[state];
-	return (
-		<span className="x-badge" data-tone={tone}>
-			<Icon aria-hidden />
-			{t.streamers[state]}
-		</span>
-	);
+/** A time that runs, from when it was zero. */
+function Running({ from }: { from: number }) {
+	const now = useNow(1000);
+	return <>{formatClock(Math.max(0, now - from) / 1000)}</>;
 }
 
 /** When a recording goes, if that is within two days. */
@@ -72,7 +51,7 @@ export function expiresSoon(stream: Pick<StreamSummary, 'keep_forever' | 'expire
 }
 
 type Archive = Pick<StreamSummary, 'keep_forever' | 'expires_at' | 'status'>;
-/** What sets a recording apart, in words under it: failed, expiring, kept or seen. */
+/** On a recording's picture, only what sets it apart: failed, expiring, kept or seen. */
 export function RecordingFlags({
 	stream,
 	finished,
@@ -87,23 +66,30 @@ export function RecordingFlags({
 }) {
 	const t = useT();
 	if (stream.status === 'recording') return null;
-	const expires = trashed ? null : expiresSoon(stream, now);
-	const flags: [string, string][] = [];
-	if (stream.status === 'failed') flags.push(['danger', t.stream.failed]);
-	if (trashed && stream.expires_at) flags.push(['warning', t.trash.until(formatDateTime(stream.expires_at))]);
-	if (expires !== null)
-		flags.push(['warning', expires <= now ? t.stream.expired : t.stream.expires(formatDateTime(expires))]);
-	if (stream.keep_forever && !trashed) flags.push(['muted', t.stream.kept]);
-	if (finished) flags.push(['muted', t.library.finished]);
-	if (!flags.length) return null;
+	const expires = trashed ? stream.expires_at : expiresSoon(stream, now);
 	return (
-		<p className="tile-flags">
-			{flags.map(([tone, words]) => (
-				<span key={words} data-tone={tone}>
-					{words}
-				</span>
-			))}
-		</p>
+		<>
+			{stream.status === 'failed' ? <PicMark tone="danger">{t.stream.failed}</PicMark> : null}
+			{expires === null ? null : (
+				<PicMark tone="warning" tip={formatDateFull(expires)}>
+					{!trashed && expires <= now
+						? t.stream.expired
+						: t.stream.expiresIn(formatRelative(expires, now || undefined))}
+				</PicMark>
+			)}
+			{stream.keep_forever && !trashed ? (
+				<PicMark tip={t.stream.kept}>
+					<Bookmark aria-hidden fill="currentColor" />
+					<span className="sr-only">{t.stream.kept}</span>
+				</PicMark>
+			) : null}
+			{finished ? (
+				<PicMark>
+					<Check aria-hidden />
+					{t.library.finished}
+				</PicMark>
+			) : null}
+		</>
 	);
 }
 
@@ -115,9 +101,10 @@ export function WatchProgress({ value }: { value: number | null }) {
 			role="progressbar"
 			aria-label={t.library.progress}
 			aria-valuenow={Math.round(value * 100)}
-			className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-black/70"
+			className="pic-progress"
+			style={{ '--watched': `${value * 100}%` } as React.CSSProperties}
 		>
-			<span className="block h-full bg-accent-fill" style={{ width: `${value * 100}%` }} />
+			<span />
 		</span>
 	);
 }

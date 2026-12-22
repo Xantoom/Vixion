@@ -102,7 +102,7 @@ export function isAbortError(error: unknown): boolean {
 		: typeof error === 'object' && error !== null && (error as { name?: string }).name === 'AbortError';
 }
 
-async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export async function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 	await new Promise<void>((resolve, reject) => {
 		const timer = setTimeout(() => {

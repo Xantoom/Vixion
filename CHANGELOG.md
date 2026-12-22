@@ -11,6 +11,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Added
 
+- A broadcast can be watched from its beginning while it is still being recorded, with its chat.
 - Each channel can have its own recording rules: a maximum resolution, allowed or excluded categories, excluded title
   words, a minimum length and the number of recent recordings to keep. Recordings kept forever are never affected.
 - Recordings keep the third-party emotes and badges their chat was written with, so later changes to the channel no
@@ -67,8 +68,7 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Redesigned sign-in and first-run setup with server identification, setup log instructions, field-specific
   validation and password recovery guidance. Language and theme controls work before signing in.
 
-- Keep the library and available administration pages within reach on every screen. The header shows
-  outstanding alerts and opens channel search from the keyboard or the empty channel list on mobile.
+- The header shows outstanding alerts.
 - Stronger contrast for light theme text, search focus, controls, live indicators and navigation.
 
 - Pause new recordings, limit simultaneous captures and choose a preferred maximum resolution.
@@ -102,17 +102,22 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 
 ### Changed
 
-- The library and the streamer pages share the home page's layout: what to choose at the side, pictures in the rest.
-  Each recording has one menu for everything that can be done with it.
+- Every page is redesigned around one large picture and more space. The home page opens on what is being recorded, or
+  what is left to finish, with its chat beside it; every streamer is above, recorded ones first, and the latest
+  recordings below. It fills the page whatever there is to show.
+- Pictures carry the streamer, the length and the progress. Pointing at one shows its category, a play button, and
+  shortcuts to favorites and watch later. Each recording has one menu for everything else.
+- The streamer page has a tall banner, how much of the disk the streamer takes, and their latest broadcast first.
+- The header shows the room left on the disk. Search opens over it, from its button, `/` or Ctrl+K.
+- Settings are one page that starts with the disk and how many hours it still holds. Alerts, accounts, the server,
+  statistics and logs each have their own page behind it.
 - Recording a streamer is turned on and off on their page, without opening the settings.
-- Administration pages are lighter: figures beside a lower chart, alerts above a full-width console, settings in one
-  column, and search and filters only on lists long enough to need them. Retention offers 14 days and 6 months.
+- Administration pages are lighter: figures beside a lower chart, alerts above a full-width console, and search and
+  filters only on lists long enough to need them. Retention offers 14 days and 6 months.
 - The player shows how busy the chat was only while the pointer is on the timeline.
 - The audit log names the channel whose recording was stopped or resumed, or that was removed, instead of its number.
-- The home page starts from the streamers: all of them at the side, recorded or not, with what each is doing. Beside
-  them, what is being recorded right now, the recordings to finish and the latest ones, arranged to fill the page
-  whatever there is to show. Live streamers wear a red ring and a Live badge. Categories show
-  their cover, and every mark on a picture says in its tooltip what it means.
+- Live streamers wear a red ring with a Live or REC badge. Categories show their cover, and every mark on a picture
+  says in its tooltip what it means.
 - Titles in lists lose chat commands, hashtags and emoji, and long ones keep their first sections. A `@name` in a title
   opens that channel.
 - Tooltips follow the theme and fade in and out.
@@ -121,14 +126,9 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - The built-in HTTPS port accepts post-quantum key exchange (X25519MLKEM768), and TLS now relies on AWS-LC instead of
   ring.
 
-- Desktop library filters stay in reach while scrolling, and links preserve the selected view.
-  Wide screens show recordings, rankings, settings and the alert and log panels side by side.
-  Playback controls stay near the picture on ultrawide screens, with a choice of chat widths
-  saved in the browser.
-
-- Phones in portrait keep channels, the library and search in a bottom bar outside playback.
-  Tablets fit more live cards and keep chat below the video in portrait. Touch seeking previews
-  the new position before release, and double taps ignore drags and distant touches.
+- Playback controls stay near the picture on ultrawide screens, with a choice of chat widths saved in the browser.
+- Tablets keep chat below the video in portrait. Touch seeking previews the new position before release, and double taps
+  ignore drags and distant touches.
 
 - Keyboard navigation lands on the new page or player. Search announces result counts, and chat
   timestamps can be reached with the arrow keys and activated with Enter. Player shortcuts respect
@@ -137,13 +137,14 @@ Fixed, Removed, Security. `bun scripts/release.ts` turns that section into the n
 - Light and dark themes distinguish panels, fields and status labels more clearly. Charts use a
   contrasting accent for selected values, and system contrast preferences strengthen focus and text.
 
-- The interface follows the Xantoom design system 0.30.0: the main button wears the logo's yellow-to-pink gradient,
+- The interface follows the Xantoom design system 0.31.1, with larger text: the main button wears the logo's yellow-to-pink gradient,
   switches and playback progress its pink, and the Catppuccin grounds are those of the other Xantoom apps.
 - Text follows the browser's zoom alone: large screens no longer scale it up on their own.
 - Pages no longer fade in, and titles and figures are bold, the rest of the text regular or medium.
 
 ### Fixed
 
+- A recording that went on after a restart no longer tells players the length it had before.
 - Moving through a recording from the browser's own controls, such as Firefox's floating window, no longer leaves the
   video waiting forever.
 

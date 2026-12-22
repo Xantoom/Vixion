@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { en } from '@/i18n/en';
 import { ApiError, type StreamSummary } from '@/lib/api';
-import { captureState, RecordingBadge, RecordingFlags, WatchProgress } from './MediaStatus';
+import { CaptureMark, captureState, RecordingFlags, WatchProgress } from './MediaStatus';
 import { LoadFailure, NoMatches } from './States';
 
 const languages = Object.getOwnPropertyDescriptor(navigator, 'languages');
@@ -41,9 +41,31 @@ test('live status stays separate from stopped, disabled or pending capture', () 
 	expect(state(true, true)).toBe('stopped');
 	expect(state(false, false)).toBe('disabled');
 	expect(state(true, false)).toBe('paused');
-	for (const state of ['waiting', 'ad', 'recording'] as const) {
-		expect(renderToStaticMarkup(<RecordingBadge state={state} />)).toContain(en.streamers[state]);
-	}
+	const mark = (state: 'waiting' | 'ad' | 'recording') =>
+		renderToStaticMarkup(
+			<CaptureMark
+				at={Date.now()}
+				streamer={{
+					monitored: true,
+					stopped: false,
+					recording: {
+						stream_id: 1,
+						duration_ms: 61_000,
+						bytes: 1,
+						ads_skipped_ms: 0,
+						chat_messages: 0,
+						codec: 'h264',
+						width: 1280,
+						height: 720,
+						fps: 60,
+						state,
+					},
+				}}
+			/>,
+		);
+	expect(mark('waiting')).toContain(en.streamers.waiting);
+	expect(mark('ad')).toContain(en.streamers.ad);
+	expect(mark('recording')).toContain('1:01');
 });
 
 test('only unprotected archives warn in the final 48 hours', () => {

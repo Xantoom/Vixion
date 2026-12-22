@@ -12,6 +12,8 @@ import {
 	mediaSourceCtor,
 	nextFragmentBatch,
 	removeRange,
+	sleep,
+	waitUpdate,
 } from './mse';
 
 export interface PlaybackState {
@@ -29,6 +31,8 @@ export interface Engine {
 	onBuffered: (end: number) => void;
 	onState: (state: PlaybackState) => void;
 	onError: (error: EngineError) => void;
+	/** The recording goes on: the video is now this long, in seconds. */
+	onDuration: (seconds: number) => void;
 	/** Resolves with the duration in seconds once the video can play. */
 	readonly ready: Promise<number>;
 	attach(container: HTMLElement): void;
@@ -44,12 +48,16 @@ export interface Engine {
 	snapshot(): Promise<Blob | null>;
 	/** Shared index and init segment so timeline previews need zero metadata requests. */
 	previewContext(): Promise<PreviewContext | null>;
+	/** The broadcast is over: nothing more is coming after what is recorded. */
+	finish(): void;
 	dispose(): void;
 }
 
 export interface EngineOptions {
 	startAt?: number;
 	autoplay?: boolean;
+	/** Still being recorded: the video gets longer while it plays. */
+	growing?: boolean;
 }
 
 /** Seconds of video to keep buffered ahead of the playhead. */
@@ -60,6 +68,8 @@ const KEEP_BEHIND_SECS = 30;
 const MAX_BATCH_BYTES = 3 * 1024 * 1024;
 /** Maximum seconds coalesced into one Range request during steady playback. */
 const MAX_BATCH_SECS = 8;
+/** How often what was recorded since is asked for, while a broadcast is still being recorded. */
+const GROW_MS = 8_000;
 
 async function canvasPng(canvas: HTMLCanvasElement): Promise<Blob | null> {
 	return new Promise((resolve) => {
@@ -85,6 +95,7 @@ class NativeEngine implements Engine {
 	onBuffered: (end: number) => void = () => {};
 	onState: (state: PlaybackState) => void = () => {};
 	onError: (error: EngineError) => void = () => {};
+	onDuration: (seconds: number) => void = () => {};
 	readonly ready: Promise<number>;
 
 	private readonly url: string;
@@ -114,9 +125,13 @@ class NativeEngine implements Engine {
 	/** Where the engine itself is moving the video, until it gets there. */
 	private movingTo: number | null = null;
 	private disposed = false;
+	private growing: boolean;
+	private growTimer = 0;
+	private readonly growAbort = new AbortController();
 
-	constructor(url: string, durationHint: number, startAt = 0) {
+	constructor(url: string, durationHint: number, { startAt = 0, growing = false }: EngineOptions) {
 		this.url = url;
+		this.growing = growing;
 		this.duration = Math.max(0, durationHint);
 		const video = document.createElement('video');
 		video.className = 'block size-full object-contain';
@@ -177,7 +192,14 @@ class NativeEngine implements Engine {
 		try {
 			// Try MSE first when available: instant seeking + strictly bounded Range batches.
 			if (msInfo) {
-				const index = await fetchPlaybackIndex(this.url, abort.signal);
+				let index = await fetchPlaybackIndex(this.url, abort.signal);
+				// The first seconds of a broadcast are still on their way.
+				while (this.growing && !this.disposed && index.fragments.length === 0) {
+					// oxlint-disable-next-line no-await-in-loop
+					await sleep(2000, abort.signal);
+					// oxlint-disable-next-line no-await-in-loop
+					index = await fetchPlaybackIndex(this.url, abort.signal);
+				}
 				if (this.disposed) return durationHint;
 				if (index.fragments.length > 0 && msInfo.ctor.isTypeSupported(index.mime)) {
 					return await this.openMse(msInfo, index, durationHint, startAt);
@@ -281,7 +303,49 @@ class NativeEngine implements Engine {
 
 		// Keep the buffer topped up in the background.
 		this.schedulePump(0);
+		this.scheduleGrow();
 		return this.duration;
+	}
+
+	private scheduleGrow() {
+		window.clearTimeout(this.growTimer);
+		if (this.disposed || !this.growing) return;
+		this.growTimer = window.setTimeout(() => {
+			void this.grow().finally(() => {
+				this.scheduleGrow();
+			});
+		}, GROW_MS);
+	}
+
+	/** Takes in what was recorded since the index was last read. */
+	private async grow() {
+		const { index, mediaSource, sourceBuffer } = this;
+		if (!index || !mediaSource || !sourceBuffer) return;
+		// The next try comes soon: a failed one is not worth a message.
+		const next = await fetchPlaybackIndex(this.url, this.growAbort.signal).catch(() => null);
+		if (this.disposed || !next || next.fragments.length <= index.fragments.length) return;
+		// The same object: the timeline's previews hold it too.
+		Object.assign(index, next);
+		this.duration = next.duration_ms / 1000;
+		try {
+			await waitUpdate(sourceBuffer);
+			if (mediaSource.readyState === 'open' && this.duration > mediaSource.duration)
+				mediaSource.duration = this.duration;
+		} catch {
+			// Busy with an append, which makes it longer by itself.
+		}
+		this.onDuration(this.duration);
+		this.schedulePump(0);
+	}
+
+	finish() {
+		if (!this.growing) return;
+		window.clearTimeout(this.growTimer);
+		// One last look, for the end; only then can the video end too.
+		void this.grow().finally(() => {
+			this.growing = false;
+			this.schedulePump(0);
+		});
 	}
 
 	private async openDirect(durationHint: number, startAt: number): Promise<number> {
@@ -368,7 +432,7 @@ class NativeEngine implements Engine {
 		}
 
 		if (this.nextFragment >= index.fragments.length) {
-			if (ms.readyState === 'open' && !buffer.updating) {
+			if (!this.growing && ms.readyState === 'open' && !buffer.updating) {
 				try {
 					ms.endOfStream();
 				} catch {
@@ -561,6 +625,8 @@ class NativeEngine implements Engine {
 		this.disposed = true;
 		this.generation += 1;
 		if (this.pumpTimer !== 0) window.clearTimeout(this.pumpTimer);
+		window.clearTimeout(this.growTimer);
+		this.growAbort.abort();
 		this.fetchAbort?.abort();
 		cancelAnimationFrame(this.frame);
 		document.removeEventListener('visibilitychange', this.loop);
@@ -576,5 +642,5 @@ class NativeEngine implements Engine {
 }
 
 export function createEngine(url: string, durationHint: number, options: EngineOptions = {}): Engine {
-	return new NativeEngine(url, durationHint, options.startAt ?? 0);
+	return new NativeEngine(url, durationHint, options);
 }

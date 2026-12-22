@@ -36,6 +36,17 @@
 	--on-dark-live: #ff4d57;
 	/* Behind the few words written on a picture. */
 	--picture-mark: rgb(0 0 0 / 0.78);
+	--picture-act: rgb(0 0 0 / 0.72);
+	--picture-track: rgb(255 255 255 / 0.3);
+	--picture-muted: rgb(255 255 255 / 0.8);
+	--picture-warning: #ffd08a;
+	--picture-warning-ink: #202238;
+	/* What keeps white words readable over any frame: on a tile, a large picture, a large one on a phone. */
+	--picture-shade: linear-gradient(to top, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.3) 30%, transparent 55%);
+	--picture-shade-wide:
+		linear-gradient(to right, rgb(0 0 0 / 0.76), rgb(0 0 0 / 0.56) 38%, transparent 70%),
+		linear-gradient(to top, rgb(0 0 0 / 0.7), transparent 50%);
+	--picture-shade-tall: linear-gradient(to top, rgb(0 0 0 / 0.92), rgb(0 0 0 / 0.6) 50%, transparent);
 }
 
 /* Keep both explicit preferences available to the contrast checker.

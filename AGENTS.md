@@ -55,5 +55,7 @@ cargo test --profile ci --locked
 - Code, comments, commits and the changelog are in English. Commits: one short sentence saying what changed.
 - No plans, roadmaps or working notes in tracked files; `docs/` is git-ignored for that.
 - UI: the Xantoom design system. Load its skill (`xantoom-design`, installed on the machine) and the `frontend-design`
-  skill before any UI work, and follow them. Its local parts live in `web/src/ui/` (e.g. `ListSection`).
+  skill before any UI work, and follow them. Its local parts live in `web/src/ui/`: `Picture` (every
+  image of a broadcast), `Deck` (the large one with its chat), `Wall` (the grid) and `Disk`. Their styles, and the
+  frame of the pages, are in `web/src/styles/app.css`.
 - AGPL-3.0: new dependencies must have a compatible licence.

@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { BadgeCheck, CircleDot, CircleStop, ExternalLink, Eye, Film, Plus, Settings2, Trash2 } from 'lucide-react';
+import { BadgeCheck, CircleDot, CircleStop, ExternalLink, Film, Plus, Settings2, Trash2 } from 'lucide-react';
 import { type FormEvent, memo, useId, useState } from 'react';
 import {
 	SearchField,
 	Button,
+	IconButton,
 	NumberField,
 	Select,
 	SettingRow,
@@ -16,28 +17,23 @@ import {
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type ChannelPage as Page, type ChannelRules, type Streamer, type TwitchVideo, api } from '@/lib/api';
-import {
-	formatBytes,
-	formatClock,
-	formatDateFull,
-	formatDuration,
-	formatNumber,
-	formatRelative,
-	formatShort,
-} from '@/lib/format';
+import { formatBytes, formatClock, formatDateFull, formatNumber, formatRelative, formatShort } from '@/lib/format';
 import { forgetProgress, resumeAt } from '@/lib/progress';
 import { channelQuery, streamersQuery } from '@/lib/queries';
 import { useCan, useRouteParams } from '@/lib/session';
 import { Avatar } from '@/ui/Avatar';
+import { livePicture, RecordedDeck, RecordingDeck } from '@/ui/Deck';
 import { FormDialog } from '@/ui/FormDialog';
-import { CaptureMark, captureState } from '@/ui/MediaStatus';
+import { CaptureMark } from '@/ui/MediaStatus';
 import { usePageTitle } from '@/ui/pageNavigation';
+import { PicMark, type TileChannel } from '@/ui/Picture';
 import { RecordingTile } from '@/ui/RecordingTile';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { EmptyState, NoMatches } from '@/ui/States';
-import { StreamTile, type TileChannel, TileMark } from '@/ui/StreamTile';
+import { StreamTile } from '@/ui/StreamTile';
 import { toast } from '@/ui/Toasts';
+import { Wall } from '@/ui/Wall';
 import { WordList } from '@/ui/WordList';
 import { ChannelChats } from './ChannelChats';
 import { ResourceError } from './NotFound';
@@ -82,16 +78,31 @@ function Channel({ login }: { login: string }) {
 	);
 
 	const live = profile?.live ?? null;
-	// The recording in progress is the broadcast on air: one tile says both.
 	const finished = filtered.filter((stream) => stream.status !== 'recording');
 	const filtering = Boolean(query || kept || resume);
-	const onAir = !filtering && (live !== null || streamer?.live != null || streamer?.recording != null);
-	const count = finished.length + (onAir ? 1 : 0);
-	// A single picture has its words at its side, where nothing else would be.
-	const alone = !filtering && count === 1 ? 'beside' : 'under';
+	const channel = { login, name, avatar: streamer?.avatar_url ?? profile?.avatar_url ?? null };
+	const onAir = !filtering && (live ?? streamer?.live ?? null) !== null;
+	// Large at the top: the recording in progress or else, while nothing is on air, the latest.
+	const lead = filtering ? null : streamer?.recording ? 'recording' : onAir ? null : finished[0] ? 'latest' : null;
+	const others = lead === 'latest' ? finished.slice(1) : finished;
+	const tiles = others.map((stream, index) => (
+		<li
+			key={stream.id}
+			style={{ '--x-lazy-size': '18rem' } as React.CSSProperties}
+			className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
+		>
+			<RecordingTile own now={dataUpdatedAt} item={stream} channel={channel} />
+		</li>
+	));
+	if (onAir && lead === null)
+		tiles.unshift(
+			<li key="live">
+				<OnAirTile data={data} channel={channel} at={dataUpdatedAt} />
+			</li>,
+		);
 
 	const recordingsPanel = (
-		<div className="x-stack" data-gap="6">
+		<div className="page-section streamer-panel">
 			{streams.length >= WORTH_FILTERING ? (
 				<div className="x-cluster">
 					<SearchField
@@ -123,31 +134,14 @@ function Channel({ login }: { login: string }) {
 					</span>
 				</div>
 			) : null}
-			{count > 0 ? (
-				<ul className="wall" data-few={!filtering && count <= 3 ? count : undefined}>
-					{onAir ? (
-						<li data-on-air>
-							<OnAirTile data={data} name={name} layout={alone} />
-						</li>
-					) : null}
-					{finished.map((stream, index) => (
-						<li
-							key={stream.id}
-							style={{ '--x-lazy-size': '18rem' } as React.CSSProperties}
-							className={index >= OFFSCREEN_FROM ? 'x-lazy' : undefined}
-						>
-							<RecordingTile
-								own
-								menu
-								layout={alone}
-								now={stream.expires_at ? dataUpdatedAt : 0}
-								item={stream}
-								channel={{ login, name }}
-							/>
-						</li>
-					))}
-				</ul>
-			) : filtering ? (
+			{lead === 'recording' && streamer?.recording ? (
+				<RecordingDeck own streamer={{ ...streamer, recording: streamer.recording }} at={dataUpdatedAt} />
+			) : lead === 'latest' && finished[0] ? (
+				<RecordedDeck own item={finished[0]} channel={channel} now={dataUpdatedAt} />
+			) : null}
+			{tiles.length > 0 ? (
+				<Wall>{tiles}</Wall>
+			) : lead ? null : filtering ? (
 				<NoMatches
 					title={t.channel.noMatches}
 					reset={() => {
@@ -168,7 +162,7 @@ function Channel({ login }: { login: string }) {
 
 	const twitchPanel =
 		profile && profile.videos.length > 0 ? (
-			<ul className="wall">
+			<Wall>
 				{profile.videos.map((video, index) => (
 					<li
 						key={video.id}
@@ -177,13 +171,13 @@ function Channel({ login }: { login: string }) {
 					>
 						<VideoTile
 							video={video}
-							channel={{ login, name }}
+							channel={channel}
 							// The broadcast on air has no picture yet: the live one stands in.
 							fallback={index === 0 && profile.live ? profile.live.preview_url : null}
 						/>
 					</li>
 				))}
-			</ul>
+			</Wall>
 		) : (
 			<EmptyState icon={Film} title={t.channel.noVideos} />
 		);
@@ -199,115 +193,100 @@ function Channel({ login }: { login: string }) {
 	return (
 		<>
 			<Banner src={profile?.banner_url ?? streamer?.banner_url ?? null} />
-			<div className="railed mx-auto max-w-[120rem] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
+			<div className="page-edges streamer-page">
 				<Who data={data} name={name} />
-				<div className="min-w-0">
-					<Tabs
-						label={name}
-						tabs={tabItems}
-						value={shown}
-						onChange={(next) => {
-							if (next !== 'recordings' && next !== 'chats' && next !== 'twitch') return;
-							setTab(next);
-							// Twitch shows the running broadcast's picture only after a while: asked
-							// again on each visit until it has one.
-							if (
-								next === 'twitch' &&
-								profile?.live &&
-								profile.videos.some((video) => !video.thumbnail_url)
-							) {
-								void refetch();
-							}
-						}}
-					/>
-				</div>
+				<Tabs
+					label={name}
+					tabs={tabItems}
+					value={shown}
+					onChange={(next) => {
+						if (next !== 'recordings' && next !== 'chats' && next !== 'twitch') return;
+						setTab(next);
+						// Twitch shows the running broadcast's picture only after a while: asked
+						// again on each visit until it has one.
+						if (
+							next === 'twitch' &&
+							profile?.live &&
+							profile.videos.some((video) => !video.thumbnail_url)
+						) {
+							void refetch();
+						}
+					}}
+				/>
 			</div>
 		</>
 	);
 }
 
 function Banner({ src }: { src: string | null }) {
-	if (!src) return null;
 	return (
-		<div className="bg-raised-2 h-24 overflow-hidden sm:h-36 lg:h-44">
-			<img
-				src={src}
-				alt=""
-				fetchPriority="high"
-				referrerPolicy="no-referrer"
-				className="size-full object-cover"
-			/>
+		<div className="banner" data-empty={src ? undefined : ''}>
+			{src ? <img src={src} alt="" fetchPriority="high" referrerPolicy="no-referrer" /> : null}
 		</div>
 	);
 }
 
-/** Who the channel is, whether its broadcasts are recorded, and what can be changed about it. */
+/** Who the channel is, what the disk holds of it, and whether its broadcasts are recorded. */
 function Who({ data, name }: { data: Page; name: string }) {
 	const t = useT();
 	const { profile, streamer } = data;
-	const live = Boolean(profile?.live ?? streamer?.live) || streamer?.recording != null;
+	const live = Boolean(profile?.live ?? streamer?.live);
 	const login = streamer?.login ?? profile?.login ?? '';
 	const last = profile?.last_broadcast ?? streamer?.last_stream_at ?? null;
-	const state = streamer ? captureState(streamer) : null;
-	const facts = [
-		profile ? t.channel.followers(formatNumber(profile.followers)) : null,
-		streamer && streamer.stream_count > 0
-			? `${t.streamers.streams(streamer.stream_count)}, ${formatBytes(streamer.total_bytes)}`
-			: null,
-		!live && last ? t.channel.lastLive(formatRelative(last)) : null,
-	].filter((fact) => fact !== null);
-
 	return (
-		<header className="rail who">
+		<header className="who">
+			<Avatar
+				src={profile?.avatar_url ?? streamer?.avatar_url ?? null}
+				name={name}
+				size={144}
+				live={live}
+				recording={streamer?.recording != null}
+				className="who-face"
+			/>
 			<div className="who-name">
-				<Avatar
-					src={streamer?.avatar_url ?? profile?.avatar_url ?? null}
-					name={name}
-					size={96}
-					live={live}
-					className="max-lg:[--on-air-size:4rem]"
-				/>
-				<div className="min-w-0">
-					<h1 className="section-title">
-						{name}
-						{profile?.partner ? (
-							<BadgeCheck
-								size={20}
-								className="ms-2 inline-block align-[-0.15em] text-accent"
-								aria-label={t.channel.partner}
-								data-tip={t.channel.partner}
-							/>
-						) : null}
-					</h1>
-					<ul className="mt-1 text-sm text-fg-muted">
-						{facts.map((fact) => (
-							<li key={fact}>{fact}</li>
-						))}
-					</ul>
-				</div>
+				<h1>
+					{name}
+					{profile?.partner ? (
+						<BadgeCheck aria-label={t.channel.partner} data-tip={t.channel.partner} />
+					) : null}
+				</h1>
+				<p>
+					{!profile ? (
+						<span className="text-warning">{t.channel.twitchDown}</span>
+					) : streamer ? (
+						streamer.stream_count > 0 ? (
+							t.streamer.onDisk(streamer.stream_count, formatBytes(streamer.total_bytes))
+						) : (
+							t.streamer.nothingOnDisk
+						)
+					) : (
+						[
+							t.channel.followers(formatNumber(profile.followers)),
+							!live && last ? t.channel.lastLive(formatRelative(last)) : null,
+						]
+							.filter(Boolean)
+							.join(', ')
+					)}
+				</p>
 			</div>
-			{profile ? null : <p className="text-sm text-warning">{t.channel.twitchDown}</p>}
-			{streamer ? (
-				<div className="x-stack" data-gap="3">
-					<RecordSwitch streamer={streamer} />
-					<p className={streamer.recording ? 'text-success' : 'text-fg-muted'}>
-						{state && live && state !== 'disabled'
-							? t.streamers.explain[state]
-							: streamer.monitored
-								? t.streamer.willRecord
-								: t.streamer.wontRecord}
-					</p>
-					<CaptureButton streamer={streamer} live={live} />
+			<div className="who-set">
+				{streamer ? <RecordSwitch streamer={streamer} /> : <AddButton login={login} name={name} />}
+				<div className="flex items-center gap-1">
+					{streamer ? <CaptureButton streamer={streamer} live={live} /> : null}
+					<a
+						className="x-button"
+						data-variant="ghost"
+						data-icon=""
+						href={`https://www.twitch.tv/${login}`}
+						target="_blank"
+						rel="noreferrer"
+						aria-label={t.streamer.openTwitch}
+						data-tip={t.streamer.openTwitch}
+					>
+						<ExternalLink />
+					</a>
+					{streamer ? <StreamerSettings streamer={streamer} /> : null}
 				</div>
-			) : (
-				<AddButton login={login} name={name} />
-			)}
-			<div className="who-links">
-				{streamer ? <StreamerActions streamer={streamer} /> : null}
-				<a className="x-button" href={`https://www.twitch.tv/${login}`} target="_blank" rel="noreferrer">
-					<ExternalLink />
-					{t.streamer.openTwitch}
-				</a>
 			</div>
 		</header>
 	);
@@ -396,52 +375,48 @@ function CaptureButton({ streamer, live }: { streamer: Streamer; live: boolean }
 	};
 	return (
 		<>
-			<Button busy={busy} className="self-start" onClick={() => void act()}>
+			<IconButton
+				label={streamer.recording ? t.streamer.stop : t.streamer.resume}
+				busy={busy}
+				onClick={() => void act()}
+			>
 				{streamer.recording ? <CircleStop /> : <CircleDot />}
-				{streamer.recording ? t.streamer.stop : t.streamer.resume}
-			</Button>
+			</IconButton>
 			{dialog}
 		</>
 	);
 }
 
-/** The broadcast on air, first on the wall. It plays on Twitch: here, once it is over. */
-function OnAirTile({ data, name, layout }: { data: Page; name: string; layout: 'under' | 'beside' }) {
+/** A broadcast on air that isn't being recorded, first on the wall: it plays on Twitch. */
+function OnAirTile({ data, channel, at }: { data: Page; channel: TileChannel; at: number }) {
 	const t = useT();
 	const { profile, streamer } = data;
 	const live = profile?.live ?? streamer?.live ?? null;
-	const login = streamer?.login ?? profile?.login ?? '';
 	const viewers = live?.viewers ?? null;
 	return (
 		<StreamTile
 			own
-			layout={layout}
 			eager
-			opens={{ href: `https://www.twitch.tv/${login}` }}
-			channel={{ login, name }}
+			opens={{ href: `https://www.twitch.tv/${channel.login}` }}
+			channel={channel}
 			title={live?.title ?? ''}
 			game={live?.game ?? null}
 			gameArt={live?.game_art_url ?? null}
-			note={live?.since ? t.streamers.liveSince(formatRelative(live.since)) : t.channel.watchOnTwitch}
-			src={
-				live
-					? (profile?.live?.preview_url ??
-						`https://static-cdn.jtvnw.net/previews-ttv/live_user_${login}-1280x720.jpg`)
-					: null
-			}
+			note={t.channel.watchOnTwitch}
+			src={livePicture(channel.login, at)}
 			fallback={<Film size={24} />}
-			marks={
+			state={
 				<>
-					{viewers === null ? null : (
-						<TileMark tip={t.channel.viewers(formatNumber(viewers))} detail={t.channel.watchOnTwitch}>
-							<Eye aria-hidden />
-							<span aria-hidden>{formatShort(viewers)}</span>
-							<span className="sr-only">{t.channel.viewers(formatNumber(viewers))}</span>
-						</TileMark>
-					)}
-					{streamer ? <CaptureMark streamer={streamer} /> : null}
+					<PicMark
+						tone="live"
+						tip={live?.since ? t.streamers.liveSince(formatRelative(live.since)) : t.streamers.live}
+					>
+						{t.streamers.live}
+					</PicMark>
+					{streamer ? <CaptureMark streamer={streamer} at={at} /> : null}
 				</>
 			}
+			length={viewers === null ? null : t.channel.viewers(formatShort(viewers))}
 		/>
 	);
 }
@@ -470,21 +445,21 @@ function AddButton({ login, name }: { login: string; name: string }) {
 	);
 }
 
-function StreamerActions({ streamer }: { streamer: Streamer }) {
+function StreamerSettings({ streamer }: { streamer: Streamer }) {
 	const t = useT();
 	const canManage = useCan('streamers.manage');
 	const [settings, setSettings] = useState(false);
 	if (!canManage) return null;
 	return (
 		<>
-			<Button
+			<IconButton
+				label={t.streamer.settings}
 				onClick={() => {
 					setSettings(true);
 				}}
 			>
 				<Settings2 />
-				{t.streamer.settings}
-			</Button>
+			</IconButton>
 			{settings ? (
 				<SettingsDialog
 					streamer={streamer}
@@ -508,7 +483,6 @@ const VideoTile = memo(function VideoTile({
 	fallback: string | null;
 }) {
 	const t = useT();
-	const length = video.duration_s * 1000;
 	return (
 		<StreamTile
 			own
@@ -524,15 +498,7 @@ const VideoTile = memo(function VideoTile({
 			}
 			src={video.thumbnail_url ?? fallback}
 			fallback={<Film size={24} />}
-			marks={
-				<TileMark
-					end
-					tip={t.library.length(formatDuration(length))}
-					detail={t.channel.views(formatNumber(video.views))}
-				>
-					{formatClock(video.duration_s)}
-				</TileMark>
-			}
+			length={<span data-tip={t.channel.views(formatNumber(video.views))}>{formatClock(video.duration_s)}</span>}
 		/>
 	);
 });

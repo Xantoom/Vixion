@@ -25,18 +25,16 @@ function loginOf(text: string): string | null {
 	return /^\w{1,25}$/.test(login) ? login : null;
 }
 
-/** Focuses the search from anywhere with “/” or Ctrl+K. */
+/** Opens the search from a page: the first streamer to add. */
 export function focusChannelSearch() {
-	const input = document.querySelector<HTMLInputElement>('#channel-search');
-	if (input?.getClientRects().length) input.focus();
-	else document.getElementById('open-channel-search')?.click();
+	document.getElementById('open-channel-search')?.click();
 }
 
 /**
- * The search box of the top bar: channels recorded here first, as soon as a letter is typed, then
+ * The search, across the top bar once opened: channels recorded here first, as soon as a letter is typed, then
  * Twitch's channels. Picking one opens its page, where it can be added.
  */
-export function ChannelSearch({ onDone }: { onDone?: () => void }) {
+export function ChannelSearch({ onDone }: { onDone: () => void }) {
 	const t = useT();
 	const navigate = useNavigate();
 	const listId = useId();
@@ -95,30 +93,16 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 		0,
 		suggestions.findIndex((item) => item.login === selected),
 	);
-	const expanded = !!onDone;
 	useEffect(() => {
-		if (expanded) input.current?.focus();
-		const onKey = (event: KeyboardEvent) => {
-			if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
-			const target = event.target as HTMLElement | null;
-			if (target?.closest('input, textarea, select, [contenteditable]')) return;
-			if (event.key === '/' || (event.key === 'k' && (event.ctrlKey || event.metaKey))) {
-				event.preventDefault();
-				focusChannelSearch();
-			}
-		};
-		window.addEventListener('keydown', onKey);
-		return () => {
-			window.removeEventListener('keydown', onKey);
-		};
-	}, [expanded]);
+		input.current?.focus();
+	}, []);
 
 	const go = (login: string) => {
 		setText('');
 		setOpen(false);
 		setSelected(null);
 		// The shell closes mobile search on navigation. Only dismissal restores the trigger.
-		if (window.location.pathname === '/' + login) onDone?.();
+		if (window.location.pathname === '/' + login) onDone();
 		void navigate({ to: '/$login', params: { login } });
 	};
 
@@ -140,7 +124,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 			setText('');
 			setSelected(null);
 			setOpen(false);
-			onDone?.();
+			onDone();
 		}
 	};
 
@@ -186,7 +170,7 @@ export function ChannelSearch({ onDone }: { onDone?: () => void }) {
 					setOpen(false);
 				}}
 				onKeyDown={onKeyDown}
-				className="bg-raised text-sm placeholder:text-fg-faint ring-1 ring-inset ring-control-border focus:ring-2 focus:ring-accent h-11 w-full rounded-sm pe-11 ps-10 outline-none [&::-webkit-search-cancel-button]:hidden"
+				className="bg-raised text-md placeholder:text-fg-faint ring-1 ring-inset ring-control-border focus:ring-2 focus:ring-accent h-11 w-full rounded-sm pe-11 ps-10 outline-none [&::-webkit-search-cancel-button]:hidden"
 			/>
 			{text ? (
 				<button

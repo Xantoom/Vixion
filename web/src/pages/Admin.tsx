@@ -1,5 +1,5 @@
 import { Link, Navigate, Outlet, useRouterState } from '@tanstack/react-router';
-import { BarChart3, ScrollText, Settings, Users } from 'lucide-react';
+import { BarChart3, Bell, ChevronLeft, ChevronRight, ScrollText, Server, Users } from 'lucide-react';
 import { type ReactNode, Suspense } from 'react';
 import { useT } from '@/i18n';
 import type { Me, Permission } from '@/lib/api';
@@ -8,82 +8,101 @@ import { usePageTitle } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
 import { NotFound } from './NotFound';
 
-export type AdminPath = '/admin/stats' | '/admin/logs' | '/admin/users' | '/admin/settings';
+type SectionPath = '/admin/alerts' | '/admin/users' | '/admin/server' | '/admin/stats' | '/admin/logs';
+export type AdminPath = '/admin/settings' | SectionPath;
 
-const PAGES: { to: AdminPath; permission: Permission; icon: ReactNode }[] = [
-	{ to: '/admin/stats', permission: 'stats.view', icon: <BarChart3 size={18} /> },
-	{ to: '/admin/logs', permission: 'logs.view', icon: <ScrollText size={18} /> },
-	{ to: '/admin/users', permission: 'users.manage', icon: <Users size={18} /> },
-	{ to: '/admin/settings', permission: 'settings.manage', icon: <Settings size={18} /> },
+const SECTIONS: { to: SectionPath; permissions: Permission[]; icon: ReactNode }[] = [
+	{ to: '/admin/alerts', permissions: ['settings.manage'], icon: <Bell /> },
+	{ to: '/admin/users', permissions: ['users.manage', 'sessions.manage', 'audit.view'], icon: <Users /> },
+	{ to: '/admin/server', permissions: ['settings.manage'], icon: <Server /> },
+	{ to: '/admin/stats', permissions: ['stats.view'], icon: <BarChart3 /> },
+	{ to: '/admin/logs', permissions: ['logs.view'], icon: <ScrollText /> },
 ];
 
 function allowed(me: Me) {
-	return PAGES.filter(
-		(page) =>
-			me.admin ||
-			me.permissions.includes(page.permission) ||
-			(page.to === '/admin/users' &&
-				(me.permissions.includes('sessions.manage') || me.permissions.includes('audit.view'))),
+	return SECTIONS.filter(
+		(section) => me.admin || section.permissions.some((permission) => me.permissions.includes(permission)),
 	);
 }
 
-/** Where the administration button leads: the first section this person may open. */
+/** Where the settings button leads: all of them, or the only section this person may open. */
 export function firstAdminPage(me: Me): AdminPath | null {
-	return allowed(me)[0]?.to ?? null;
+	const sections = allowed(me);
+	return sections.length > 1 ? '/admin/settings' : (sections[0]?.to ?? null);
 }
 
-export function adminLabels(nav: ReturnType<typeof useT>['nav']): Record<AdminPath, string> {
+function useLabels(): Record<AdminPath, string> {
+	const t = useT();
 	return {
-		'/admin/stats': nav.stats,
-		'/admin/logs': nav.logs,
-		'/admin/users': nav.users,
-		'/admin/settings': nav.settings,
+		'/admin/settings': t.nav.settings,
+		'/admin/alerts': t.settings.alerts,
+		'/admin/users': t.nav.users,
+		'/admin/server': t.settings.serverPage,
+		'/admin/stats': t.nav.stats,
+		'/admin/logs': t.nav.logs,
 	};
 }
 
-/** Administration pages share a sidebar that turns into a row on narrow screens. */
+/** Below the settings themselves: the pages one opens now and then, each on its own. */
+export function MoreSettings({ alerts }: { alerts: number }) {
+	const t = useT();
+	const labels = useLabels();
+	return (
+		<nav aria-labelledby="more-settings" className="more-settings">
+			<h2 id="more-settings">{t.settings.more}</h2>
+			<ul>
+				{allowed(useMe()).map(({ to, icon }) => (
+					<li key={to}>
+						<Link to={to} viewTransition>
+							{icon}
+							<span>{labels[to]}</span>
+							{to === '/admin/logs' && alerts > 0 ? (
+								<span className="text-warning">{t.logs.alertCount(alerts)}</span>
+							) : null}
+							<ChevronRight />
+						</Link>
+					</li>
+				))}
+			</ul>
+		</nav>
+	);
+}
+
+/** Tables and charts take the page's width; what is read and set line by line keeps a column's. */
+const WIDE: ReadonlySet<string> = new Set<AdminPath>(['/admin/stats', '/admin/logs', '/admin/users']);
+
 export function AdminLayout() {
 	const t = useT();
 	const me = useMe();
-	const path = useRouterState({ select: (state) => state.location.pathname });
-	const pages = allowed(me);
-
-	const labels = adminLabels(t.nav);
-	const current = pages.find((page) => path.startsWith(page.to));
-	usePageTitle(current ? labels[current.to] : t.nav.admin);
-	if (pages.length === 0) return <NotFound forbidden />;
+	const path = useRouterState({ select: (state) => state.location.pathname.replace(/\/$/, '') });
+	const labels = useLabels();
+	const home = firstAdminPage(me);
+	const title = path in labels ? labels[path as AdminPath] : t.nav.settings;
+	usePageTitle(title);
+	if (!home) return <NotFound forbidden />;
 	return (
-		<div data-admin className="railed mx-auto max-w-[120rem] px-2 min-[22rem]:px-4 pt-3 pb-16 sm:px-6 sm:pt-6">
-			<nav aria-label={t.nav.admin} className="rail">
-				<p className="wall-title font-bold max-lg:hidden">{t.nav.admin}</p>
-				<ul className="flex gap-1 lg:grid lg:-mx-3">
-					{pages.map((page) => (
-						<li key={page.to} className="min-w-0 max-sm:flex-1">
-							<Link
-								to={page.to}
-								aria-current={path.startsWith(page.to) ? 'page' : undefined}
-								aria-label={labels[page.to]}
-								data-tip={labels[page.to]}
-								className="x-navlink max-sm:flex-col max-sm:gap-1 max-sm:px-0 max-sm:py-2 max-sm:text-md max-sm:text-center"
-							>
-								{page.icon}
-								<span className="max-w-full [overflow-wrap:anywhere]">{labels[page.to]}</span>
-							</Link>
-						</li>
-					))}
-				</ul>
-			</nav>
-			<div className="@container min-w-0">
-				{current ? <h1 className="sr-only">{labels[current.to]}</h1> : null}
-				<Suspense fallback={<PageLoading />}>
-					<Outlet />
-				</Suspense>
+		<div className="page-edges">
+			<div className="settings-page" data-wide={WIDE.has(path) ? '' : undefined}>
+				<header>
+					{home === '/admin/settings' && path !== home ? (
+						<Link to="/admin/settings" className="way-back" viewTransition>
+							<ChevronLeft />
+							{t.nav.settings}
+						</Link>
+					) : null}
+					<h1 className="page-title">{title}</h1>
+				</header>
+				<div className="@container min-w-0">
+					<Suspense fallback={<PageLoading />}>
+						<Outlet />
+					</Suspense>
+				</div>
 			</div>
 		</div>
 	);
 }
 
-/** `/admin` alone opens the first section this person may see. */
+/** `/admin` alone opens the settings, or the only section this person may see. */
 export function AdminIndex() {
 	const page = firstAdminPage(useMe());
 	return page ? <Navigate to={page} replace /> : null;

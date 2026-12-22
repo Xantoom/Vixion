@@ -56,8 +56,8 @@
 		scroll-padding-block-start: calc(5rem + env(safe-area-inset-top));
 	}
 
-	/* Administration tabs keep their edges in place, whether the tab scrolls or not. */
-	html:has([data-admin]) {
+	/* The bar keeps its place from one page to the next, whether the page scrolls or not. */
+	html:not(:has(.studio)) {
 		scrollbar-gutter: stable;
 	}
 
@@ -539,8 +539,177 @@ body:has(.studio) .x-toaster {
 	}
 }
 
-/* The wall: pictures side by side, without frames. Two to a row on a phone, larger as the screen allows. */
+/* The frame of the pages, and the pictures they are made of. */
 @layer components {
+	/* The bar and every page but the player keep the same edges. */
+	.page-edges {
+		box-sizing: border-box;
+		inline-size: 100%;
+		max-inline-size: 112rem;
+		margin-inline: auto;
+		padding-inline: clamp(1rem, 4vw, 4rem);
+	}
+	.page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
+		gap: var(--x-space-10);
+		padding-block: var(--x-space-6) var(--x-space-16);
+		@media (width >= 60rem) {
+			gap: 4rem;
+			padding-block-start: var(--x-space-10);
+		}
+	}
+	.page-section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-6);
+	}
+	.page-section-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--x-space-2) var(--x-space-6);
+		& > a {
+			color: var(--x-accent);
+			&:hover {
+				text-decoration: underline;
+				text-underline-offset: 0.2em;
+			}
+		}
+	}
+
+	/* The two pages, and the line under the one shown. */
+	.main-nav,
+	.view-links {
+		display: flex;
+		gap: var(--x-space-4);
+		block-size: 100%;
+		@media (width >= 48rem) {
+			gap: var(--x-space-6);
+		}
+		& > a {
+			position: relative;
+			display: grid;
+			align-items: center;
+			color: var(--x-fg-muted);
+			transition: color var(--x-duration-fast) var(--x-ease-out);
+			&:is(:hover, [aria-current='page']) {
+				color: var(--x-fg);
+			}
+			&[aria-current='page'] {
+				font-weight: var(--x-weight-medium);
+				&::after {
+					content: '';
+					position: absolute;
+					inset: auto 0 0.75rem;
+					block-size: 3px;
+					border-radius: 2px;
+					background: var(--x-fill);
+				}
+			}
+			@media (width < 30rem) {
+				/* x-lint-ignore small-text: both names beside three icons, on the narrowest phones */
+				font-size: var(--x-text-sm);
+			}
+		}
+	}
+	/* The lists of the library, like the tabs of a streamer's page. */
+	.view-links {
+		block-size: auto;
+		gap: var(--x-space-6);
+		overflow-x: auto;
+		scrollbar-width: none;
+		& > a {
+			flex: none;
+			min-block-size: 3rem;
+			font-size: var(--x-text-lg);
+			white-space: nowrap;
+			&[aria-current='page']::after {
+				inset-block-end: 0;
+			}
+			&:focus-visible {
+				outline: var(--x-ring);
+				outline-offset: -2px;
+			}
+		}
+	}
+	/* The same line, beside the player. */
+	.side-tab {
+		position: relative;
+		block-size: 100%;
+		padding-inline: var(--x-space-2);
+		color: var(--x-fg-muted);
+		font-weight: var(--x-weight-medium);
+		transition: color var(--x-duration-fast) var(--x-ease-out);
+		&:is(:hover, [aria-pressed='true']) {
+			color: var(--x-fg);
+		}
+		&[aria-pressed='true']::after {
+			content: '';
+			position: absolute;
+			inset: auto var(--x-space-2) 0;
+			block-size: 3px;
+			border-radius: 2px;
+			background: var(--x-fill);
+		}
+		&:focus-visible {
+			outline: var(--x-ring);
+			outline-offset: -4px;
+		}
+	}
+	.disk-space {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-3);
+		min-block-size: 2.75rem;
+		margin-inline-end: var(--x-space-3);
+		border-radius: var(--x-radius-sm);
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+		transition: color var(--x-duration-fast) var(--x-ease-out);
+		&:hover {
+			color: var(--x-fg);
+		}
+		@media (width < 40rem) {
+			display: none;
+		}
+	}
+	.disk-meter {
+		display: flex;
+		gap: 2px;
+		inline-size: 5rem;
+		block-size: 0.375rem;
+		overflow: hidden;
+		border-radius: 1rem;
+		background: var(--x-sunken-strong);
+		& > span {
+			flex: none;
+			inline-size: var(--share);
+			background: var(--x-fg-faint);
+			&[data-own] {
+				min-inline-size: 0.375rem;
+				background: var(--x-fill);
+			}
+		}
+	}
+	.alert-count {
+		position: absolute;
+		inset-block-start: 0;
+		inset-inline-end: 0;
+		min-inline-size: 1.125rem;
+		padding-inline: 0.25rem;
+		border-radius: 1rem;
+		background: var(--x-accent);
+		color: var(--x-on-accent);
+		/* x-lint-ignore small-text: a count on an icon */
+		font-size: var(--x-text-xs);
+		font-weight: var(--x-weight-bold);
+		line-height: 1.125rem;
+		text-align: center;
+	}
+
 	/* On air, as on Twitch: a red ring set apart from the picture, the badge across its lower edge. */
 	.on-air {
 		position: relative;
@@ -548,16 +717,15 @@ body:has(.studio) .x-toaster {
 		flex: none;
 		justify-items: center;
 		& > .x-avatar {
-			inline-size: var(--on-air-size, var(--_size));
-			outline: 2px solid var(--live-fill);
-			outline-offset: 2px;
+			outline: 3px solid var(--live-fill);
+			outline-offset: 3px;
 		}
 	}
 	.on-air-badge {
 		position: absolute;
-		inset-block-end: -0.5rem;
-		padding-inline: 0.25rem;
-		border-radius: var(--x-radius-xs);
+		inset-block-end: -0.625rem;
+		padding: 0.0625rem 0.375rem;
+		border-radius: var(--x-radius-sm);
 		background: var(--live-fill);
 		color: var(--color-white);
 		/* x-lint-ignore small-text: a badge on the picture */
@@ -568,396 +736,359 @@ body:has(.studio) .x-toaster {
 		/* x-lint-ignore small-caps: the on-air mark, as Twitch writes it */
 		text-transform: uppercase;
 	}
-	/* Every page but the player: at the side, where one is and what can be chosen; the rest for the content. */
-	.railed {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-content: start;
-		gap: var(--x-space-6);
-		@media (width >= 64rem) {
-			grid-template-columns: 15rem minmax(0, 1fr);
-			gap: var(--x-space-10);
-		}
-	}
-	.rail {
-		display: grid;
-		align-content: start;
-		gap: var(--x-space-4);
-		min-inline-size: 0;
-		@media (width >= 64rem) and (height >= 36rem) {
-			position: sticky;
-			inset-block-start: 5.5rem;
-			align-self: start;
-		}
-	}
-	.rail-links {
-		display: grid;
-		gap: var(--x-space-1);
-		/* The words line up with the title above. */
-		margin-inline: calc(-1 * var(--x-space-3));
-	}
-	.who {
-		gap: var(--x-space-6);
-	}
-	.who-name {
+
+	/* Every streamer, on one line that slides when they are many. */
+	.crew {
 		display: flex;
-		align-items: center;
-		gap: var(--x-space-4);
-		padding: var(--x-space-1);
-		@media (width >= 64rem) {
-			flex-direction: column;
-			align-items: start;
+		gap: var(--x-space-10);
+		/* Room for the rings, and to the edges of the page, which cut the last one: there is more to slide to. */
+		margin-inline: calc(-1 * clamp(1rem, 4vw, 4rem));
+		padding-inline: clamp(1rem, 4vw, 4rem);
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: thin;
+		scrollbar-color: transparent transparent;
+		&:is(:hover, :focus-within) {
+			scrollbar-color: var(--x-line-strong) transparent;
 		}
-	}
-	.who-links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--x-space-2);
-		@media (width >= 64rem) {
-			display: grid;
+		@media (width >= 60rem) {
+			gap: var(--x-space-16);
 		}
-	}
-	/* Pictures side by side, as many as fit. The few of a short page share its width. */
-	.wall {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
-		gap: var(--x-space-6) var(--x-space-4);
-		& > li {
-			min-inline-size: 0;
-		}
-		@media (width >= 80rem) {
-			&[data-few='1'] {
-				grid-template-columns: minmax(0, 1fr);
-			}
-			&[data-few='2'] {
-				grid-template-columns: repeat(2, minmax(0, 1fr));
-			}
-			&[data-few='3'] {
-				grid-template-columns: repeat(3, minmax(0, 1fr));
-			}
-		}
-	}
-	.streamer-aside {
-		display: flex;
-		gap: var(--x-space-6);
-		& > section {
+		& > nav {
 			display: grid;
 			align-content: start;
-			gap: var(--x-space-2);
+			gap: var(--x-space-4);
+			flex: none;
 		}
-		@media (width < 64rem) {
-			/* To the edges of the screen, which cut the last one: there is more to slide to. */
-			margin-inline: calc(-1 * var(--x-space-6));
-			padding-inline: var(--x-space-6);
-			overflow-x: auto;
-			scrollbar-width: none;
-			& ul {
-				display: flex;
-			}
-			& .wall-title {
-				position: sticky;
-				inset-inline-start: 0;
-				justify-self: start;
-				white-space: nowrap;
-			}
+		& h2 {
+			color: var(--x-fg-muted);
+			font-size: var(--x-text-md);
+			font-weight: var(--x-weight-medium);
+			white-space: nowrap;
 		}
-		@media (width < 40rem) {
-			margin-inline: calc(-1 * var(--x-space-4));
-			padding-inline: var(--x-space-4);
-		}
-		/* A long list scrolls on its own and never leaves the pictures behind. */
-		@media (width >= 64rem) {
-			position: sticky;
-			inset-block-start: 5.5rem;
-			flex-direction: column;
-			align-self: start;
-			max-block-size: calc(100dvh - 6.5rem);
-			margin-inline-start: calc(-1 * var(--x-space-2));
-			padding-inline-start: var(--x-space-2);
-			overflow-y: auto;
-			scrollbar-width: thin;
+		& ul {
+			display: flex;
+			gap: var(--x-space-6);
+			/* The rings and their shadow of space, without moving the first picture off the page's edge. */
+			padding: var(--x-space-2);
+			margin-inline: calc(-1 * var(--x-space-2));
 		}
 	}
-	.streamer-link {
-		display: flex;
-		align-items: center;
+	.person {
+		display: grid;
+		justify-items: center;
 		gap: var(--x-space-4);
-		/* Room for the ring, and for the badge under it. */
-		padding: var(--x-space-3) 4px;
+		inline-size: 5.5rem;
 		border-radius: var(--x-radius-sm);
-		line-height: 1.4;
-		& .tile-name {
+		text-align: center;
+		& > span:last-child {
+			max-inline-size: 100%;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
 			transition: color var(--x-duration-base) var(--x-ease-out);
 		}
-		&:hover .tile-name {
+		&:hover > span:last-child {
 			color: var(--x-accent);
 		}
 		&:focus-visible {
 			outline: var(--x-ring);
-			outline-offset: -2px;
-		}
-		@media (width < 64rem) {
-			flex-direction: column;
-			gap: var(--x-space-3);
-			inline-size: 7rem;
-			text-align: center;
+			outline-offset: 4px;
 		}
 	}
-	.streamer-words {
+
+	/* One picture, one grammar: state at the top left, actions top right, who bottom left, length bottom right. */
+	.pic {
+		position: relative;
+		isolation: isolate;
+		display: block;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border-radius: var(--x-radius-md);
+		background: var(--x-sunken-strong);
+		color: var(--color-white);
+		/* Keeps white words readable over any frame. */
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+			pointer-events: none;
+			background: var(--picture-shade);
+		}
+		&:has(.pic-open:focus-visible) {
+			outline: var(--x-ring);
+			outline-offset: 3px;
+		}
+		& > :not(.pic-image, .pic-none) {
+			z-index: 1;
+		}
+	}
+	.pic-image {
+		inline-size: 100%;
+		block-size: 100%;
+		object-fit: cover;
+	}
+	.pic-none {
+		position: absolute;
+		inset: 0;
 		display: grid;
-		min-inline-size: 0;
-		max-inline-size: 100%;
+		place-items: center;
+		color: var(--x-fg-muted);
+	}
+	.pic-open {
+		position: absolute;
+		inset: 0;
+		outline: none;
+	}
+	.pic-go {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		inline-size: 3.5rem;
+		block-size: 3.5rem;
+		margin: auto;
+		border-radius: 50%;
+		background: var(--x-fill);
+		color: var(--x-on-fill);
+		pointer-events: none;
+		& > svg {
+			inline-size: 1.25rem;
+			block-size: 1.25rem;
+		}
+		& > .lucide-play {
+			margin-inline-start: 3px;
+		}
+	}
+	.pic-state {
+		position: absolute;
+		inset-block-start: var(--x-space-3);
+		inset-inline: var(--x-space-3) 6rem;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--x-space-2);
+		pointer-events: none;
 		& > * {
+			pointer-events: auto;
+		}
+	}
+	.pic-mark {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.375rem;
+		min-block-size: 1.625rem;
+		padding-inline: 0.5rem;
+		border-radius: var(--x-radius-sm);
+		background: var(--picture-mark);
+		/* x-lint-ignore small-text: a badge on the picture */
+		font-size: var(--x-text-sm);
+		font-weight: var(--x-weight-medium);
+		font-variant-numeric: tabular-nums;
+		&[data-tone='live'] {
+			background: var(--live-fill);
+		}
+		&[data-tone='danger'] {
+			background: var(--danger-fill);
+		}
+		&[data-tone='warning'] {
+			background: var(--picture-warning);
+			color: var(--picture-warning-ink);
+		}
+		& > svg {
+			inline-size: 1rem;
+			block-size: 1rem;
+		}
+	}
+	.rec-dot {
+		inline-size: 0.625rem;
+		block-size: 0.625rem;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.pic-actions {
+		position: absolute;
+		inset-block-start: 0.625rem;
+		inset-inline-end: 0.625rem;
+		display: flex;
+		gap: var(--x-space-1);
+	}
+	.pic-act {
+		display: grid;
+		place-items: center;
+		inline-size: 2.25rem;
+		min-inline-size: 0;
+		block-size: 2.25rem;
+		min-block-size: 0;
+		border-radius: var(--x-radius-sm);
+		background: var(--picture-act);
+		color: var(--color-white);
+		transition: background-color var(--x-duration-fast) var(--x-ease-out);
+		& > svg {
+			inline-size: 1.25rem;
+			block-size: 1.25rem;
+		}
+		&:hover {
+			background: var(--color-black);
+		}
+		&[aria-pressed='true'] {
+			color: var(--on-dark-accent);
+		}
+		&:focus-visible {
+			outline: 2px solid var(--color-white);
+			outline-offset: -4px;
+		}
+	}
+	:is(.pic-who, .deck-who, .pic-game, .deck-game) {
+		display: flex;
+		align-items: center;
+		gap: var(--x-space-2);
+		min-inline-size: 0;
+		border-radius: var(--x-radius-xs);
+		font-weight: var(--x-weight-medium);
+		& > span:last-child {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
 		}
-	}
-	/* See lib/homeLayout: lines of one or two blocks, and in each block lines of pictures that are always full. */
-	.home-wall {
-		container-type: inline-size;
-		display: grid;
-		align-content: start;
-		gap: var(--x-space-10);
-	}
-	.home-line {
-		display: grid;
-		gap: var(--x-space-10) var(--x-space-4);
-		@container (width >= 56rem) {
-			grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+		&:hover > span:last-child {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
 		}
-	}
-	/* On a phone, recordings stand on short lines: more of them on the screen, under what is on air. */
-	@container (width < 34rem) {
-		.home-block:not([data-of='now']) .tile {
-			display: grid;
-			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-			align-items: start;
-			gap: var(--x-space-3);
-		}
-	}
-	.home-block {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		align-content: start;
-		gap: var(--x-space-4);
-		min-inline-size: 0;
-		@container (width >= 56rem) {
-			grid-column: span var(--span);
-		}
-		& > ul {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr);
-			gap: var(--x-space-6) var(--x-space-4);
-			/* Two by two in between; an odd first one takes the whole line. */
-			@container (34rem <= width < 56rem) {
-				&:not([data-count='1']) {
-					grid-template-columns: repeat(2, minmax(0, 1fr));
-				}
-				& > :first-child:nth-last-child(odd) {
-					grid-column: 1 / -1;
-				}
-			}
-			@container (width >= 56rem) {
-				&[data-count] {
-					grid-template-columns: repeat(12, minmax(0, 1fr));
-				}
-				& > li {
-					grid-column: span var(--span);
-				}
-			}
-		}
-		&[data-form='side'] > ul {
-			gap: var(--x-space-4);
-		}
-	}
-	.wall-title {
-		font-size: var(--x-text-lg);
-		line-height: var(--x-leading-tight);
-	}
-	.tile {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: var(--x-space-2);
-	}
-	.tile-picture {
-		position: relative;
-		container-type: inline-size;
-		display: grid;
-		place-items: center;
-		aspect-ratio: 16 / 9;
-		overflow: hidden;
-		border-radius: var(--x-radius-sm);
-		background: var(--x-surface);
-		color: var(--x-fg-muted);
 		&:focus-visible {
-			outline: var(--x-ring);
+			outline: 2px solid var(--color-white);
 			outline-offset: 3px;
 		}
+	}
+	.pic-who {
+		position: absolute;
+		inset-block-end: var(--x-space-3);
+		inset-inline-start: var(--x-space-3);
+		max-inline-size: calc(100% - 9rem);
+	}
+	.pic-length {
+		position: absolute;
+		inset-block-end: var(--x-space-3);
+		inset-inline-end: var(--x-space-3);
+		font-weight: var(--x-weight-medium);
+		font-variant-numeric: tabular-nums;
+		line-height: 1.75rem;
+		pointer-events: none;
+	}
+	.pic-game {
+		max-inline-size: 100%;
+		padding-inline-end: 0.5rem;
+		overflow: hidden;
+		border-radius: var(--x-radius-sm);
+		background: var(--picture-act);
+		/* x-lint-ignore small-text: a badge on the picture */
+		font-size: var(--x-text-sm);
 		& > img {
-			position: absolute;
-			inline-size: 100%;
-			block-size: 100%;
+			inline-size: 1.6875rem;
+			block-size: 2.25rem;
 			object-fit: cover;
 		}
 	}
-	/* Under the pointer the title takes the accent, like every link. */
-	.tile-title {
-		transition: color var(--x-duration-base) var(--x-ease-out);
-	}
-	.tile:has(.tile-picture:hover, .tile-link:hover) .tile-title {
-		color: var(--x-accent);
-	}
-	.tile-mark {
+	.pic-progress {
 		position: absolute;
-		z-index: 1;
-		inset-block-end: var(--x-space-2);
-		inset-inline-start: var(--x-space-2);
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3125rem;
-		min-block-size: 1.375rem;
-		padding-inline: 0.375rem;
-		border-radius: var(--radius-xs);
-		background: var(--picture-mark);
-		color: var(--color-white);
-		/* x-lint-ignore small-text: a badge on the picture */
-		font-size: var(--x-text-xs);
-		font-weight: var(--x-weight-medium);
-		font-variant-numeric: tabular-nums;
-		&[data-end] {
-			inset-inline: auto var(--x-space-2);
+		inset: auto 0 0;
+		block-size: 4px;
+		background: var(--picture-track);
+		pointer-events: none;
+		& > span {
+			display: block;
+			inline-size: var(--watched);
+			block-size: 100%;
+			background: var(--x-fill);
 		}
-		& > svg {
-			inline-size: 0.875rem;
-			block-size: 0.875rem;
-			&[data-tone='success'] {
-				color: var(--on-dark-ok);
+	}
+
+	/* The one broadcast the page is about, and its chat. */
+	.deck {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-4);
+		& > .pic {
+			aspect-ratio: auto;
+			block-size: 26rem;
+			&::after {
+				background: var(--picture-shade-tall);
+			}
+		}
+		@media (width >= 60rem) {
+			grid-template-columns: minmax(0, 1fr) clamp(20rem, 26vw, 25rem);
+			grid-template-rows: minmax(0, 1fr);
+			gap: var(--x-space-6);
+			block-size: clamp(24rem, 60vh, 42rem);
+			&[data-alone] {
+				grid-template-columns: minmax(0, 1fr);
+			}
+			& > .pic {
+				block-size: 100%;
+				&::after {
+					background: var(--picture-shade-wide);
+				}
 			}
 		}
 	}
-	/* The green mark and its running time say it alone where there is no room. */
-	.tile-mark-words {
-		@container (width < 20rem) {
-			position: absolute;
-			inline-size: 1px;
-			block-size: 1px;
-			overflow: hidden;
-			clip-path: inset(50%);
+	.pic-words {
+		position: absolute;
+		inset-block-end: clamp(1.25rem, 3vw, 3rem);
+		inset-inline-start: clamp(1.25rem, 3vw, 3rem);
+		display: grid;
+		justify-items: start;
+		gap: var(--x-space-4);
+		inline-size: min(36rem, 100% - 2.5rem);
+		pointer-events: none;
+		& a {
+			pointer-events: auto;
 		}
 	}
-	.tile-words {
-		position: relative;
-		display: flex;
-		align-items: start;
-		gap: var(--x-space-3);
-		line-height: 1.4;
-	}
-	@media (width < 40rem) {
-		.wall > li:not([data-on-air]) .tile {
-			display: grid;
-			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-			align-items: start;
-			gap: var(--x-space-3);
-		}
-	}
-	/* What is said under a tile only when it matters: colour for what is lost soon. */
-	.tile-flags {
+	.pic-names {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0 var(--x-space-3);
-		color: var(--x-fg-muted);
-		& [data-tone='warning'] {
-			color: var(--x-warning);
+		align-items: center;
+		gap: var(--x-space-2) var(--x-space-6);
+		max-inline-size: 100%;
+	}
+	.deck-game {
+		color: var(--picture-muted);
+		& > img {
+			inline-size: 1.3125rem;
+			block-size: 1.75rem;
+			border-radius: 2px;
 		}
-		& [data-tone='danger'] {
-			color: var(--x-danger);
-		}
 	}
-	.tile-menu {
-		position: relative;
-		z-index: 2;
-		flex: none;
-		/* The dots line up with the title and the picture's edge. */
-		margin: calc(-1 * var(--x-space-2)) calc(-1 * var(--x-space-2)) 0 0;
-	}
-	/* Choosing several: the whole tile is the box to tick. */
-	.tile-choice {
-		position: absolute;
-		inset: 0;
-		z-index: 3;
-		cursor: pointer;
-		padding: var(--x-space-2);
-	}
-	.tile[data-chosen] .tile-picture {
-		outline: 3px solid var(--x-accent);
-		outline-offset: 2px;
-	}
-	.tile-text {
-		display: grid;
-		flex: 1;
-		gap: 0.125rem;
-		min-inline-size: 0;
-	}
-	.tile-title {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		font-size: inherit;
-		font-weight: var(--x-weight-medium);
-		line-height: 1.4;
-		overflow-wrap: break-word;
-		text-wrap: pretty;
-	}
-	.tile-line {
-		display: flex;
-		align-items: baseline;
-		gap: var(--x-space-2);
-	}
-	.tile-name,
-	.tile-game,
-	.tile-note {
-		min-inline-size: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.tile-name {
-		font-weight: var(--x-weight-medium);
-	}
-	.tile-note {
-		flex: none;
-		color: var(--x-fg-muted);
-	}
-	.tile-game,
-	.tile-mention {
-		color: var(--x-accent);
-	}
-	.tile[data-layout='beside'] {
-		display: grid;
-		grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-		align-items: start;
-		gap: var(--x-space-3);
-	}
-	/* On a phone, what is on air keeps the whole width. */
+	/* On a phone, beside the size or the length rather than over it. */
 	@media (width < 40rem) {
-		.wall > li[data-on-air] .tile {
-			display: flex;
-			align-items: stretch;
+		.deck .x-button {
+			min-block-size: 2.75rem;
+			padding-inline: var(--x-space-3);
+			font-size: var(--x-text-md);
 		}
 	}
-	/* All the words open the stream; the links among them stay above. */
-	.tile-link {
-		position: absolute;
-		inset: 0;
-		z-index: 1;
+	@media (width < 22.5rem) {
+		.deck .pic-length {
+			display: none;
+		}
 	}
-	.tile-inner {
+	.deck-title {
+		font-size: clamp(1.5rem, 2.2vw, var(--x-text-3xl));
+		line-height: var(--x-leading-tight);
+		overflow-wrap: anywhere;
+		text-wrap: balance;
+		/* On a phone the button stays beside the size: neither covers the other. */
+		@media (width < 40rem) {
+			font-size: var(--x-text-xl);
+		}
+	}
+	.mention {
 		position: relative;
-		z-index: 2;
 		border-radius: var(--x-radius-xs);
+		color: var(--x-accent);
+		.pic & {
+			color: var(--on-dark-accent);
+		}
 		&:hover {
 			text-decoration: underline;
 			text-underline-offset: 0.2em;
@@ -967,6 +1098,430 @@ body:has(.studio) .x-toaster {
 			outline-offset: -2px;
 		}
 	}
+	.glance {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		gap: var(--x-space-3);
+		min-block-size: 0;
+		& > header {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: var(--x-space-4);
+			& > span {
+				color: var(--x-fg-muted);
+				font-size: var(--x-text-sm);
+				font-variant-numeric: tabular-nums;
+			}
+		}
+		& h3 {
+			font-weight: var(--x-weight-medium);
+		}
+		/* The newest at the bottom; the oldest fade under the title. */
+		& > ol {
+			display: flex;
+			flex-direction: column;
+			justify-content: flex-end;
+			block-size: 11rem;
+			overflow: hidden;
+			line-height: 1.6;
+			overflow-wrap: anywhere;
+			mask-image: linear-gradient(transparent, black 5rem);
+			@media (width >= 60rem) {
+				block-size: auto;
+			}
+		}
+		& li {
+			flex: none;
+			padding-block: 0.125rem;
+		}
+	}
+
+	/* Only the picture climbs on the banner: every word and control stands on the page. */
+	.banner {
+		block-size: clamp(8rem, 20vw, 19rem);
+		overflow: hidden;
+		mask-image: linear-gradient(black 60%, transparent);
+		& > img {
+			inline-size: 100%;
+			block-size: 100%;
+			object-fit: cover;
+		}
+		&[data-empty] {
+			block-size: 6rem;
+		}
+	}
+	.streamer-page {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-10);
+		padding-block-end: var(--x-space-16);
+	}
+	.streamer-panel {
+		gap: var(--x-space-10);
+	}
+	.who {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: end;
+		column-gap: var(--x-space-4);
+		@media (width >= 60rem) {
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			column-gap: var(--x-space-6);
+		}
+	}
+	.who-face {
+		margin-block-start: -3rem;
+		view-transition-name: face;
+		&.x-avatar,
+		& > .x-avatar {
+			/* The initial's size follows the one asked for: only the box gives way on small screens. */
+			inline-size: 6rem;
+			block-size: 6rem;
+		}
+		@media (width >= 60rem) {
+			margin-block-start: -5rem;
+			&.x-avatar,
+			& > .x-avatar {
+				inline-size: 9rem;
+				block-size: 9rem;
+			}
+		}
+	}
+	.who-name {
+		& > h1 {
+			margin-block-start: var(--x-space-3);
+			font-size: var(--x-text-3xl);
+			line-height: 1.1;
+			overflow-wrap: anywhere;
+			& > svg {
+				display: inline-block;
+				inline-size: 0.6em;
+				block-size: 0.6em;
+				margin-inline-start: var(--x-space-3);
+				color: var(--x-accent);
+				vertical-align: 0.05em;
+			}
+			@media (width >= 60rem) {
+				font-size: var(--x-text-5xl);
+				letter-spacing: -0.02em;
+			}
+		}
+		& > p {
+			color: var(--x-fg-muted);
+			@media (width >= 60rem) {
+				margin-block-start: var(--x-space-2);
+				line-height: 2.5rem;
+			}
+		}
+	}
+	.who-set {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--x-space-4);
+		min-block-size: 2.5rem;
+		@media (width < 60rem) {
+			grid-column: 1 / -1;
+			margin-block-start: var(--x-space-6);
+		}
+	}
+
+	.page-title {
+		font-size: var(--x-text-3xl);
+		line-height: var(--x-leading-tight);
+	}
+	/* One column to set things in; the pages with tables and charts take the width. */
+	.settings-page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-10);
+		max-inline-size: 44rem;
+		margin-inline: auto;
+		padding-block: var(--x-space-6) var(--x-space-16);
+		&[data-wide] {
+			max-inline-size: none;
+		}
+		@media (width >= 60rem) {
+			padding-block-start: var(--x-space-10);
+		}
+	}
+	.settings-column {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 4rem;
+	}
+	.way-back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--x-space-1);
+		min-block-size: 2.75rem;
+		margin-inline-start: -0.25rem;
+		color: var(--x-fg-muted);
+		transition: color var(--x-duration-fast) var(--x-ease-out);
+		& > svg {
+			inline-size: 1.25rem;
+			block-size: 1.25rem;
+		}
+		&:hover {
+			color: var(--x-fg);
+		}
+	}
+	.space {
+		display: grid;
+		gap: var(--x-space-4);
+		& > h2 {
+			font-size: var(--x-text-xl);
+		}
+		& > .disk-meter {
+			inline-size: 100%;
+			block-size: 0.75rem;
+		}
+		& > p {
+			color: var(--x-fg-muted);
+			overflow-wrap: anywhere;
+		}
+	}
+	.more-settings {
+		display: grid;
+		gap: var(--x-space-2);
+		& > h2 {
+			font-size: var(--x-text-lg);
+		}
+		& li + li {
+			border-block-start: 1px solid var(--x-line);
+		}
+		& a {
+			display: flex;
+			align-items: center;
+			gap: var(--x-space-4);
+			min-block-size: 3.5rem;
+			transition: color var(--x-duration-fast) var(--x-ease-out);
+			& > svg {
+				flex: none;
+				inline-size: 1.25rem;
+				block-size: 1.25rem;
+				color: var(--x-fg-muted);
+				transition:
+					color var(--x-duration-base) var(--x-ease-out),
+					translate var(--x-duration-base) var(--x-ease-out);
+			}
+			& > .lucide-chevron-right {
+				margin-inline-start: auto;
+			}
+			& > span + span {
+				margin-inline-start: auto;
+				& + .lucide-chevron-right {
+					margin-inline-start: 0;
+				}
+			}
+			&:hover,
+			&:hover > svg {
+				color: var(--x-accent);
+			}
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.more-settings a:hover > .lucide-chevron-right {
+			translate: 0.25rem;
+		}
+	}
+
+	/* Pictures side by side, as many as fit. The few of a short page share its width. */
+	.wall-room {
+		container-type: inline-size;
+	}
+	.wall,
+	.together {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+		gap: var(--x-space-10) var(--x-space-6);
+		& > li {
+			min-inline-size: 0;
+		}
+	}
+	.wall {
+		@container (width >= 45.5rem) {
+			&[data-few='2'] {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+			/* Alone, its words stand beside it rather than leave that side empty. */
+			&[data-few='1'] {
+				grid-template-columns: minmax(0, 1fr);
+				& .tile {
+					display: grid;
+					grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+					align-items: center;
+					gap: var(--x-space-6);
+				}
+				& .tile-title {
+					font-size: var(--x-text-xl);
+					white-space: normal;
+				}
+			}
+		}
+		@container (45.5rem <= width < 69rem) {
+			&[data-few='3'] > :first-child {
+				grid-column: 1 / -1;
+			}
+			&[data-one-row]:not([data-few]) > :nth-child(n + 5) {
+				display: none;
+			}
+		}
+		@container (width >= 69rem) {
+			&[data-few='3'] {
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+			}
+		}
+		@container (69rem <= width < 92.5rem) {
+			&[data-one-row] > :nth-child(n + 4) {
+				display: none;
+			}
+		}
+	}
+	@media (width >= 60rem) {
+		.together {
+			grid-template-columns: repeat(12, minmax(0, 1fr));
+			& > li {
+				grid-column: span var(--span);
+			}
+		}
+	}
+	.tile {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--x-space-3);
+	}
+	.tile-words {
+		position: relative;
+		display: flex;
+		align-items: start;
+		gap: var(--x-space-2);
+	}
+	.tile-text {
+		display: grid;
+		flex: 1;
+		gap: var(--x-space-1);
+		min-inline-size: 0;
+	}
+	.tile-title {
+		overflow: hidden;
+		font-size: var(--x-text-lg);
+		font-weight: var(--x-weight-medium);
+		line-height: 1.4;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		transition: color var(--x-duration-base) var(--x-ease-out);
+	}
+	.tile-note {
+		color: var(--x-fg-muted);
+	}
+	/* All the words open the recording; the mentions among them stay above. */
+	.tile-link {
+		position: absolute;
+		inset: 0;
+	}
+	.tile-menu {
+		position: relative;
+		flex: none;
+		/* The dots line up with the title and the picture's edge. */
+		margin: calc(-1 * var(--x-space-1)) calc(-1 * var(--x-space-2)) 0 0;
+	}
+	/* Choosing several: the whole tile is the box to tick. */
+	.tile-choice {
+		position: absolute;
+		inset: 0;
+		z-index: 3;
+		cursor: pointer;
+		padding: var(--x-space-3);
+	}
+	.tile[data-chosen] .pic {
+		outline: 3px solid var(--x-accent);
+		outline-offset: 2px;
+	}
+
+	/* Pointing at a tile and tabbing into it say the same thing. A finger has the menu beside the title instead. */
+	.pic-go,
+	.pic-actions,
+	.pic-game,
+	.tile-menu {
+		opacity: 0;
+		transition:
+			opacity var(--x-duration-base) var(--x-ease-out),
+			scale var(--x-duration-base) var(--x-ease-out),
+			translate var(--x-duration-base) var(--x-ease-out);
+	}
+	:is(.tile, .deck > .pic):is(:hover, :focus-within) :is(.pic-go, .pic-actions, .pic-game, .tile-menu),
+	.tile-menu:has([aria-expanded='true']) {
+		opacity: 1;
+	}
+	:is(.tile, .deck > .pic):hover :is(.pic-go, .pic-actions, .pic-game) {
+		transition-delay: 80ms;
+	}
+	.tile:is(:hover, :focus-within) .tile-title {
+		color: var(--x-accent);
+	}
+	@media (hover: none) {
+		.pic-go,
+		.pic-game,
+		.tile .pic-actions {
+			display: none;
+		}
+		.pic-actions,
+		.tile-menu {
+			opacity: 1;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.pic-image,
+		.person .x-avatar {
+			transition: scale var(--x-duration-slow) var(--x-ease-out);
+		}
+		:is(.tile, .deck > .pic):is(:hover, :focus-within) .pic-image {
+			scale: 1.04;
+			transition-delay: 80ms;
+		}
+		.deck > .pic:is(:hover, :focus-within) .pic-image {
+			scale: 1.02;
+		}
+		.person:hover .x-avatar {
+			scale: 1.06;
+		}
+		.person:active,
+		.pic-act:active {
+			scale: 0.96;
+		}
+		.pic-go {
+			scale: 0.8;
+		}
+		.pic-actions,
+		.pic-game {
+			translate: 0 -0.375rem;
+		}
+		:is(.tile, .deck > .pic):is(:hover, :focus-within) :is(.pic-go, .pic-actions, .pic-game) {
+			scale: 1;
+			translate: 0;
+		}
+		.pic-act[data-pop] > svg {
+			animation: pop var(--x-duration-slow) var(--x-ease-out);
+		}
+	}
+}
+
+@keyframes pop {
+	40% {
+		scale: 1.35;
+	}
+}
+
+/* What travels from one page to the next: a streamer's picture, a recording's. */
+.travels-face {
+	view-transition-name: face;
+}
+.travels-film {
+	view-transition-name: film;
 }
 
 /* Tooltips belong to the theme: a raised surface that fades in and out, instead of an inverted label that pops. */
@@ -1046,51 +1601,11 @@ header .x-badge {
 	}
 }
 
-/* The header and the bottom navigation share the same links and keyboard order. */
 .app-shell > header {
 	padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 .app-shell > main:not(:has(.studio)) {
-	padding: 0 env(safe-area-inset-right) var(--mobile-nav-height, env(safe-area-inset-bottom))
-		env(safe-area-inset-left);
-}
-@media (width < 40rem) and (height >= 30rem) and (orientation: portrait) {
-	html:has(.app-shell):not(:has(.studio)) {
-		--mobile-nav-height: calc(4rem + env(safe-area-inset-bottom));
-		scroll-padding-block-end: var(--mobile-nav-height);
-	}
-	.app-shell:not(:has(.studio)) {
-		& .brand-name {
-			display: inline;
-		}
-		& .primary-nav {
-			position: fixed;
-			inset: auto 0 0;
-			block-size: var(--mobile-nav-height);
-			background: var(--x-surface);
-			border-block-start: 1px solid var(--x-line);
-			padding: var(--x-space-1) max(var(--x-space-2), env(safe-area-inset-right))
-				calc(var(--x-space-1) + env(safe-area-inset-bottom)) max(var(--x-space-2), env(safe-area-inset-left));
-		}
-		& .primary-nav > .x-navlink {
-			display: flex;
-			flex: 1 1 0;
-			min-inline-size: 0;
-			block-size: 100%;
-			flex-direction: column;
-			justify-content: center;
-			padding-inline: var(--x-space-1);
-			gap: var(--x-space-1);
-			line-height: var(--x-leading-tight);
-			& > svg {
-				inline-size: 1.25rem;
-				block-size: 1.25rem;
-			}
-			& > span {
-				display: block;
-			}
-		}
-	}
+	padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 @media (pointer: coarse) {
 	#channel-search,
@@ -1098,10 +1613,6 @@ header .x-badge {
 	.x-select,
 	.x-search input {
 		font-size: var(--x-text-md);
-	}
-	header .x-navlink {
-		min-inline-size: var(--x-size-control-touch);
-		justify-content: center;
 	}
 	.x-navlink:active,
 	.media-press:active {
@@ -1117,7 +1628,7 @@ header .x-badge {
 /* What is chosen, and what to do with it, stays in reach at every size while scrolling the list. */
 .selection-bar {
 	position: sticky;
-	inset-block-start: calc(3.5rem + 1px + env(safe-area-inset-top));
+	inset-block-start: calc(4rem + 1px + env(safe-area-inset-top));
 	z-index: 2;
 	background-color: var(--x-bg);
 	padding-block: var(--x-space-2);

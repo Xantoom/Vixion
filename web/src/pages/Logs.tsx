@@ -168,7 +168,7 @@ function NotificationSettings() {
 					) : null}
 				</div>
 				{manage ? (
-					<Link to="/admin/settings" className="text-accent hover:underline">
+					<Link to="/admin/alerts" className="text-accent hover:underline">
 						{l.webhook}
 					</Link>
 				) : null}

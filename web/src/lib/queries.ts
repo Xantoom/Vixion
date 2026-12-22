@@ -1,4 +1,4 @@
-import { type ChannelPage, type StreamDetail, type Streamer, api } from './api';
+import { type ChannelPage, type StreamDetail, type Stats, type Streamer, api } from './api';
 
 /**
  * The queries pages open with, kept out of the pages so the router can start them (on hover, or
@@ -9,6 +9,9 @@ export const streamersQuery = {
 	queryFn: async () => api.get<Streamer[]>('/streamers'),
 	refetchInterval: 15_000,
 };
+
+/** What the recordings take on the disk. */
+export const statsQuery = { queryKey: ['stats'], queryFn: async () => api.get<Stats>('/stats'), staleTime: 60_000 };
 
 export function channelQuery(login: string) {
 	return {

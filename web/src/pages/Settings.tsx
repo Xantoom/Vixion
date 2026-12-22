@@ -5,7 +5,6 @@ import { type ReactNode, useEffect, useState } from 'react';
 import {
 	Button,
 	NumberField,
-	Tabs,
 	Select,
 	SettingRow,
 	Settings as SettingsList,
@@ -16,16 +15,28 @@ import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Folder, type Settings, type SettingsResponse, type StoragePreview, api } from '@/lib/api';
 import { formatBytes, formatNumber } from '@/lib/format';
+import { statsQuery } from '@/lib/queries';
 import { useCan, useMe } from '@/lib/session';
 import { GIB, needsReview, storageImpact, storageQuery } from '@/lib/storagePolicy';
+import { useAlertCount } from '@/ui/alertCount';
+import { DiskMeter } from '@/ui/Disk';
 import { PlaybackCheck } from '@/ui/PlaybackCheck';
 import { RetentionMenu } from '@/ui/Retention';
 import { PageLoading } from '@/ui/Spinner';
 import { LoadFailure } from '@/ui/States';
 import { toast } from '@/ui/Toasts';
+import { MoreSettings } from './Admin';
 import { NotFound } from './NotFound';
 
-type View = 'recording' | 'storage' | 'server' | 'alerts';
+type View = 'main' | 'server' | 'alerts';
+/** Applied as soon as they are changed: none can lose anything. The others wait for a yes. */
+const AT_ONCE: ReadonlySet<string> = new Set<keyof Settings>([
+	'recording_paused',
+	'max_recordings',
+	'max_height',
+	'h264_only',
+	'record_chat',
+]);
 type Controls = { draft: Settings; set: (patch: Partial<Settings>) => void };
 const WEBHOOK_KINDS: { value: Settings['webhook_kind']; label: string }[] = [
 	{ value: 'discord', label: 'Discord' },
@@ -33,7 +44,27 @@ const WEBHOOK_KINDS: { value: Settings['webhook_kind']; label: string }[] = [
 	{ value: 'generic', label: 'JSON' },
 ];
 
+/** The settings one comes for, then the way to the other pages. Without the right to change them, only the way. */
 export function SettingsPage() {
+	const can = useCan('settings.manage');
+	const alerts = useAlertCount();
+	return (
+		<div className="settings-column">
+			{can ? <Loaded view="main" /> : null}
+			<MoreSettings alerts={alerts} />
+		</div>
+	);
+}
+
+export function AlertsPage() {
+	return <Loaded view="alerts" />;
+}
+
+export function ServerPage() {
+	return <Loaded view="server" />;
+}
+
+function Loaded({ view }: { view: View }) {
 	const can = useCan('settings.manage');
 	const me = useMe();
 	const query = useQuery({
@@ -44,24 +75,21 @@ export function SettingsPage() {
 	});
 	if (!can) return <NotFound forbidden />;
 	if (query.isPending) return <PageLoading />;
-	if (!query.data)
-		return <LoadFailure error={query.error} busy={query.isFetching} retry={() => void query.refetch()} />;
 	return (
 		<>
 			{query.error ? (
 				<LoadFailure error={query.error} busy={query.isFetching} retry={() => void query.refetch()} />
 			) : null}
-			<Editor data={query.data} key={me.id} />
+			{query.data ? <Editor data={query.data} view={view} key={me.id} /> : null}
 		</>
 	);
 }
 
-function Editor({ data }: { data: SettingsResponse }) {
+function Editor({ data, view }: { data: SettingsResponse; view: View }) {
 	const me = useMe();
 	const t = useT();
 	const s = t.settings;
 	const client = useQueryClient();
-	const [view, setView] = useState<View>('recording');
 	const [edits, setEdits] = useState<Partial<Settings>>({});
 	const [dialog, ask] = useConfirm();
 	const { busy: saving, run } = useAction('toast');
@@ -90,19 +118,12 @@ function Editor({ data }: { data: SettingsResponse }) {
 			tone: 'danger',
 		}));
 	useBlocker({ disabled: !dirty, enableBeforeUnload: dirty, shouldBlockFn: async () => !(await discard()) });
-	const changeView = async (next: View) => {
-		if (next !== view && !busy && (await discard())) {
-			setEdits({});
-			setApplied(false);
-			setView(next);
-		}
-	};
 	const save = async (patch: Partial<Settings>) => {
 		await run(async () => {
 			await client.cancelQueries({ queryKey: ['settings', me.id] });
 			const settings = await api.patch<Settings>('/settings', patch);
 			client.setQueryData<SettingsResponse>(['settings', me.id], (old) => (old ? { ...old, settings } : old));
-			setEdits({});
+			setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in patch))));
 			for (const key of [
 				'audit',
 				'storage-preview',
@@ -115,7 +136,7 @@ function Editor({ data }: { data: SettingsResponse }) {
 	};
 	const set = (patch: Partial<Settings>) => {
 		setApplied(false);
-		if (view === 'recording') {
+		if (Object.keys(patch).every((key) => AT_ONCE.has(key))) {
 			void save(patch);
 			return;
 		}
@@ -139,12 +160,12 @@ function Editor({ data }: { data: SettingsResponse }) {
 	const preview = useQuery({
 		queryKey: ['storage-preview', me.id, settled],
 		queryFn: async () => api.get<StoragePreview>(settled),
-		enabled: view === 'storage',
+		enabled: view === 'main',
 		refetchInterval: 30000,
 		gcTime: 0,
 		placeholderData: keepPreviousData,
 	});
-	const storage = view === 'storage';
+	const storage = view === 'main';
 	const pending = settled !== path || preview.isPlaceholderData;
 	const estimate = pending ? undefined : preview.data;
 	const excessive =
@@ -186,13 +207,7 @@ function Editor({ data }: { data: SettingsResponse }) {
 		}
 		await save(edits);
 	};
-	const tabs: { id: View; label: string }[] = [
-		{ id: 'recording', label: s.recording },
-		{ id: 'storage', label: t.stats.storage },
-		{ id: 'server', label: s.server },
-		{ id: 'alerts', label: s.alerts },
-	];
-	const form = (
+	return (
 		<form
 			onSubmit={(e) => {
 				e.preventDefault();
@@ -201,14 +216,14 @@ function Editor({ data }: { data: SettingsResponse }) {
 			className="flex flex-col gap-6"
 		>
 			<fieldset disabled={busy} className="grid grid-cols-[minmax(0,1fr)] gap-10 min-w-0">
-				{view === 'recording' ? (
-					<Recording draft={draft} set={set} />
-				) : view === 'server' ? (
+				{view === 'server' ? (
 					<Server draft={draft} set={set} server={data.server} />
 				) : view === 'alerts' ? (
 					<Notifications draft={draft} set={set} />
 				) : (
 					<>
+						<Space preview={preview.data} folder={data.server.recordings.path} />
+						<Recording draft={draft} set={set} />
 						<Storage
 							draft={draft}
 							set={set}
@@ -256,18 +271,30 @@ function Editor({ data }: { data: SettingsResponse }) {
 					{t.common.saved}
 				</p>
 			) : null}
+			{dialog}
 		</form>
 	);
+}
+
+/** How much room is left, first: it is what runs out. */
+function Space({ preview, folder }: { preview: StoragePreview | undefined; folder: string }) {
+	const t = useT();
+	const s = t.settings;
+	const { data: stats } = useQuery({ ...statsQuery, enabled: useCan('stats.view') });
+	if (!preview) return <PageLoading />;
+	const { disk, bytes } = preview;
+	if (!disk) return <p className="text-warning">{s.noDisk}</p>;
+	const perHour = stats?.duration_ms ? stats.bytes / (stats.duration_ms / 3_600_000) : 0;
+	const hours = perHour > 0 ? Math.floor(disk.free / perHour) : 0;
 	return (
-		<div className="max-w-[44rem]">
-			{dialog}
-			<Tabs
-				label={s.title}
-				value={view}
-				onChange={(next) => void changeView(next as View)}
-				tabs={tabs.map((tab) => ({ ...tab, panel: form }))}
-			/>
-		</div>
+		<section className="space">
+			<h2>{t.nav.free(formatBytes(disk.free))}</h2>
+			<DiskMeter bytes={bytes} disk={disk} />
+			<p>
+				{hours > 0 ? `${s.roomFor(formatNumber(hours), hours)} ` : null}
+				{s.usedIn(formatBytes(bytes))} <code>{folder}</code>.
+			</p>
+		</section>
 	);
 }
 
@@ -279,7 +306,7 @@ function Recording({ draft, set }: Controls) {
 	);
 	return (
 		<>
-			<SettingsList title={s.captures} level={2}>
+			<SettingsList title={s.recording} level={2}>
 				<SettingRow label={s.automatic} description={s.autoHint}>
 					{(control) => (
 						<Switch
@@ -309,8 +336,6 @@ function Recording({ draft, set }: Controls) {
 						</select>
 					)}
 				</SettingRow>
-			</SettingsList>
-			<SettingsList title={s.picture} level={2}>
 				<SettingRow label={s.quality} description={s.qualityHint}>
 					{(control) => (
 						<select
@@ -352,7 +377,6 @@ function Recording({ draft, set }: Controls) {
 					)}
 				</SettingRow>
 			</SettingsList>
-			<p className="col-span-full text-sm text-fg-muted -mt-4">{s.next}</p>
 		</>
 	);
 }
@@ -366,40 +390,9 @@ function Storage({
 }: Controls & { preview: StoragePreview | undefined; pending: boolean; excessive: boolean }) {
 	const t = useT();
 	const s = t.settings;
-	const disk = preview?.disk;
 	const impact = preview ? storageImpact(preview) : null;
 	return (
 		<>
-			<section className="flex flex-col gap-3">
-				<h2 className="text-md">{s.disk}</h2>
-				{disk && preview ? (
-					<>
-						<div className="flex h-3 bg-raised-2 overflow-hidden rounded-xs" aria-hidden>
-							<div className="bg-accent" style={{ width: (100 * preview.bytes) / disk.total + '%' }} />
-							<div
-								className="bg-control-border"
-								style={{
-									width:
-										(100 * Math.max(0, disk.total - disk.free - preview.bytes)) / disk.total + '%',
-								}}
-							/>
-						</div>
-						<div className="flex justify-between gap-2 flex-wrap text-sm text-fg-muted">
-							<span>
-								{t.stats.usedByVixion}{' '}
-								<strong className="font-medium text-fg">{formatBytes(preview.bytes)}</strong>
-							</span>
-							<span>{t.stats.diskFree(formatBytes(disk.free), formatBytes(disk.total))}</span>
-							<span>
-								{s.protected}{' '}
-								<strong className="font-medium text-fg">{formatBytes(preview.protected)}</strong>
-							</span>
-						</div>
-					</>
-				) : (
-					<p className="text-sm text-fg-muted">{preview ? s.noDisk : t.common.loading}</p>
-				)}
-			</section>
 			<SettingsList title={s.retention} level={2}>
 				<SettingRow label={s.retentionDays} description={s.retentionHint}>
 					{(control) => (
@@ -415,11 +408,6 @@ function Storage({
 						/>
 					)}
 				</SettingRow>
-				<SettingRow label={s.override}>
-					{() => <span className="x-tabular">{preview?.overrides ?? '—'}</span>}
-				</SettingRow>
-			</SettingsList>
-			<SettingsList title={s.storagePolicy} level={2}>
 				<SettingRow label={s.diskWarning} description={s.warningHint}>
 					{(control) => (
 						<NumberField
@@ -460,36 +448,16 @@ function Storage({
 					)}
 				</SettingRow>
 			</SettingsList>
-			<section className="flex flex-col gap-3" aria-live="polite">
-				<h2 className="text-md">{s.preview}</h2>
-				{excessive ? <p className="text-danger text-sm">{s.tooLarge}</p> : null}
+			<div aria-live="polite" className="flex flex-col gap-2 empty:hidden">
+				{excessive ? <p className="text-danger">{s.tooLarge}</p> : null}
 				{draft.disk_warning_gb > 0 && draft.disk_warning_gb <= draft.disk_reserve_gb ? (
-					<p className="text-warning text-sm">{s.warningOrder}</p>
+					<p className="text-warning">{s.warningOrder}</p>
 				) : null}
-				{preview && impact && !pending ? (
-					<>
-						<dl className="flex flex-col gap-2 text-md x-tabular">
-							{(
-								[
-									[s.expire, preview.expired, preview.expired_bytes],
-									[s.reclaim, preview.trim, preview.trim_bytes],
-								] as const
-							).map(([label, count, size]) => (
-								<div key={label} className="flex flex-wrap gap-1 justify-between">
-									<dt>{label}</dt>
-									<dd className="font-medium">
-										{t.streamers.streams(count)} · {formatBytes(size)}
-									</dd>
-								</div>
-							))}
-						</dl>
-						{impact.blocked ? <p className="text-warning text-sm">{s.shortage}</p> : null}
-					</>
-				) : (
-					<span>{t.common.loading}</span>
-				)}
-				<p className="text-fg-muted text-sm">{s.previewHint}</p>
-			</section>
+				{impact && !pending && impact.count > 0 ? (
+					<p className="text-warning">{s.willDelete(impact.count, formatBytes(impact.bytes))}</p>
+				) : null}
+				{impact?.blocked && !pending ? <p className="text-warning">{s.shortage}</p> : null}
+			</div>
 		</>
 	);
 }

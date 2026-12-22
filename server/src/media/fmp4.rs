@@ -912,7 +912,12 @@ pub fn read_playback_index(
         .and_then(|at| head.get(at..at + 8))
         .map(|bytes| i64::try_from(u64::from_be_bytes(bytes.try_into().unwrap_or_default())).unwrap_or(0))
         .unwrap_or(0);
-    let duration_ms = if mehd_ms > 0 { mehd_ms } else { fragments.last().map_or(0, |&(time_ms, _, _)| time_ms + 2000) };
+    // While recording, the header still says how long the recording was when it last stopped.
+    let duration_ms = if live_mfra.is_none() && mehd_ms > 0 {
+        mehd_ms
+    } else {
+        fragments.last().map_or(0, |&(time_ms, _, _)| time_ms + 2000)
+    };
 
     let video_track = init
         .tracks
@@ -1553,6 +1558,14 @@ mod tests {
         assert!((3_900..=4_100).contains(&index.duration_ms));
         assert_eq!(index.fragments.len(), 2);
         assert!(index.mime.starts_with("video/mp4"));
+
+        // Recording again after a stop: the length written then is not the length now.
+        let mfra = read_mfra(&file, length).expect("read mfra").expect("mfra");
+        let body = [&[0u8; 8], mfra.1.as_slice()].concat();
+        let live = read_playback_index(&file, length, Some(&body), Some(index.fragments[0].1 + index.fragments[0].2))
+            .expect("live index");
+        assert_eq!(live.fragments.len(), 1);
+        assert_eq!(live.duration_ms, live.fragments[0].0 + 2000);
 
         // Extract just the first keyframe of the second fragment and verify it demuxes as 1 sync sample.
         let (_, offset, frag_len) = index.fragments[1];

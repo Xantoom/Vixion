@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
-import { MonitorSmartphone, Tv, KeyRound, Library, LogOut, Moon, Search, ShieldCheck, Sun, X } from 'lucide-react';
+import { KeyRound, LogOut, MonitorSmartphone, Moon, Search, Settings2, Sun, X } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { toast as banner } from 'xantoom-design/js';
 import {
@@ -22,13 +22,15 @@ import {
 import { LOCALES, type Locale, useLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { alertText } from '@/lib/alerts';
-import { type Alert, ApiError, api } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { notify } from '@/lib/events';
 import { meQuery, useCan, useMe } from '@/lib/session';
 import { passwordIssue } from '@/lib/setup';
 import { useNotices } from '@/stores/notices';
 import { type Theme, usePrefs } from '@/stores/prefs';
+import { useOpen } from '@/ui/alertCount';
 import { Avatar } from '@/ui/Avatar';
+import { DiskSpace } from '@/ui/Disk';
 import { FormDialog } from '@/ui/FormDialog';
 import { focusContent } from '@/ui/pageNavigation';
 import { PageLoading } from '@/ui/Spinner';
@@ -54,23 +56,7 @@ function useOpenAlerts(): number {
 		[id, can, prefs],
 	);
 	const previous = useRef<{ owner: number; last: number } | null>(null);
-	const { data } = useQuery({
-		queryKey: ['alerts', id],
-		queryFn: async () => api.get<Alert[]>('/alerts'),
-		enabled: can,
-		refetchInterval: 60_000,
-	});
-	const [now, setNow] = useState(Date.now);
-	useEffect(() => {
-		const delay = prefs.until - Date.now();
-		if (delay <= 0) return;
-		const timer = setTimeout(() => {
-			setNow(Date.now());
-		}, delay + 1);
-		return () => {
-			clearTimeout(timer);
-		};
-	}, [prefs.until]);
+	const { data, count } = useOpen();
 	useEffect(() => {
 		if (!can || !data) {
 			previous.current = null;
@@ -96,7 +82,7 @@ function useOpenAlerts(): number {
 			},
 		});
 	}, [can, data, id, navigate, prefs, t]);
-	return can ? (data?.filter((a) => !a.resolved && notify(a, prefs, now)).length ?? 0) : 0;
+	return count;
 }
 
 export function Shell() {
@@ -108,7 +94,7 @@ export function Shell() {
 	const alerts = useOpenAlerts();
 	const [searching, setSearching] = useState(false);
 	const [revealed, setRevealed] = useState(false);
-	const admin = alerts > 0 ? '/admin/logs' : firstAdminPage(me);
+	const admin = firstAdminPage(me);
 	// On a recording the picture takes the whole window: the bar slides over it from the top edge.
 	const hidden = studio && !revealed && !searching;
 	const closeSearch = () => {
@@ -117,6 +103,22 @@ export function Shell() {
 			document.getElementById('open-channel-search')?.focus();
 		});
 	};
+	// The search isn't on the page until it is asked for.
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest('input, textarea, select, [contenteditable]')) return;
+			if (event.key === '/' || (event.key === 'k' && (event.ctrlKey || event.metaKey))) {
+				event.preventDefault();
+				setSearching(true);
+			}
+		};
+		window.addEventListener('keydown', onKey);
+		return () => {
+			window.removeEventListener('keydown', onKey);
+		};
+	}, []);
 	const router = useRouter();
 	useEffect(
 		() =>
@@ -178,7 +180,7 @@ export function Shell() {
 				}}
 				className={`bg-bg border-line z-40 border-b motion-safe:transition-[translate] duration-base ease-out sticky top-0 group-has-[.studio]/shell:fixed group-has-[.studio]/shell:inset-x-0 ${hidden ? 'group-has-[.studio]/shell:-translate-y-full' : ''}`}
 			>
-				<div className="mx-auto flex h-14 sm:h-16 max-w-[120rem] items-center gap-1 px-3 sm:gap-3 sm:px-6">
+				<div className="page-edges flex h-16 items-center gap-4 sm:gap-10">
 					{searching ? (
 						<>
 							<ChannelSearch onDone={closeSearch} />
@@ -190,73 +192,54 @@ export function Shell() {
 						<>
 							<Link
 								to="/"
-								activeOptions={{ exact: true }}
-								className="flex h-11 flex-none items-center gap-2.5 rounded-sm px-2"
+								className="flex h-11 flex-none items-center gap-2.5 rounded-sm text-lg font-bold"
 								aria-label={'Vixion · ' + t.nav.streamers}
-								data-tip={t.nav.streamers}
+								viewTransition
 							>
 								<Brand name="vixion" size={30} />
-								<span className="brand-name text-xl hidden font-bold min-[380px]:inline sm:hidden lg:inline">
-									Vixion
-								</span>
+								<span className="max-md:hidden">Vixion</span>
 							</Link>
-							<nav aria-label={t.nav.main} className="primary-nav flex shrink-0 items-center gap-1">
-								<Link to="/" activeOptions={{ exact: true }} className="x-navlink max-md:hidden">
-									<Tv />
+							<nav aria-label={t.nav.main} className="main-nav">
+								<Link to="/" activeOptions={{ exact: true }} viewTransition>
 									{t.nav.streamers}
 								</Link>
-								<Link
-									to="/-/library"
-									className="x-navlink max-lg:min-h-11"
-									aria-label={t.library.title}
-									data-tip={t.library.title}
-								>
-									<Library />
-									<span className="max-md:hidden">{t.library.title}</span>
+								<Link to="/-/library" viewTransition>
+									{t.library.title}
 								</Link>
-								<button
-									type="button"
+							</nav>
+							<div className="ms-auto flex flex-none items-center gap-1 text-fg-muted">
+								<DiskSpace />
+								<IconButton
 									id="open-channel-search"
-									aria-label={t.search.label}
-									aria-keyshortcuts="/ Control+k Meta+k"
-									className="x-navlink min-h-11 sm:hidden"
+									label={t.search.label}
+									shortcut="/"
 									onClick={() => {
 										setSearching(true);
 									}}
 								>
 									<Search />
-									<span className="hidden">{t.nav.search}</span>
-								</button>
-							</nav>
-							<div className="mx-auto hidden w-full min-w-0 max-w-xl px-2 sm:block">
-								<ChannelSearch />
+								</IconButton>
+								{admin ? (
+									<Link
+										to={admin}
+										aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
+										data-tip={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.settings}
+										aria-current={inAdmin ? 'page' : undefined}
+										className="x-button relative"
+										data-variant="ghost"
+										data-icon=""
+										viewTransition
+									>
+										<Settings2 />
+										{alerts > 0 ? (
+											<span className="alert-count" aria-hidden>
+												{alerts > 99 ? '99+' : alerts}
+											</span>
+										) : null}
+									</Link>
+								) : null}
+								<AccountMenu />
 							</div>
-							<div className="flex-1 sm:hidden" />
-							<div className="flex shrink-0 items-center gap-1 max-lg:hidden">
-								<ThemeButton />
-								<LocaleMenu />
-							</div>
-							{admin ? (
-								<Link
-									to={admin}
-									aria-label={alerts > 0 ? t.nav.adminAlerts(alerts) : t.nav.admin}
-									data-tip={alerts ? t.nav.adminAlerts(alerts) : t.nav.admin}
-									aria-current={inAdmin ? 'page' : undefined}
-									className="x-navlink relative shrink-0 min-h-11"
-								>
-									<ShieldCheck />
-									<span className="max-xl:hidden">{t.nav.admin}</span>
-									{alerts > 0 ? (
-										<span
-											className="absolute end-0 top-0 min-w-4 rounded-full bg-accent px-1 text-center text-md font-bold text-[var(--x-on-accent)] xl:static xl:min-w-5 xl:leading-5"
-											aria-hidden
-										>
-											{alerts > 99 ? '99+' : alerts}
-										</span>
-									) : null}
-								</Link>
-							) : null}
-							<AccountMenu />
 						</>
 					)}
 				</div>
@@ -371,14 +354,11 @@ function AccountMenu() {
 						aria-label={t.nav.account}
 						data-tip={t.nav.account}
 						data-tip-sub={me.username}
-						className={`hover:bg-raised flex h-11 min-w-11 justify-center flex-none items-center gap-2.5 rounded-sm px-1.5 lg:pe-3 ${props['aria-expanded'] ? 'bg-raised' : ''}`}
+						className="x-button"
+						data-variant="ghost"
+						data-icon=""
 					>
-						<span className="relative flex-none">
-							<Avatar src={null} name={me.username} size={30} />
-						</span>
-						<span className="text-md hidden max-w-36 truncate font-medium min-[1440px]:inline">
-							{me.username}
-						</span>
+						<Avatar src={null} name={me.username} size={28} />
 					</button>
 				)}
 			>

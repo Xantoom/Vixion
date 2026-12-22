@@ -20,7 +20,7 @@ const FALLBACK: Record<string, { icon: ReactNode; className: string }> = {
 
 type Assets = ChatAssets | undefined;
 
-function Badges({ line, assets }: { line: ChatLine; assets: Assets }) {
+export function Badges({ line, assets }: { line: ChatLine; assets: Assets }) {
 	const t = useT();
 	if (!line.b) return null;
 	const info = badgeInfo(line.bi);
@@ -101,7 +101,7 @@ function Emote({
 const TWITCH_EMOTES = 'https://static-cdn.jtvnw.net/emoticons/v2';
 
 /** Text with Twitch's emotes and GIFs (from the message's tags) and the channel's 7TV, BTTV and FFZ ones (by word). */
-function Message({ line, assets }: { line: ChatLine; assets: Assets }) {
+export function Message({ line, assets }: { line: ChatLine; assets: Assets }) {
 	const words = assets?.emotes;
 	return (
 		<>
@@ -334,6 +334,7 @@ export function ChatPanel({
 	onBookmark,
 	hasChat,
 	active = true,
+	recordedMs,
 }: {
 	streamId: number;
 	timeMs: number;
@@ -344,6 +345,8 @@ export function ChatPanel({
 	hasChat: boolean;
 	/** False when the chat column is collapsed: pauses network fetches until shown. */
 	active?: boolean;
+	/** While recording: how far the video goes for now. */
+	recordedMs?: number | undefined;
 }) {
 	const t = useT();
 	const enabled = hasChat && active;
@@ -355,7 +358,7 @@ export function ChatPanel({
 		staleTime: 60 * 60_000,
 		enabled,
 	});
-	const { lines, loading, epoch, pin, showOlder } = useChat(streamId, timeMs, enabled);
+	const { lines, loading, epoch, pin, showOlder } = useChat(streamId, timeMs, enabled, recordedMs);
 	const instructions = useId();
 	const scroller = useRef<HTMLDivElement>(null);
 	const [following, setFollowing] = useState(true);

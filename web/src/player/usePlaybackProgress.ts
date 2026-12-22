@@ -37,6 +37,10 @@ export function usePlaybackProgress(
 	}, [clock, duration, initial.id, clipOrigin]);
 	const client = useQueryClient();
 	const owner = useMe().id;
+	const length = useRef(duration);
+	useEffect(() => {
+		length.current = duration;
+	}, [duration]);
 	const syncNow = useRef<() => void>(() => {});
 	useEffect(() => {
 		const id = initial.id;
@@ -58,7 +62,7 @@ export function usePlaybackProgress(
 			const position_ms = moved ? Math.round(seconds * 1000) : undefined;
 			if (moved) {
 				sent = seconds;
-				saveProgress(id, seconds, initial.duration_ms / 1000, previous.current);
+				saveProgress(id, seconds, length.current, previous.current);
 			}
 			pending = api
 				.patch(`/library/${id}`, { owner, position_ms, watched_ms }, true)
@@ -94,7 +98,7 @@ export function usePlaybackProgress(
 			sync();
 			void client.invalidateQueries({ queryKey: ['stream', String(id)], refetchType: 'none' });
 		};
-	}, [client, meter, clock, clipOrigin, initial.id, initial.duration_ms, initial.streamer_login, startAt, owner]);
+	}, [client, meter, clock, clipOrigin, initial.id, initial.streamer_login, startAt, owner]);
 	useEffect(() => {
 		if (!playing) syncNow.current();
 	}, [playing]);

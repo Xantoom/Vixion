@@ -120,7 +120,7 @@ impl Channel {
 
 const CHANNEL_FIELDS: &str = "id login displayName profileImageURL(width: 150) bannerImageURL \
     stream { id title createdAt type viewersCount \
-    game { name boxArtURL(width: 144, height: 192) } previewImageURL(width: 640, height: 360) }";
+    game { name boxArtURL(width: 144, height: 192) } previewImageURL(width: 1280, height: 720) }";
 
 #[derive(Clone)]
 pub struct TwitchApi {
@@ -369,7 +369,7 @@ impl TwitchApi {
                 profileImageURL(width: 300) bannerImageURL createdAt followers { totalCount } roles { isPartner } \
                 lastBroadcast { startedAt } \
                 stream { id title createdAt type viewersCount game { name boxArtURL(width: 144, height: 192) } \
-                previewImageURL(width: 640, height: 360) } \
+                previewImageURL(width: 1280, height: 720) } \
                 videos(first: 12, type: ARCHIVE, sort: TIME) { edges { node { id title lengthSeconds createdAt \
                 viewCount previewThumbnailURL(width: 640, height: 360) game { name } } } } } }",
             "variables": { "login": login },

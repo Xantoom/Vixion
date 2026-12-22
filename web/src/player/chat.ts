@@ -88,7 +88,13 @@ export interface Chat {
  * the new time and the next five minutes together, and keeps showing the previous lines until
  * they arrive; answers to a jump that was overtaken by another are dropped.
  */
-export function useChat(streamId: number, timeMs: number, enabled = true): Chat {
+export function useChat(
+	streamId: number,
+	timeMs: number,
+	enabled = true,
+	/** While recording: how far the video goes for now. Nothing past it was said yet. */
+	recordedMs = Number.POSITIVE_INFINITY,
+): Chat {
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
 	const [anchor, setAnchor] = useState<number | null>(null);
 	const [epoch, setEpoch] = useState(0);
@@ -124,6 +130,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 		pending.current = timeMs;
 		older.current = false;
 		const at = Math.floor(timeMs) + 1;
+		const until = Math.max(at, Math.min(at + AHEAD_MS, recordedMs));
 		setFrozen(loaded ? shownAt.current : null);
 		// The lines before the new time are all the panel needs to show it: they go up as soon as
 		// they come, without waiting for the five minutes ahead, which can be thousands of lines.
@@ -139,7 +146,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 			const next = waitingAhead;
 			setLoaded(
 				trim(
-					{ from: start, to: next ? at + AHEAD_MS : at, atStart, lines: next ? [...lines, ...next] : lines },
+					{ from: start, to: next ? until : at, atStart, lines: next ? [...lines, ...next] : lines },
 					start,
 					at,
 				),
@@ -149,7 +156,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 			setFrozen(null);
 			setEpoch(run);
 		});
-		const next = api.get<ChatLine[]>(`${url}?from=${at}&to=${at + AHEAD_MS}`).then((lines) => {
+		const next = api.get<ChatLine[]>(`${url}?from=${at}&to=${until}`).then((lines) => {
 			if (run !== generation.current) return;
 			if (!pastShown) {
 				waitingAhead = lines;
@@ -157,7 +164,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 			}
 			setLoaded((current) =>
 				current?.to === at
-					? trim({ ...current, to: at + AHEAD_MS, lines: [...current.lines, ...lines] }, current.from, at)
+					? trim({ ...current, to: until, lines: [...current.lines, ...lines] }, current.from, at)
 					: current,
 			);
 		});
@@ -171,16 +178,18 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 					ahead.current = false;
 				}
 			});
-	}, [enabled, url, timeMs, loaded, retry, failed]);
+	}, [enabled, url, timeMs, loaded, recordedMs, retry, failed]);
 
 	// Playing on: the next two minutes, before they are needed.
 	useEffect(() => {
 		if (!enabled || !covers(loaded, timeMs) || ahead.current || loaded.to - timeMs > PREFETCH_LEFT_MS) return;
 		if (Date.now() < blockedUntil.current) return;
+		const from = loaded.to;
+		const to = Math.min(from + AHEAD_MS, recordedMs);
+		if (to <= from) return;
 		ahead.current = true;
 		const run = generation.current;
-		const from = loaded.to;
-		api.get<ChatLine[]>(`${url}?from=${from}&to=${from + AHEAD_MS}`)
+		api.get<ChatLine[]>(`${url}?from=${from}&to=${to}`)
 			.then((next) => {
 				if (run !== generation.current) return;
 				failures.current = 0;
@@ -190,7 +199,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 					// The oldest go first, but never the lines shown at the playhead: on a busy chat the
 					// five minutes ahead alone can be more than is kept, and are cut instead.
 					const shownFrom = lines[Math.max(0, lowerBound(lines, timeMs + 1) - SHOWN)]?.o ?? current.from;
-					return trim({ ...current, to: from + AHEAD_MS, lines }, shownFrom, timeMs);
+					return trim({ ...current, to, lines }, shownFrom, timeMs);
 				});
 			})
 			.catch(() => {
@@ -199,7 +208,7 @@ export function useChat(streamId: number, timeMs: number, enabled = true): Chat 
 			.finally(() => {
 				if (run === generation.current) ahead.current = false;
 			});
-	}, [enabled, url, timeMs, loaded, retry, failed]);
+	}, [enabled, url, timeMs, loaded, recordedMs, retry, failed]);
 
 	const showOlder = useCallback(() => {
 		if (!loaded) return;
