@@ -9,6 +9,8 @@ lto = "thin"
 # Unwinding, so that a panic ends one recording (which is then repaired) and not the whole server.
 panic = "unwind"
 strip = true
+# No path of the machine that builds in what ships.
+trim-paths = "object"
 
 # Development builds keep no debug info, which divides the target folder's size several times.
 [profile.dev]

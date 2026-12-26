@@ -23,7 +23,6 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no
 rusqlite = { version = "0.44.0", features = ["bundled", "functions"] }
 rust-embed = { version = "8.14.0", features = ["include-exclude", "mime-guess"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12", "logging"] }
-rustls-pki-types = { version = "1.16.0", features = ["std"] }
 rustls-platform-verifier = "0.7.1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
@@ -38,3 +37,7 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 [target.'cfg(target_env = "musl")'.dependencies]
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
 mimalloc = "0.1.52"
+
+# A dependency no target of its crate uses.
+[lints.cargo]
+unused_dependencies = "deny"
