@@ -88,10 +88,10 @@ jobs:
         with:
           name: web-dist
           path: web/dist
-      # The version is rust-toolchain.toml's.
+      # rust-toolchain.toml follows stable, and the runner comes with an older one: update it first.
       - name: Install the musl target and toolchain
         run: |
-          rustup target add ${{ matrix.arch }}-unknown-linux-musl &
+          (rustup update stable --no-self-update && rustup target add ${{ matrix.arch }}-unknown-linux-musl) &
           pid=$!
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends musl-tools
           wait "$pid"
