@@ -837,6 +837,7 @@ export const fr: Messages = {
 	},
 	states: {
 		watch: 'Activez l’enregistrement de cette chaîne pour conserver ses prochains directs.',
+		connectingTitle: 'Connexion à Vixion',
 		startup: 'Connexion au serveur Vixion…',
 		channels: 'Chargement des chaînes…',
 		library: 'Chargement des enregistrements…',
@@ -850,6 +851,7 @@ export const fr: Messages = {
 		limited: 'Trop de demandes. Patientez avant de réessayer.',
 		unreachable: 'Serveur injoignable',
 		connection: 'Vérifiez votre connexion et assurez-vous que Vixion fonctionne sur ce serveur.',
+		reconnecting: 'Nouvelle tentative automatique toutes les quelques secondes…',
 		waiting: 'Hors ligne. Le chargement reprendra à la reconnexion.',
 		load: 'Chargement impossible',
 		tryLater: 'Le serveur n’a pas pu répondre à cette demande. Réessayez dans un instant.',

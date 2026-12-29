@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { LoadFailure } from '@/ui/States';
+import { LoadFailure, StartupScreen } from '@/ui/States';
 import { browserLocale, useT } from './i18n';
 import { ApiError, api, setUnauthorizedHandler } from './lib/api';
 import { setProgressOwner } from './lib/progress';
@@ -9,7 +9,6 @@ import { meQuery } from './lib/session';
 import { AccessHeader, LoginPage, SetupPage } from './pages/Auth';
 import { preloadPages, router } from './router';
 import { usePrefs } from './stores/prefs';
-import { PageLoading } from './ui/Spinner';
 import { Toasts } from './ui/Toasts';
 
 /**
@@ -57,9 +56,12 @@ export function App() {
 	let page;
 	if (setup.isPending || (setup.data?.needed === false && me.isPending)) {
 		page = (
-			<main>
-				<PageLoading layout="screen" label={t.states.startup} />
-			</main>
+			<>
+				<AccessHeader />
+				<main id="main">
+					<StartupScreen label={t.states.startup} />
+				</main>
+			</>
 		);
 	} else if (
 		setup.isError ||
@@ -72,6 +74,7 @@ export function App() {
 				<main id="main">
 					<LoadFailure
 						full
+						autoRetry
 						error={failed.error}
 						busy={failed.isFetching}
 						retry={() => void failed.refetch()}

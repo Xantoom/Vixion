@@ -836,6 +836,7 @@ export const en = {
 	},
 	states: {
 		watch: 'Enable recording for this channel to save its next broadcasts.',
+		connectingTitle: 'Connecting to Vixion',
 		startup: 'Connecting to the Vixion server…',
 		channels: 'Loading channels…',
 		library: 'Loading recordings…',
@@ -849,6 +850,7 @@ export const en = {
 		limited: 'Too many requests. Wait a moment before trying again.',
 		unreachable: 'Server unreachable',
 		connection: 'Check your connection and make sure Vixion is running on this server.',
+		reconnecting: 'Retrying automatically every few seconds…',
 		waiting: 'Offline. Loading will resume when you reconnect.',
 		load: 'Couldn’t load the data',
 		tryLater: 'The server couldn’t complete the request. Try again in a moment.',
