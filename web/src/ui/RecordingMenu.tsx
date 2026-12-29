@@ -1,6 +1,6 @@
 import { Bookmark, CircleCheck, Clock, EllipsisVertical, Heart, Trash2, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { IconButton, Menu, MenuItem, MenuSeparator, useConfirm } from 'xantoom-design/react';
+import { IconButton, Menu, MenuItem, MenuSeparator, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 import { api, type StreamSummary } from '@/lib/api';
 import { forgetProgress, watched } from '@/lib/progress';

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Copy, Server } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Brand, Button, Field, IconButton, PasswordInput, TextField } from 'xantoom-design/react';
+import { Brand, Button, Field, IconButton, PasswordInput, TextField } from '@/components/ui';
 import { currentLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { ApiError, type Me, api } from '@/lib/api';

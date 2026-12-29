@@ -1,5 +1,5 @@
 import { Users } from 'lucide-react';
-import { Button } from 'xantoom-design/react';
+import { Button } from '@/components/ui';
 import { useT } from '@/i18n';
 import { formatClock, formatNumber } from '@/lib/format';
 import { curve } from './moments';

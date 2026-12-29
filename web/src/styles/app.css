@@ -8,24 +8,75 @@
  * The interface stays neutral and flat; colour only carries meaning: the accent marks what is active or primary,
  * red means live (and only live), amber means a recording will expire soon.
  */
-@layer theme, base, x, components, utilities;
 @import 'tailwindcss';
-@import 'xantoom-design/foundation';
-@import 'xantoom-design/components/actions.css';
-@import 'xantoom-design/components/forms.css';
-@import 'xantoom-design/components/content.css';
-@import 'xantoom-design/components/data.css';
-@import 'xantoom-design/components/feedback.css';
-@import 'xantoom-design/components/navigation.css';
-@import 'xantoom-design/components/site.css';
-@import 'xantoom-design/components/overlays.css';
-@import 'xantoom-design/components/extras.css';
+@import 'tw-animate-css';
+@import 'xantoom-design/base.css';
 @import 'xantoom-design/themes/vixion.css';
-@import 'xantoom-design/tailwind.css';
 
 @import './theme.css';
 
+:root {
+	--x-bg: var(--background);
+	--x-surface: var(--secondary);
+	--x-raised: var(--card);
+	--x-sunken: color-mix(in oklab, var(--foreground) 5%, var(--secondary));
+	--x-sunken-strong: color-mix(in oklab, var(--foreground) 10%, var(--secondary));
+	--x-line: var(--border);
+	--x-line-strong: var(--border-strong);
+	--x-control-border: var(--input);
+	--x-fg: var(--foreground);
+	--x-fg-muted: var(--muted-foreground);
+	--x-fg-faint: var(--fg-faint);
+	--x-overlay: var(--overlay);
+	--x-accent: var(--accent-text);
+	--x-fill: var(--fill-gradient);
+	--x-fill-solid: var(--primary);
+	--x-on-fill: var(--primary-foreground);
+	--x-brand: var(--brand-gradient);
+	--x-success: var(--success);
+	--x-warning: var(--warning);
+	--x-danger: var(--destructive);
+	--x-info: var(--info);
+	--x-series-1: var(--chart-1);
+	--x-font-sans: var(--font-sans);
+	--x-font-mono: var(--font-mono);
+	--x-text-xs: 0.75rem;
+	--x-text-sm: 0.875rem;
+	--x-text-md: 1rem;
+	--x-text-lg: 1.125rem;
+	--x-text-xl: 1.25rem;
+	--x-text-3xl: 1.875rem;
+	--x-leading-tight: 1.2;
+	--x-radius-xs: calc(0.25rem * var(--x-radius, 1));
+	--x-radius-sm: calc(0.5rem * var(--x-radius, 1));
+	--x-radius-md: calc(0.75rem * var(--x-radius, 1));
+	--x-radius-lg: calc(1rem * var(--x-radius, 1));
+	--x-duration-fast: 160ms;
+	--x-duration-base: 240ms;
+	--x-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	--x-shadow-sm: var(--shadow-sm);
+	--x-shadow-md: var(--shadow-md);
+	--x-shadow-lg: var(--shadow-lg);
+}
+
 @theme inline {
+	/* Compatibility aliases for Vixion's existing Tailwind classes */
+	--color-bg: var(--x-bg);
+	--color-surface: var(--x-surface);
+	--color-raised: var(--x-raised);
+	--color-sunken: var(--x-sunken);
+	--color-sunken-strong: var(--x-sunken-strong);
+	--color-fg: var(--x-fg);
+	--color-fg-muted: var(--x-fg-muted);
+	--color-fg-faint: var(--x-fg-faint);
+	--color-line: var(--x-line);
+	--color-line-strong: var(--x-line-strong);
+	--color-control-border: var(--x-control-border);
+	--color-danger: var(--x-danger);
+	--color-ok: var(--x-success);
+	--color-warn: var(--x-warning);
+	--color-accent: var(--x-accent);
+	--color-on-accent: var(--x-on-accent);
 	/* The design system's radii, set by the Vixion theme's knob. */
 	--radius-xs: calc(var(--x-radius-sm) / 2);
 

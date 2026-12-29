@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChartColumn, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
-import { Tabs } from 'xantoom-design/react';
+import { Tabs } from '@/components/ui';
 import { useLocale, useT } from '@/i18n';
 import { type Stats, api } from '@/lib/api';
 import { compareNames, formatBytes, formatDuration, formatNumber } from '@/lib/format';

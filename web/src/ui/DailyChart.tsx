@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type PointerEvent, useState } from 'react';
-import { IconButton } from 'xantoom-design/react';
+import { IconButton } from '@/components/ui';
 import { useLocale, useT } from '@/i18n';
 import { DAY } from '@/lib/statistics';
 

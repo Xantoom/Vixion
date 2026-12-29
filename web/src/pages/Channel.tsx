@@ -13,7 +13,7 @@ import {
 	type Tab as DsTab,
 	Tabs,
 	useConfirm,
-} from 'xantoom-design/react';
+} from '@/components/ui';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type ChannelPage as Page, type ChannelRules, type Streamer, type TwitchVideo, api } from '@/lib/api';

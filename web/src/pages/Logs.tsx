@@ -17,16 +17,7 @@ import {
 	Check,
 } from 'lucide-react';
 import { memo, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-	SearchField,
-	IconButton,
-	Button,
-	Switch,
-	SettingRow,
-	Settings,
-	Select,
-	useConfirm,
-} from 'xantoom-design/react';
+import { SearchField, IconButton, Button, Switch, SettingRow, Settings, Select, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 import { alertText } from '@/lib/alerts';
 import { type Alert, type LogEntry, api } from '@/lib/api';

@@ -38,7 +38,7 @@ import {
 	Popover,
 	buttonProps,
 	useClose,
-} from 'xantoom-design/react';
+} from '@/components/ui';
 import { useT } from '@/i18n';
 import type { StreamDetail } from '@/lib/api';
 import { formatClock, formatPercent, formatNumber, formatDate, formatDuration, formatQuality } from '@/lib/format';

@@ -1,7 +1,7 @@
 import { onlineManager } from '@tanstack/react-query';
 import { WifiOff } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
-import { Spinner as DsSpinner } from 'xantoom-design/react';
+import { Spinner as DsSpinner } from '@/components/ui';
 import { useT } from '@/i18n';
 
 export function Spinner({ size }: { size?: 'sm' | 'lg' }) {

@@ -15,7 +15,7 @@ import {
 	Trash2,
 } from 'lucide-react';
 import { type FormEvent, Suspense, useEffect, useId, useRef, useState } from 'react';
-import { toast as banner } from 'xantoom-design/js';
+import { toast as banner } from '@/components/ui';
 import {
 	Brand,
 	Dialog,
@@ -30,7 +30,7 @@ import {
 	PasswordInput,
 	SystemIcon,
 	ThemeCycle,
-} from 'xantoom-design/react';
+} from '@/components/ui';
 import { LOCALES, type Locale, useLocale, useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { alertText } from '@/lib/alerts';

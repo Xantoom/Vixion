@@ -1,7 +1,7 @@
 import { useBlocker } from '@tanstack/react-router';
 import { Check, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffectEvent, useLayoutEffect } from 'react';
-import { Button, Dialog, type DialogProps, useConfirm } from 'xantoom-design/react';
+import { Button, Dialog, type DialogProps, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 
 type EditorProps = Pick<DialogProps, 'open' | 'onClose' | 'title' | 'description' | 'icon' | 'size'> & {
@@ -64,7 +64,8 @@ export function FormDialog({ formId, edited, busy, creating, onCancel, remove, c
 				closeLabel={t.common.close}
 				onSubmitCapture={(event) => {
 					const form = event.target;
-					if (!(form instanceof HTMLFormElement) || form.closest('dialog') !== event.currentTarget) return;
+					if (!(form instanceof HTMLFormElement) || form.closest('[role="dialog"]') !== event.currentTarget)
+						return;
 					if (form.method !== 'dialog' && !busy) return;
 					event.preventDefault();
 					event.stopPropagation();

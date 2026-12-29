@@ -1,6 +1,6 @@
 import { type LucideIcon, SearchX, ServerCrash, ShieldAlert, WifiOff } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Button, StatusPage } from 'xantoom-design/react';
+import { Button, StatusPage } from '@/components/ui';
 import { useT } from '@/i18n';
 import { ApiError } from '@/lib/api';
 

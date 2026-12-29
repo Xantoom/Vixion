@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, Monitor, Smartphone, LogOut } from 'lucide-react';
 import { useState } from 'react';
-import { SearchField, Button, IconButton, useConfirm } from 'xantoom-design/react';
+import { SearchField, Button, IconButton, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { api } from '@/lib/api';

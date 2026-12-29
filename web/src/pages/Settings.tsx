@@ -2,15 +2,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useBlocker } from '@tanstack/react-router';
 import { CircleCheck, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import {
-	Button,
-	NumberField,
-	Select,
-	SettingRow,
-	Settings as SettingsList,
-	Switch,
-	useConfirm,
-} from 'xantoom-design/react';
+import { Button, NumberField, Select, SettingRow, Settings as SettingsList, Switch, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { type Folder, type Settings, type SettingsResponse, type StoragePreview, api } from '@/lib/api';

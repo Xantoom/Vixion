@@ -1,4 +1,4 @@
-import { Avatar as DsAvatar } from 'xantoom-design/react';
+import { Avatar as DsAvatar } from '@/components/ui';
 import { useT } from '@/i18n';
 
 /** Below this the badge would be wider than the picture: the ring says it alone. */

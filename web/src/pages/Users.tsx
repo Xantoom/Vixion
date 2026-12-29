@@ -25,7 +25,7 @@ import {
 	Switch,
 	TextField,
 	useConfirm,
-} from 'xantoom-design/react';
+} from '@/components/ui';
 import { currentLocale, useT } from '@/i18n';
 import { affected, assignable, changes, within } from '@/lib/access';
 import { useAction } from '@/lib/action';

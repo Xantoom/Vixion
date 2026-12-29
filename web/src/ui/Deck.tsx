@@ -1,5 +1,5 @@
 import { Film, Play } from 'lucide-react';
-import { buttonProps } from 'xantoom-design/react';
+import { buttonProps } from '@/components/ui';
 import { useT } from '@/i18n';
 import type { Streamer, StreamSummary } from '@/lib/api';
 import { formatBytes } from '@/lib/format';

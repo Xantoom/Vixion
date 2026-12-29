@@ -1,4 +1,4 @@
-import { Select } from 'xantoom-design/react';
+import { Select } from '@/components/ui';
 import { useT } from '@/i18n';
 
 /** How long recordings are kept, in words: a preset's name, a number of days, or forever (0). */

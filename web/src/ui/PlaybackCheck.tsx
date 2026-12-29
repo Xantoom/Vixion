@@ -1,6 +1,6 @@
 import { CircleCheck, CircleX, MonitorPlay } from 'lucide-react';
 import { useState } from 'react';
-import { Button, SettingRow, Settings as SettingsList } from 'xantoom-design/react';
+import { Button, SettingRow, Settings as SettingsList } from '@/components/ui';
 import { useT } from '@/i18n';
 import { FORMATS, playable, type Reach, reach } from '@/lib/playbackCheck';
 

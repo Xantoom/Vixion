@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Bookmark, Clock, ClockAlert, Download, Pencil, Play, Scissors, Search, Trash2 } from 'lucide-react';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
-import { Button, buttonProps, IconButton, useConfirm } from 'xantoom-design/react';
+import { Button, buttonProps, IconButton, useConfirm } from '@/components/ui';
 import { useT } from '@/i18n';
 import { useAction } from '@/lib/action';
 import { api, type ChatLine, type StreamDetail } from '@/lib/api';

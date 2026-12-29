@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { type PointerEvent, useEffect, useRef, useState } from 'react';
-import { Popover } from 'xantoom-design/react';
+import { Popover } from '@/components/ui';
 import { useT } from '@/i18n';
 import type { Stats } from '@/lib/api';
 import { formatBytes } from '@/lib/format';

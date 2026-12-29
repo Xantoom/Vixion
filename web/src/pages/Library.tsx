@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { Film, Heart, History, Clock, Bookmark, Play, ListChecks, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { SearchField, Button, IconButton } from 'xantoom-design/react';
+import { SearchField, Button, IconButton } from '@/components/ui';
 import { useT } from '@/i18n';
 import { api, type LibraryPage as LibraryList, type StreamSummary } from '@/lib/api';
 import { useCan, useMe } from '@/lib/session';

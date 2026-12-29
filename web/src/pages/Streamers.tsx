@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ArrowDownUp, Eye, EyeOff, ListFilter, Plus, Radio, Search, Tv, X } from 'lucide-react';
 import { Fragment, type ReactNode, useRef, useState } from 'react';
-import { Button, IconButton, Menu, MenuItem, MenuSeparator, SearchField } from 'xantoom-design/react';
+import { Button, IconButton, Menu, MenuItem, MenuSeparator, SearchField } from '@/components/ui';
 import { useT } from '@/i18n';
 import type { Streamer } from '@/lib/api';
 import { streamersQuery } from '@/lib/queries';

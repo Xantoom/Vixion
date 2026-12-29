@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { Compass, FileVideo, Lock, Tv } from 'lucide-react';
-import { ErrorPage, StatusPage, buttonProps } from 'xantoom-design/react';
+import { ErrorPage, StatusPage, buttonProps } from '@/components/ui';
 import { useT } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { LoadFailure } from '@/ui/States';

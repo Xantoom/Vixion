@@ -1,5 +1,5 @@
 import { SlidersHorizontal, X } from 'lucide-react';
-import { Button, IconButton, Popover, Select, Switch } from 'xantoom-design/react';
+import { Button, IconButton, Popover, Select, Switch } from '@/components/ui';
 import { useT } from '@/i18n';
 
 export const sorts = ['latest', 'oldest', 'largest', 'longest'] as const;

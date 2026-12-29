@@ -2,7 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { Button, IconButton, SearchField, Select } from 'xantoom-design/react';
+import { Button, IconButton, SearchField, Select } from '@/components/ui';
 import { useT } from '@/i18n';
 import { api, type ChatLine } from '@/lib/api';
 import { formatClock, formatDateFull } from '@/lib/format';

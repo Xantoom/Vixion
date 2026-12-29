@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useId, useState } from 'react';
-import { TextField } from 'xantoom-design/react';
+import { TextField } from '@/components/ui';
 import { useT } from '@/i18n';
 
 /** A short list of words typed one by one: Enter adds, each can be removed. Leaving the field adds what is typed. */

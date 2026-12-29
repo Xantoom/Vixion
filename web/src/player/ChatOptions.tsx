@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { IconButton, Popover, Select, Switch } from 'xantoom-design/react';
+import { IconButton, Popover, Select, Switch } from '@/components/ui';
 import { useT } from '@/i18n';
 import { usePrefs } from '@/stores/prefs';
 import { WordList } from '@/ui/WordList';

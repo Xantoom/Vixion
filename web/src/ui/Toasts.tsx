@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { toast as show } from 'xantoom-design/js';
-import { Toaster } from 'xantoom-design/react';
+import { toast as show } from '@/components/ui';
+import { Toaster } from '@/components/ui';
 import { useT } from '@/i18n';
 
 // Server alerts have their own lifetime. Keep one action result of each kind so repeated
